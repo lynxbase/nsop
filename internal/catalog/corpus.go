@@ -6,6 +6,7 @@ import (
 
 	"github.com/lynxbase/nsop/internal/model"
 	"github.com/lynxbase/nsop/internal/profile"
+	changelog "github.com/lynxbase/nsop/internal/release"
 	"github.com/lynxbase/nsop/internal/search"
 	"github.com/lynxbase/nsop/internal/stats"
 )
@@ -86,7 +87,9 @@ func (c *Catalog) buildCorpus(s *Snapshot, r, prev *Run) (*Corpus, error) {
 	commits := s.Chain(r)
 	docs := make([]search.Commit, len(commits))
 	for i, cm := range commits {
-		docs[i] = search.Commit{ID: i, SHA: cm.SHA, Subject: cm.Subject, Date: cm.Date}
+		// Matches are ranges of the subject the API returns, the changelog's.
+		_, subject := changelog.ParseSubject(cm.Subject)
+		docs[i] = search.Commit{ID: i, SHA: cm.SHA, Subject: subject, Date: cm.Date}
 		if rel := s.Shipped(cm.SHA); rel != nil {
 			docs[i].Version = rel.Version
 		}
