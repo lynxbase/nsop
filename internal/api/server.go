@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lynxbase/nsop/internal/buildinfo"
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/importer"
 	"github.com/lynxbase/nsop/internal/profile"
@@ -84,9 +85,11 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	return s
 }
 
-// ServeHTTP logs the request and turns a panic into a 500.
+// ServeHTTP names the version in the Server header, logs the request and
+// turns a panic into a 500.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	w.Header().Set("Server", "nsop/"+buildinfo.Version)
 	rec := &recorder{ResponseWriter: w}
 	defer func() {
 		if v := recover(); v != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lynxbase/nsop/internal/api"
+	"github.com/lynxbase/nsop/internal/buildinfo"
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/store"
 )
@@ -67,7 +68,7 @@ bearer token.
 	if err != nil {
 		return err
 	}
-	log.Info("serving", "addr", ln.Addr().String(), "data", *data, "runs", len(snap.Runs()))
+	log.Info("serving", "version", buildinfo.Version, "commit", buildinfo.Commit, "addr", ln.Addr().String(), "data", *data, "runs", len(snap.Runs()))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
