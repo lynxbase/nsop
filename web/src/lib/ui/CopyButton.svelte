@@ -8,8 +8,11 @@
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children'> {
-		/** What to copy; the page URL when left out. A function is called on click. */
-		text?: string | (() => string);
+		/**
+		 * What to copy; the page URL when left out. A function is called on
+		 * click and may return a promise, for text fetched on demand.
+		 */
+		text?: string | (() => string | Promise<string>);
 		/** Accessible name of the icon button. */
 		label?: string;
 		children?: Snippet;
@@ -18,25 +21,38 @@
 	let { text, label = 'Copy link to this page', children, ...rest }: Props = $props();
 
 	let copied = $state(false);
+	let failed = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	async function copy() {
 		const value = typeof text === 'function' ? text() : (text ?? location.href);
-		await writeClipboard(value);
-		copied = true;
+		copied = failed = false;
+		try {
+			await writeClipboard(value);
+			copied = true;
+		} catch {
+			failed = true;
+		}
 		clearTimeout(timer);
-		timer = setTimeout(() => (copied = false), 1500);
+		timer = setTimeout(() => (copied = failed = false), 1500);
 	}
 
 	// navigator.clipboard needs a secure context; nsop served over plain HTTP
 	// on a LAN address falls back to the older selection command.
-	async function writeClipboard(value: string) {
+	async function writeClipboard(value: string | Promise<string>) {
 		if (navigator.clipboard && window.isSecureContext) {
-			await navigator.clipboard.writeText(value);
+			if (typeof value !== 'string' && typeof ClipboardItem !== 'undefined') {
+				// Safari allows a write only during the click; a ClipboardItem
+				// takes the pending text and keeps that permission.
+				const blob = value.then((v) => new Blob([v], { type: 'text/plain' }));
+				await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+				return;
+			}
+			await navigator.clipboard.writeText(await value);
 			return;
 		}
 		const area = document.createElement('textarea');
-		area.value = value;
+		area.value = await value;
 		area.style.position = 'fixed';
 		area.style.opacity = '0';
 		document.body.append(area);
@@ -49,8 +65,10 @@
 {#if children}
 	<button type="button" class="btn" {...rest} onclick={copy}>
 		<span class="swap">
-			<span class:hidden={copied}>{@render children()}</span>
-			<span class:hidden={!copied} aria-hidden={!copied}>Copied</span>
+			<span class:hidden={copied || failed}>{@render children()}</span>
+			<span class:hidden={!copied && !failed} class:failed aria-hidden={!copied && !failed}>
+				{failed ? 'Could not copy' : 'Copied'}
+			</span>
 		</span>
 	</button>
 {:else}
@@ -59,7 +77,7 @@
 		class="btn icon"
 		class:done={copied}
 		aria-label={label}
-		title={copied ? 'Copied' : label}
+		title={copied ? 'Copied' : failed ? 'Could not copy' : label}
 		{...rest}
 		onclick={copy}
 	>
@@ -73,7 +91,7 @@
 				></rect><path d="M2 8.5V2.5a1 1 0 0 1 1-1h5.5" fill="none" stroke="currentColor"></path>
 			</svg>
 		{/if}
-		<span class="sr" aria-live="polite">{copied ? 'Copied' : ''}</span>
+		<span class="sr" aria-live="polite">{copied ? 'Copied' : failed ? 'Could not copy' : ''}</span>
 	</button>
 {/if}
 
@@ -91,6 +109,9 @@
 	}
 	.swap > span {
 		grid-area: 1 / 1;
+	}
+	.failed {
+		color: #b3261e;
 	}
 	.hidden {
 		visibility: hidden;
