@@ -1,0 +1,174 @@
+// URLs of the app's routes and the view state in their query parameters.
+// docs/architecture.md, "Routes", lists every route and parameter.
+
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+
+/** A query parameter value; null, undefined, '' and [] remove the parameter. */
+export type ParamValue = string | number | boolean | string[] | null | undefined;
+export type ParamUpdates = Record<string, ParamValue>;
+
+// --- reading parameters ---------------------------------------------------------
+
+type Search = URL | URLSearchParams;
+
+function params(from: Search): URLSearchParams {
+	return from instanceof URL ? from.searchParams : from;
+}
+
+/** Typed readers of query parameters, each with a default for a missing or invalid value. */
+export const param = {
+	string(from: Search, key: string, fallback = ''): string {
+		return params(from).get(key) ?? fallback;
+	},
+
+	/** One of the allowed values, as in tab=changed. */
+	oneOf<T extends string>(from: Search, key: string, allowed: readonly T[], fallback: T): T {
+		const v = params(from).get(key);
+		return v !== null && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+	},
+
+	number(from: Search, key: string, fallback: number): number {
+		const v = params(from).get(key);
+		if (v === null || v.trim() === '') return fallback;
+		const n = Number(v);
+		return Number.isFinite(n) ? n : fallback;
+	},
+
+	/** "1" or "true" is true, "0" or "false" false. */
+	bool(from: Search, key: string, fallback = false): boolean {
+		const v = params(from).get(key);
+		if (v === '1' || v === 'true') return true;
+		if (v === '0' || v === 'false') return false;
+		return fallback;
+	},
+
+	/** A comma-separated list, as in cols=mbs,custom; empty items are dropped. */
+	list(from: Search, key: string): string[] {
+		const v = params(from).get(key);
+		return v ? v.split(',').filter((s) => s !== '') : [];
+	}
+};
+
+// --- changing parameters ---------------------------------------------------------
+
+function setAll(search: URLSearchParams, updates: ParamUpdates) {
+	for (const [key, v] of Object.entries(updates)) {
+		if (v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) {
+			search.delete(key);
+		} else if (Array.isArray(v)) {
+			search.set(key, v.join(','));
+		} else if (typeof v === 'boolean') {
+			search.set(key, v ? '1' : '0');
+		} else {
+			search.set(key, String(v));
+		}
+	}
+}
+
+/**
+ * The path and query of url with some parameters changed and the others
+ * kept, for links such as tabs. Pass null for a parameter at its default so
+ * the URL stays short.
+ */
+export function withParams(url: URL, updates: ParamUpdates): string {
+	const search = new URLSearchParams(url.search);
+	setAll(search, updates);
+	return url.pathname + query(search) + url.hash;
+}
+
+/**
+ * Changes parameters of the current page without reloading it, keeping
+ * scroll position and focus. replace: true replaces the history entry, for
+ * input that changes with every key (filters); the default pushes one, for
+ * choices the Back button should undo (tabs, metrics).
+ */
+export function setParams(updates: ParamUpdates, opts: { replace?: boolean } = {}): Promise<void> {
+	return goto(withParams(page.url, updates), { replace: opts.replace ?? false, reset: false });
+}
+
+function query(search: URLSearchParams): string {
+	const s = search.toString();
+	return s ? '?' + s : '';
+}
+
+function withQuery(path: string, updates: ParamUpdates = {}): string {
+	const search = new URLSearchParams();
+	setAll(search, updates);
+	return path + query(search);
+}
+
+// --- routes -------------------------------------------------------------------------
+
+/**
+ * Percent-encodes one path segment. Characters a segment may hold as they
+ * are (RFC 3986 pchar: letters, digits, -._~!$&'()*+,;=:@) stay, so
+ * BenchmarkHash/bytes=8 reads as written.
+ */
+export function encodeSegment(s: string): string {
+	return encodeURIComponent(s).replace(/%(21|24|26|27|28|29|2A|2B|2C|3B|3D|3A|40)/gi, (m) =>
+		decodeURIComponent(m)
+	);
+}
+
+function encodePath(path: string): string {
+	return path.split('/').map(encodeSegment).join('/');
+}
+
+/** Releases, the start page. Parameters: q, show, sel. */
+export function releasesUrl(p?: { q?: string; show?: string; sel?: string[] }): string {
+	return withQuery('/', p);
+}
+
+/** Release: one run's micro benchmarks. Parameters: tab, pkg, q, cols, closed. */
+export function releaseUrl(ref: string, p?: ParamUpdates): string {
+	return withQuery(`/r/${encodeSegment(ref)}`, p);
+}
+
+/**
+ * Benchmark: one benchmark in one run, /r/{ref}/b/{pkg}/{name}.
+ * Parameters: tab, metric, type, view, fn, zoom, src.
+ */
+export function benchmarkUrl(ref: string, pkg: string, name: string, p?: ParamUpdates): string {
+	return withQuery(`/r/${encodeSegment(ref)}/b/${encodePath(pkg)}/${encodePath(name)}`, p);
+}
+
+/**
+ * Splits the decoded rest of a Benchmark route, "pkg/vec/BenchmarkHash/bytes=8",
+ * into package and name: the package ends at the first segment that starts
+ * with "Benchmark". null when there is no such segment or no package before it.
+ */
+export function parseBenchmarkPath(rest: string): { pkg: string; name: string } | null {
+	const segs = rest.split('/').filter((s) => s !== '');
+	const i = segs.findIndex((s) => s.startsWith('Benchmark'));
+	if (i < 1) return null;
+	return { pkg: segs.slice(0, i).join('/'), name: segs.slice(i).join('/') };
+}
+
+/** Compare. Parameters: base, head, metric, show. */
+export function compareUrl(p: { base?: string; head?: string; metric?: string; show?: string }): string {
+	return withQuery('/compare', p);
+}
+
+/** Systems: one suite, or the default suite without one. Parameters: scale, system, type, machine, metric, lynxdb, second. */
+export function systemsUrl(suite?: string, p?: ParamUpdates): string {
+	return withQuery(suite ? `/systems/${encodeSegment(suite)}` : '/systems', p);
+}
+
+/** Query: one query of a suite. Parameters: scale, machine, lang. */
+export function queryUrl(suite: string, query: string, p?: ParamUpdates): string {
+	return withQuery(`/systems/${encodeSegment(suite)}/${encodeSegment(query)}`, p);
+}
+
+/** Full search results. Parameters: q, scope, in. */
+export function searchUrl(p: { q: string; scope?: string; in?: string }): string {
+	return withQuery('/search', p);
+}
+
+/** The header section a path belongs to, for the underline in the header. */
+export function sectionOf(pathname: string): 'releases' | 'compare' | 'systems' | null {
+	if (pathname === '/' || pathname === '/r' || pathname.startsWith('/r/')) return 'releases';
+	if (pathname === '/compare' || pathname.startsWith('/compare/')) return 'compare';
+	if (pathname === '/systems' || pathname.startsWith('/systems/')) return 'systems';
+	return null;
+}
