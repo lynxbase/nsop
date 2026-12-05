@@ -351,7 +351,7 @@
 				<button
 					type="button"
 					class="tg off"
-					disabled
+					aria-disabled="true"
 					title="The runner keeps only the CPU profile of systems queries"
 				>
 					alloc_space
@@ -360,7 +360,7 @@
 					<button
 						type="button"
 						class="tg off"
-						disabled
+						aria-disabled="true"
 						title="The CPU profile of {previous} on this query is not stored"
 					>
 						Diff vs {previous}
@@ -379,7 +379,7 @@
 				<button
 					type="button"
 					class="btn off"
-					disabled
+					aria-disabled="true"
 					title="Profiles of systems runs are not published for download yet"
 				>
 					Download .pprof
@@ -528,8 +528,21 @@
 		color: #5f6368;
 		margin-top: 6px;
 	}
-	.off {
+	/* As a disabled option of ToggleGroup and a disabled .btn: muted, without hover. */
+	.tg.off,
+	.tg.off:hover {
+		color: #9aa0a6;
+		border-color: #e8eaed;
 		cursor: not-allowed;
+	}
+	.btn.off,
+	.btn.off:hover {
+		color: #9aa0a6;
+		background: none;
+		cursor: default;
+	}
+	.off:active {
+		transform: none;
 	}
 	.foot {
 		padding: 8px 16px;
