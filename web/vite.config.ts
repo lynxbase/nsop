@@ -1,0 +1,25 @@
+import { defineConfig } from 'vitest/config';
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			compilerOptions: {
+				runes: ({ filename }) =>
+					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+			},
+			// A single-page app: every unknown path gets index.html, which
+			// web/embed.go also serves for client routes.
+			adapter: adapter({ fallback: 'index.html' })
+		})
+	],
+	server: {
+		proxy: { '/api': 'http://localhost:8080' }
+	},
+	test: {
+		expect: { requireAssertions: true },
+		include: ['src/**/*.test.ts'],
+		environment: 'node'
+	}
+});
