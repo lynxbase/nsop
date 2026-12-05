@@ -27,6 +27,8 @@ func TestLink(t *testing.T) {
 			"https://github.com/klauspost/compress/blob/v1.20.5/zstd/enc.go#L10"},
 		{"github.com/RoaringBitmap/roaring@v1.9.5-0.20261117185222-4febdb082b2c/bitmap.go", 7, 9, Dep,
 			"https://github.com/RoaringBitmap/roaring/blob/4febdb082b2c/bitmap.go#L7-L9"},
+		{"github.com/golang/protobuf@v2.0.0+incompatible/proto/wire.go", 3, 0, Dep,
+			"https://github.com/golang/protobuf/blob/v2.0.0/proto/wire.go#L3"},
 		{"github.com/cespare/xxhash/v2@v2.3.0/xxhash.go", 10, 0, Dep,
 			"https://pkg.go.dev/github.com/cespare/xxhash/v2@v2.3.0"},
 		{"golang.org/x/sys@v0.50.0/unix/syscall.go", 10, 0, Dep,

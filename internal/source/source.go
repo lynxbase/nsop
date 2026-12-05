@@ -58,7 +58,7 @@ var (
 	// pseudoVersion matches the module pseudo-version forms and captures
 	// the commit hash prefix.
 	pseudoVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+-(?:[0-9A-Za-z-]+\.)*\d{14}-([0-9a-f]{12})(?:\+incompatible)?$`)
-	semver        = regexp.MustCompile(`^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`)
+	semver        = regexp.MustCompile(`^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$`)
 )
 
 // Link returns the URL of source path p at the commit of run, pointing at
