@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import {
 		ApiError,
 		benchstatUrl,
@@ -52,11 +52,9 @@
 	let runs = $state<RunsResponse | null>(null);
 	let runsError = $state<unknown>(null);
 
-	// API calls run untracked: the client counts requests in a $state for the
-	// loading bar, and reading it here would rerun the effect.
 	$effect(() => {
 		const ac = new AbortController();
-		untrack(() => getRuns({ signal: ac.signal })).then(
+		getRuns({ signal: ac.signal }).then(
 			(r) => (runs = r),
 			(e) => {
 				if (!ac.signal.aborted) runsError = e;
@@ -81,8 +79,7 @@
 				noRelease = true;
 				return;
 			}
-			const head = pair.head;
-			const base = pair.base ?? (await untrack(() => getRun(head))).previous?.ref ?? head;
+			const base = pair.base ?? (await getRun(pair.head)).previous?.ref ?? pair.head;
 			if (cancelled) return;
 			await goto(withParams(page.url, { base, head: pair.head }), { replace: true, reset: false });
 		})().catch((e) => {
@@ -107,8 +104,7 @@
 		const fresh = retryKey === k;
 		retryKey = null;
 		const ac = new AbortController();
-		const q = { base: baseParam, head: headParam, metric };
-		untrack(() => getCompare(q, { signal: ac.signal, fresh })).then(
+		getCompare({ base: baseParam, head: headParam, metric }, { signal: ac.signal, fresh }).then(
 			(data) => (loaded = { key: k, data }),
 			(error) => {
 				if (!ac.signal.aborted) failure = { key: k, error };
