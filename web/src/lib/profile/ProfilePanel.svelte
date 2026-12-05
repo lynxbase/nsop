@@ -52,7 +52,6 @@
 	const defaultType = $derived<ProfileType>(types.includes('cpu') ? 'cpu' : (types[0] ?? 'cpu'));
 	const type = $derived(param.oneOf(page.url, 'type', types, defaultType));
 	const viewParam = $derived(param.oneOf(page.url, 'view', views, 'flame'));
-	const view = $derived(viewParam === 'diff' && !previous ? 'flame' : viewParam);
 	const fnParam = $derived(param.string(page.url, 'fn'));
 	const zoomParam = $derived(param.string(page.url, 'zoom'));
 	const srcParam = $derived(param.string(page.url, 'src'));
@@ -65,7 +64,8 @@
 		| { state: 'error'; error: unknown; data: null };
 
 	let main = $state.raw<Load>({ state: 'loading', data: null });
-	let diffLoad = $state.raw<Load | null>(null);
+	/** The diff and the base and type it is of. */
+	let diffLoad = $state.raw<(Load & { key: string }) | null>(null);
 	let retries = $state(0);
 
 	$effect(() => {
@@ -84,18 +84,19 @@
 		return () => ac.abort();
 	});
 
-	// The diff loads after the profile, or at once in the diff view; its
-	// answer also says whether the previous run has this profile at all.
-	const diffWanted = $derived(viewParam === 'diff' || main.state === 'ok');
+	const diffKey = $derived(previous ? `${previous.ref}\n${type}` : '');
+
+	// The diff loads only in the diff view: the base may lack the benchmark.
 	$effect(() => {
-		if (!previous || types.length === 0 || !diffWanted) return;
+		if (!previous || types.length === 0 || viewParam !== 'diff') return;
 		const ac = new AbortController();
+		const key = diffKey;
 		const q = { pkg, name, type, base: previous.ref };
-		diffLoad = { state: 'loading', data: untrack(() => diffLoad?.data ?? null) };
+		diffLoad = { key, state: 'loading', data: untrack(() => diffLoad?.data ?? null) };
 		getProfile(run.ref, q, { signal: ac.signal }).then(
-			(data) => (diffLoad = { state: 'ok', data }),
+			(data) => (diffLoad = { key, state: 'ok', data }),
 			(error) => {
-				if (!ac.signal.aborted) diffLoad = { state: 'error', error, data: null };
+				if (!ac.signal.aborted) diffLoad = { key, state: 'error', error, data: null };
 			}
 		);
 		return () => ac.abort();
@@ -107,16 +108,28 @@
 	const diffTree = $derived(
 		diffProfile ? buildTree(diffProfile.functions, diffProfile.root) : null
 	);
+	const diffError = $derived(
+		diffLoad?.key === diffKey && diffLoad.state === 'error' ? diffLoad.error : null
+	);
+	/** The base has no such profile: the diff view falls back to the flame graph. */
+	const diffMissing = $derived(diffError instanceof ApiError && diffError.status === 404);
+	const view = $derived(viewParam === 'diff' && (!previous || diffMissing) ? 'flame' : viewParam);
 
 	const diffDisabled = $derived.by(() => {
-		if (!previous) return 'There is no earlier run to compare with.';
-		if (diffLoad?.state === 'error') {
-			const e = diffLoad.error;
-			return e instanceof ApiError && e.status === 404
-				? `${previous.label} has no ${type} profile of this benchmark.`
-				: `Could not load the diff: ${e instanceof Error ? e.message : String(e)}`;
+		if (!previous) return 'There is no earlier run of this benchmark to compare with.';
+		if (diffMissing) {
+			return `${previous.label} has no ${type === 'cpu' ? '' : type + ' '}profile of this benchmark.`;
+		}
+		if (diffError) {
+			return `Could not load the diff: ${diffError instanceof Error ? diffError.message : String(diffError)}`;
 		}
 		return undefined;
+	});
+
+	$effect(() => {
+		if (viewParam === 'diff' && (!previous || diffMissing)) {
+			setParams({ view: null }, { replace: true });
+		}
 	});
 
 	/** What the flame graph and the search work on: the diff tree in the diff view. */

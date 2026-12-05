@@ -98,14 +98,15 @@
 
 	/**
 	 * The run the profile diff compares with: the run of the base parameter
-	 * when it is another run with results, otherwise the previous run. The
-	 * rest of the page compares with the previous run.
+	 * when it is another run with results, otherwise the previous run when it
+	 * has this benchmark. The rest of the page compares with the previous run.
 	 */
 	const profileBase = $derived.by(() => {
 		if (!detail) return null;
 		const ref = page.url.searchParams.get('base');
 		const base = ref ? findRun(ref) : null;
-		return base && base.id !== detail.run.id && base.benchmarks > 0 ? base : detail.previous;
+		if (base && base.id !== detail.run.id && base.benchmarks > 0) return base;
+		return detail.vsPrevious ? detail.previous : null;
 	});
 
 	// --- links ---
