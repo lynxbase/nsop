@@ -93,13 +93,30 @@
 		return `background: rgb(251 188 4 / ${(0.06 + 0.14 * (cum / hottest.cum)).toFixed(3)})`;
 	}
 
+	/**
+	 * Scrolls the hottest line to the middle of the box, by whole lines, so
+	 * that the top line starts right below the sticky header and none is cut
+	 * by it, the end of the box included.
+	 */
 	function centreHottest() {
 		if (!box || !hottest) return;
 		const row = box.querySelector<HTMLElement>(`[data-n="${hottest.n}"]`);
-		if (!row) return;
-		const b = box.getBoundingClientRect();
-		const r = row.getBoundingClientRect();
-		box.scrollTop += r.top - b.top - box.clientHeight / 2 + r.height / 2;
+		const first = box.querySelector<HTMLElement>('tbody tr');
+		const head = box.querySelector<HTMLElement>('thead');
+		if (!row || !first || !head) return;
+		const headH = head.getBoundingClientRect().height;
+		const rowH = row.getBoundingClientRect().height;
+		// Offsets in the scrolled content; first.top - headH is where line i = 0 meets the header.
+		const at = (el: HTMLElement) =>
+			el.getBoundingClientRect().top -
+			box!.getBoundingClientRect().top -
+			box!.clientTop +
+			box!.scrollTop;
+		const origin = at(first) - headH;
+		const centred = at(row) - headH - (box.clientHeight - headH - rowH) / 2;
+		const last = Math.floor((box.scrollHeight - box.clientHeight - origin) / rowH);
+		const i = Math.max(0, Math.min(Math.round((centred - origin) / rowH), last));
+		box.scrollTop = origin + i * rowH;
 	}
 </script>
 
