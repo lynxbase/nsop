@@ -25,6 +25,10 @@ type FunctionsFunc func(run *model.Run, results *model.Results,
 	open func(path string) (io.ReadCloser, error),
 	source func(path string) ([]byte, error)) (*model.FunctionIndex, error)
 
+// sourcesDir holds the captured source files in a bundle, each at its source
+// path.
+const sourcesDir = "sources"
+
 // Importer imports bundles into Store.
 type Importer struct {
 	Store *store.Store
@@ -83,9 +87,9 @@ func (im *Importer) importBundle(b *bundle) (*Imported, error) {
 	}
 
 	var sources *model.Sources
-	if fi, err := b.root.Stat("sources"); err == nil && fi.IsDir() {
+	if fi, err := b.root.Stat(sourcesDir); err == nil && fi.IsDir() {
 		sources = &model.Sources{Schema: model.SchemaVersion, Files: map[string]string{}}
-		err := walkFiles(b.root, "sources", func(rel string) error {
+		err := walkFiles(b.root, sourcesDir, func(rel string) error {
 			f, err := b.root.Open(rel)
 			if err != nil {
 				return err
@@ -95,7 +99,7 @@ func (im *Importer) importBundle(b *bundle) (*Imported, error) {
 			if err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
-			sources.Files[strings.TrimPrefix(rel, "sources/")] = sum
+			sources.Files[strings.TrimPrefix(rel, sourcesDir+"/")] = sum
 			return nil
 		})
 		if err != nil {
