@@ -60,6 +60,13 @@
 	const pair = $derived(comparePair(runs, sel));
 	const selected = $derived(sel.filter((ref) => runs.some((r) => r.ref === ref)).length);
 	const repoUrl = $derived(data?.repo.url ?? '');
+	/** Labels that several runs share, such as a nightly and a rerun of its commit. */
+	const repeated = $derived.by(() => {
+		const seen = new Set<string>();
+		const twice = new Set<string>();
+		for (const r of runs) (seen.has(r.label) ? twice : seen).add(r.label);
+		return twice;
+	});
 
 	function tick(ref: string) {
 		setParams({ sel: toggleSelection(sel, ref) }, { replace: true });
@@ -86,7 +93,7 @@
 		<td>
 			<input
 				type="checkbox"
-				aria-label="Select {run.label} to compare"
+				aria-label="Select {run.label}{repeated.has(run.label) ? ` (${run.id})` : ''} to compare"
 				checked={ticked}
 				disabled={!hasResults(run)}
 				title={hasResults(run) ? undefined : `A ${run.status} run has no results to compare`}
