@@ -191,7 +191,8 @@ const byteUnits: [string, number][] = [
  * one unit, as pprof's top does.
  */
 export function profileUnit(value: number, sampleUnit: string): string {
-	const units = sampleUnit === 'nanoseconds' ? timeUnits : sampleUnit === 'bytes' ? byteUnits : null;
+	const units =
+		sampleUnit === 'nanoseconds' ? timeUnits : sampleUnit === 'bytes' ? byteUnits : null;
 	if (!units) return '';
 	const a = Math.abs(value);
 	return (units.find(([, f]) => a >= f) ?? units[units.length - 1])[0];
@@ -255,9 +256,10 @@ interface WallTime {
 
 /** Reads an RFC 3339 date as written: "2026-12-05T18:47:02+01:00". */
 function wallTime(rfc3339: string): WallTime {
-	const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(
-		rfc3339.trim()
-	);
+	const m =
+		/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(
+			rfc3339.trim()
+		);
 	if (!m) throw new Error(`not an RFC 3339 date: ${rfc3339}`);
 	const off = !m[6] || m[6].toUpperCase() === 'Z' ? '+0000' : m[6].replace(':', '');
 	return {

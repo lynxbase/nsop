@@ -146,7 +146,12 @@ export function parseBenchmarkPath(rest: string): { pkg: string; name: string } 
 }
 
 /** Compare. Parameters: base, head, metric, show. */
-export function compareUrl(p: { base?: string; head?: string; metric?: string; show?: string }): string {
+export function compareUrl(p: {
+	base?: string;
+	head?: string;
+	metric?: string;
+	show?: string;
+}): string {
 	return withQuery('/compare', p);
 }
 
