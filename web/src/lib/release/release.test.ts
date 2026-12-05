@@ -174,4 +174,17 @@ test('flags keep their values', () => {
 		'-count 10',
 		'-benchmem'
 	]);
+	expect(
+		splitFlags("go test -run '^$' -bench . -benchmem -count 10 -benchtime 100ms ./...")
+	).toEqual([
+		'go',
+		'test',
+		"-run '^$'",
+		'-bench .',
+		'-benchmem',
+		'-count 10',
+		'-benchtime 100ms',
+		'./...'
+	]);
+	expect(splitFlags('go test -count 10 …')).toEqual(['go', 'test', '-count 10 …']);
 });

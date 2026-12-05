@@ -16,7 +16,7 @@
 	import ColumnsMenu from '#lib/release/ColumnsMenu.svelte';
 	import RunLog from '#lib/release/RunLog.svelte';
 	import RunMeta from '#lib/release/RunMeta.svelte';
-	import { hasResults, shortCommand } from '#lib/release/runs.ts';
+	import { hasResults, shortCommand, splitFlags } from '#lib/release/runs.ts';
 	import {
 		nameFilter,
 		nextSort,
@@ -174,7 +174,7 @@
 <TitleRow
 	kind={kindLabel}
 	title="Micro benchmarks"
-	suffix={run ? shortCommand(run.command) : undefined}
+	suffix={run ? splitFlags(shortCommand(run.command)) : undefined}
 	suffixMono
 	suffixTitle={run?.command}
 >

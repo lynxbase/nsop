@@ -122,16 +122,35 @@ export function shortCommand(command: string, max = 72): string {
 	return command.slice(0, cut > 0 ? cut : max - 2) + ' …';
 }
 
+/** go test flags that take no value. */
+const boolFlags = new Set([
+	'-benchmem',
+	'-cover',
+	'-failfast',
+	'-fullpath',
+	'-json',
+	'-race',
+	'-short',
+	'-v'
+]);
+
 /**
- * go test flags with their values, for the meta block to keep each one on a
- * line: "-benchtime 30ms -count 10 -benchmem" gives "-benchtime 30ms",
- * "-count 10", "-benchmem".
+ * A go test command or its flags in pieces that each stay on one line: a
+ * flag with its value, any other word alone, and the "…" of a cut command
+ * with the word before it. "-benchtime 30ms -count 10 -benchmem ./..." gives
+ * "-benchtime 30ms", "-count 10", "-benchmem", "./...".
  */
 export function splitFlags(flags: string): string[] {
 	const out: string[] = [];
+	let wantsValue = false;
 	for (const word of flags.split(/\s+/).filter((w) => w !== '')) {
-		if (word.startsWith('-') || out.length === 0) out.push(word);
-		else out[out.length - 1] += ' ' + word;
+		if (out.length > 0 && (word === '…' || (wantsValue && !word.startsWith('-')))) {
+			out[out.length - 1] += ' ' + word;
+			wantsValue = false;
+			continue;
+		}
+		out.push(word);
+		wantsValue = word.startsWith('-') && !word.includes('=') && !boolFlags.has(word);
 	}
 	return out;
 }
