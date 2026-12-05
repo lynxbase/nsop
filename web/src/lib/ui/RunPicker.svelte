@@ -16,7 +16,7 @@
 		onselect: (ref: string, run: RunRef | null) => void;
 		/** The run on the other side of a comparison, noted in its row: { ref, label: 'head' }. */
 		other?: { ref: string; label: string } | null;
-		/** Shows a field for any commit hash or branch under the runs. */
+		/** Shows a field for any commit, tag, version or branch under the runs. */
 		anyCommit?: boolean;
 		note?: string;
 		/** Accessible name: "Switch version", "Base", "Head". */
@@ -65,7 +65,7 @@
 	<input
 		id="{id}-any"
 		class="m"
-		placeholder="sha or branch"
+		placeholder="commit, tag, version or branch"
 		autocomplete="off"
 		spellcheck="false"
 		bind:value={typed}
