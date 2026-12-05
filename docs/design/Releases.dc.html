@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>nsop releases</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff}
+body{font-variant-numeric:tabular-nums}
+h1,h2{letter-spacing:-0.01em}
+a{color:#1967d2;text-decoration:none;background-image:linear-gradient(currentColor,currentColor);background-size:0 1px;background-repeat:no-repeat;background-position:0 100%;transition:background-size .18s ease-out,color .12s}
+a:hover{color:#174ea6;background-size:100% 1px}
+header a,nav a,a.blk,a.sel,a.tg,a.btn,a.cta{background-image:none}
+.btn:hover{background:#e8f0fe;border-radius:4px}.btn:active,.tg:active,.sel:active,.cta:active{transform:translateY(1px)}
+.tg:hover,.sel:hover{border-color:#9aa0a6}
+.cta{transition:background-color .12s}.cta:hover{background:#174ea6 !important}
+.t tr td{transition:background-color .1s}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1967d2;outline-offset:2px}
+.m{font-family:'Geist Mono',ui-monospace,monospace;font-variant-ligatures:none}
+.t{border-collapse:collapse;width:100%;font-size:12px}
+.t th{font-weight:500;color:#5f6368;text-align:right;padding:6px 8px;background:#f8f9fa;border-bottom:1px solid #dadce0;white-space:nowrap}
+.t td{padding:4px 8px;border-bottom:1px solid #f1f3f4;text-align:right;white-space:nowrap;font-family:'Geist Mono',ui-monospace,monospace;font-variant-ligatures:none;font-variant-numeric:tabular-nums}
+.t th.l,.t td.l{text-align:left}
+.t tr.g td{background:#f1f3f4;font-family:Geist,Arial,sans-serif;font-size:12px;border-bottom:1px solid #dadce0;padding:6px 8px}
+.t tr:hover td{background:#f8f9fa}
+.t tr.g:hover td{background:#f1f3f4}
+.chip{display:inline-block;border-radius:4px;padding:1px 6px;font-size:12px;line-height:16px;font-family:'Geist Mono',ui-monospace,monospace}
+.btn{font:500 12px Geist,Arial,sans-serif;color:#1967d2;background:none;border:0;padding:4px 6px;cursor:pointer}
+.sel{font:12px Geist,Arial,sans-serif;color:#202124;background:#fff;border:1px solid #dadce0;border-radius:4px;padding:3px 8px;display:inline-flex;align-items:center;gap:4px}
+.tg{font:12px Geist,Arial,sans-serif;border:1px solid #dadce0;border-radius:4px;padding:3px 8px;color:#202124;background:#fff;display:inline-block}
+.tg.on{background:#e8f0fe;border-color:#1967d2;color:#174ea6;font-weight:500}
+</style>
+</helmet>
+<div style="width: 100%; min-width: 0; box-sizing: border-box; font-family: Geist, Arial, sans-serif; font-size: 13px; color: #202124; background: #ffffff">
+<header style="position: relative; z-index: 20; background: #36486f; color: #ffffff; height: 36px; display: flex; align-items: center; gap: 24px; padding: 0 16px; flex-wrap: wrap">
+<a href="Releases.dc.html" aria-label="nsop home" style="color: #ffffff; text-decoration: none; display: flex; align-items: center; gap: 8px"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 378.4 512" width="15" height="20" aria-hidden="true" style="display: block; flex: none"><defs><clipPath id="nsop-mark-clip"><path fill-rule="evenodd" clip-rule="evenodd" d="M49.1,13.3 49.6,17.0 51.0,20.2 54.6,25.7 61.1,33.8 66.4,38.3 71.6,43.9 75.1,46.6 83.1,51.7 85.0,53.5 85.0,63.8 85.4,64.5 85.9,78.1 87.7,83.3 88.6,89.1 90.5,94.4 90.9,97.3 91.8,99.0 94.1,106.5 101.0,120.3 108.4,131.3 113.0,137.1 119.8,144.4 119.8,146.3 118.0,147.4 115.5,147.9 113.0,149.2 110.9,149.7 106.5,152.5 87.5,162.1 63.8,180.0 50.1,193.8 39.5,206.2 33.5,214.2 21.1,234.9 12.9,252.8 12.9,253.9 9.2,263.3 9.2,265.0 8.3,266.6 7.8,269.5 6.4,273.0 6.0,276.4 5.1,278.5 4.6,282.4 3.7,284.9 3.2,290.2 1.8,295.9 1.4,303.1 0.9,303.8 0.9,309.0 0.0,309.3 0.0,336.6 0.9,336.8 1.4,344.9 1.8,345.5 1.8,348.5 3.2,354.7 3.2,357.3 6.9,373.3 12.4,389.9 18.4,403.6 27.1,420.2 40.9,439.4 50.1,450.5 63.4,463.6 76.9,474.6 94.4,486.1 108.1,493.4 122.4,499.4 134.3,503.5 143.7,505.8 145.8,506.7 161.9,509.9 174.5,510.9 174.7,511.8 204.3,511.8 204.6,510.9 208.9,510.9 209.6,510.4 216.3,509.9 238.3,505.3 243.1,503.5 250.7,501.7 266.3,495.2 281.0,487.9 295.7,478.7 303.3,473.2 318.5,460.3 326.7,452.1 337.7,439.2 344.2,430.7 352.9,417.9 367.1,388.0 372.2,371.0 372.2,369.4 373.6,365.1 374.5,358.9 375.8,354.0 375.8,351.1 376.8,348.1 377.2,341.4 378.1,341.2 378.1,311.6 376.5,311.6 375.6,317.8 373.8,322.6 372.4,328.3 371.0,330.8 371.0,332.0 365.5,343.0 359.1,352.0 350.6,360.9 341.2,368.7 330.6,376.1 312.3,385.3 298.5,390.3 280.1,394.9 275.7,394.9 274.1,395.8 269.3,395.8 267.7,396.7 261.5,396.7 260.8,397.2 239.0,397.2 238.3,396.7 234.4,396.7 215.6,393.1 205.7,388.9 203.2,388.5 195.4,384.8 190.8,382.0 181.8,375.6 171.5,364.8 165.5,356.3 159.6,343.0 157.3,333.8 157.3,330.4 158.7,326.3 161.9,318.9 165.5,312.5 171.5,304.4 180.0,296.4 188.0,291.4 194.9,288.1 200.0,286.8 209.9,285.8 210.5,285.4 218.1,285.4 218.8,285.8 224.1,286.3 227.3,287.2 235.6,290.9 242.7,295.5 245.7,299.2 247.5,302.8 248.9,308.3 248.9,314.5 248.4,316.8 244.7,326.3 244.7,327.6 246.6,327.6 253.0,324.4 261.5,318.5 267.7,314.8 278.3,305.1 283.6,301.0 300.5,283.6 301.9,281.3 310.2,271.4 315.0,264.5 315.0,263.1 314.3,262.2 312.0,254.2 310.6,251.2 309.3,245.4 305.1,236.0 305.1,234.6 304.2,233.5 304.2,232.1 301.5,225.0 301.5,223.4 300.5,221.8 300.5,220.6 299.6,219.0 297.8,212.4 296.9,210.8 296.9,209.6 295.0,205.7 294.1,201.4 292.3,197.5 290.4,191.9 290.4,190.3 287.7,183.7 285.4,175.6 281.3,165.3 279.0,157.3 277.6,155.2 275.5,153.4 262.4,145.6 250.7,137.3 233.0,127.2 229.4,123.8 189.9,72.8 173.3,52.3 164.2,39.7 155.4,29.4 149.0,20.0 143.0,13.5 136.2,3.9 133.2,0.9 131.8,0.9 131.8,5.5 133.6,13.3 139.1,26.6 146.5,36.5 146.5,39.0 144.2,45.2 140.5,59.9 140.1,65.7 139.1,66.6 137.1,66.6 132.2,63.4 124.7,59.7 116.9,54.6 114.3,52.3 97.6,42.7 85.0,34.0 71.9,26.6 56.0,16.1 51.0,13.3Z"></path></clipPath></defs><g clip-path="url(#nsop-mark-clip)"><rect width="378.4" height="512" fill="#8ab4f8"></rect><polygon fill="#5b86d6" points="117.2,146.2 80.4,294.1 48.3,441.2 0.0,441.2 0.0,146.2"></polygon><polygon fill="#5b86d6" points="155.3,339.2 257.4,512.0 378.3,512.0 378.3,294.1 335.5,294.1 335.5,339.2"></polygon><polygon fill="#d2e3fc" points="0.0,0.0 378.3,0.0 378.3,294.1 330.9,294.1 330.9,333.2 229.8,333.2 197.6,257.4 80.4,294.1 117.2,146.2 0.0,146.2"></polygon><polygon fill="#aecbfa" points="128.7,0.0 137.9,68.9 280.4,156.3 248.2,128.7 142.5,9.2"></polygon><polygon fill="#1b2a47" points="219.7,173.7 268.9,184.8 296.4,210.5 239.0,198.5"></polygon></g></svg><span class="m" style="font-size: 15px; font-weight: 500">nsop</span></a>
+<nav aria-label="Sections" style="display: flex; gap: 20px; font-size: 12px"><a href="Releases.dc.html" style="color: #ffffff; padding: 9px 2px 7px; text-decoration: none; border-bottom: 2px solid #ffffff; font-weight: 500">Releases</a><a href="Compare.dc.html" style="color: #ffffff; padding: 9px 2px 7px; text-decoration: none; border-bottom: 2px solid transparent; color: #d3dbea">Compare</a><a href="Systems.dc.html" style="color: #ffffff; padding: 9px 2px 7px; text-decoration: none; border-bottom: 2px solid transparent; color: #d3dbea">Systems</a><a href="https://github.com/lynxbase/lynxdb/blob/f1c9b0cf5defa573061a06661a26409ef69e9485/BENCHMARKS.md" style="color: #d3dbea; padding: 9px 2px 7px; display: inline-flex; align-items: center; gap: 4px; text-decoration: none">Docs <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2h4.5v4.5M8 2 2.5 7.5" fill="none" stroke="currentColor" stroke-width="1.3"></path></svg></a></nav>
+<div style="flex: 1 1 120px"></div>
+<div style="position: relative; width: 440px; max-width: 100%">
+<label style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 0 6px 0 10px; height: 24px; background: #2b3a5a; color: #d3dbea">
+<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M9.2 9.2 12.5 12.5" stroke="currentColor" stroke-width="1.5"></path></svg>
+<input type="search" aria-label="Search benchmarks, functions, releases and queries" value="" placeholder="Search benchmarks, functions, releases, queries" style="flex: 1; background: transparent; border: 0; color: #ffffff; font: 12px Geist, Arial, sans-serif; outline: none">
+<span class="m" style="font-size: 12px; line-height: 14px; border: 1px solid currentColor; border-radius: 3px; padding: 0 5px; opacity: .8">/</span>
+</label>
+
+</div>
+<a href="https://github.com/lynxbase/lynxdb" style="color: #ffffff; font-size: 12px">GitHub</a>
+</header>
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; flex-wrap: wrap">
+<h1 style="margin: 0; font-size: 18px; font-weight: 400">Releases</h1>
+<span style="font-size: 12px; color: #5f6368">Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release.</span>
+<div style="flex: 1"></div>
+<span style="font-size: 12px; color: #5f6368">2 selected</span>
+<a href="Compare.dc.html" class="cta" style="font: 500 13px Geist, Arial, sans-serif; color: #ffffff; background: #1967d2; border-radius: 4px; padding: 6px 14px; text-decoration: none">Compare selected releases</a>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; flex-wrap: wrap">
+<label style="display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dadce0; border-radius: 4px; padding: 0 8px; height: 26px; color: #5f6368"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M9.2 9.2 12.5 12.5" stroke="currentColor" stroke-width="1.5"></path></svg><input aria-label="Filter releases" placeholder="Filter by version or commit" style="border: 0; outline: none; font: 12px 'Geist Mono', monospace; width: 220px; color: #202124"></label>
+<span style="display: inline-flex; gap: 4px"><span class="tg on">All</span><span class="tg">Releases</span><span class="tg">Nightly</span><span class="tg">Failed</span></span>
+</div><div style="overflow-x: auto; border-top: 1px solid #dadce0"><table class="t"><thead><tr><th style="width: 28px"></th><th class="l">Release</th><th class="l">Date</th><th class="l">Commit</th><th>Micro benchmarks</th><th>Geomean vs previous</th><th>Faster</th><th>Slower</th>
+<th>JSONBench 1000m</th><th>Place</th><th>ClickBench</th><th class="l">Run</th></tr></thead><tbody><tr class="g"><td class="l" colspan="12" style="font-weight: 500">Releases</td></tr><tr style="background: #e8f0fe"><td><input type="checkbox" aria-label="Select 26.12.2.9 to compare" checked=""></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">26.12.2.9</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 5, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/f1c9b0c">f1c9b0c</a></td><td>142</td><td><span class="chip" style="background: #e6f4ea; color: #137333">-1.8%</span></td>
+<td style="color: #137333">23</td><td style="color: #b3261e">9</td>
+<td><a href="Systems.dc.html">×1.83</a></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif">2 of 9</td>
+<td><span class="chip" style="background: #fef7e0; color: #8c4a00">queued</span></td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr style="background: #e8f0fe"><td><input type="checkbox" aria-label="Select 26.12.1.106 to compare" checked=""></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">26.12.1.106</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 4, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/8f35eee">8f35eee</a></td><td>142</td><td><span class="chip" style="background: #e6f4ea; color: #137333">-6.4%</span></td>
+<td style="color: #137333">31</td><td style="color: #b3261e">4</td>
+<td><a href="Systems.dc.html">×1.97</a></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif">2 of 9</td>
+<td><a href="Systems.dc.html">×2.12</a></td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 26.11.1.896 to compare"></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">26.11.1.896</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Nov 23, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/a2d41b9">a2d41b9</a></td><td>139</td><td><span class="chip" style="background: #e6f4ea; color: #137333">-3.1%</span></td>
+<td style="color: #137333">18</td><td style="color: #b3261e">7</td>
+<td><a href="Systems.dc.html">×2.41</a></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif">2 of 9</td>
+<td><a href="Systems.dc.html">×2.30</a></td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 0.2.5 to compare"></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">0.2.5</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Nov 2, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/5c07e13">5c07e13</a></td><td>131</td><td><span class="chip" style="background: #e6f4ea; color: #137333">-0.9%</span></td>
+<td style="color: #137333">9</td><td style="color: #b3261e">6</td>
+<td><a href="Systems.dc.html">×3.62</a></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif">3 of 9</td>
+<td><span style="color: #5f6368">not run</span></td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 0.2.4 to compare"></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">0.2.4</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Oct 19, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/e61a0d4">e61a0d4</a></td><td>131</td><td><span class="chip" style="background: #fce8e6; color: #b3261e">+0.6%</span></td>
+<td style="color: #137333">4</td><td style="color: #b3261e">8</td>
+<td><span style="color: #5f6368">not run</span></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif"></td>
+<td><span style="color: #5f6368">not run</span></td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 0.2.3 to compare"></td>
+<td class="l"><a href="Main.dc.html" style="font-weight: 500">0.2.3</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Oct 3, 2026</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/77b2c90">77b2c90</a></td><td>118 of 131</td><td><span style="color: #5f6368">n/a</span></td>
+<td style="color: #137333"></td><td style="color: #b3261e"></td>
+<td><span style="color: #5f6368">not run</span></td><td style="color: #5f6368; font-family: Geist, Arial, sans-serif"></td>
+<td><span style="color: #5f6368">not run</span></td><td class="l"><span class="chip" style="background: #fef7e0; color: #8c4a00">partial</span></td></tr><tr class="g"><td class="l" colspan="12" style="font-weight: 500">Nightly on main <span style="font-weight: 400; color: #5f6368">· micro benchmarks only, compared with the night before</span></td></tr><tr><td><input type="checkbox" aria-label="Select 3e1d0a2 to compare"></td>
+<td class="l"><a href="Main.dc.html">main @ 3e1d0a2</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 5, 02:00</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/3e1d0a2">3e1d0a2</a></td><td>142</td><td><span style="color: #5f6368">~</span></td><td style="color: #137333">2</td><td style="color: #b3261e">1</td>
+<td style="color: #5f6368">–</td><td></td><td style="color: #5f6368">–</td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 9b72c4f to compare"></td>
+<td class="l"><a href="Main.dc.html">main @ 9b72c4f</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 4, 02:00</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/9b72c4f">9b72c4f</a></td><td>142</td><td><span class="chip" style="background: #e6f4ea; color: #137333">-0.7%</span></td><td style="color: #137333">5</td><td style="color: #b3261e">2</td>
+<td style="color: #5f6368">–</td><td></td><td style="color: #5f6368">–</td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select d40e8a1 to compare"></td>
+<td class="l"><a href="Main.dc.html">main @ d40e8a1</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 3, 02:00</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/d40e8a1">d40e8a1</a></td><td>142</td><td><span class="chip" style="background: #fce8e6; color: #b3261e">+1.1%</span></td><td style="color: #137333">1</td><td style="color: #b3261e">6</td>
+<td style="color: #5f6368">–</td><td></td><td style="color: #5f6368">–</td><td class="l"><span class="chip" style="background: #e6f4ea; color: #137333">ok</span></td></tr><tr><td><input type="checkbox" aria-label="Select 61fa3be to compare"></td>
+<td class="l"><a href="Main.dc.html">main @ 61fa3be</a></td><td class="l" style="font-family: Geist, Arial, sans-serif; color: #5f6368">Dec 2, 02:00</td>
+<td class="l"><a href="https://github.com/lynxbase/lynxdb/commit/61fa3be">61fa3be</a></td><td>141</td><td><span style="color: #5f6368">n/a</span></td><td style="color: #137333"></td><td style="color: #b3261e"></td>
+<td style="color: #5f6368">–</td><td></td><td style="color: #5f6368">–</td><td class="l"><span class="chip" style="background: #fce8e6; color: #b3261e">failed</span> <a href="#" style="font-family: Geist, Arial, sans-serif">log</a></td></tr></tbody></table></div><div style="padding: 10px 16px; font-size: 12px; color: #5f6368">Open a release for its micro benchmarks. Tick two rows to compare them. Click a JSONBench or ClickBench figure to open that suite at this release.</div>
+<div style="height: 24px"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 820}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
