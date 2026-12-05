@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import {
@@ -184,34 +184,37 @@
 
 	// --- pickers ---------------------------------------------------------------------
 
-	// A picker error belongs to the base and head it was made at and goes when either changes.
-	const sides = $derived(`${baseParam}\n${headParam}`);
-	let picked = $state<{ sides: string; side: 'base' | 'head'; message: string } | null>(null);
-	const pickError = $derived(picked?.sides === sides ? picked : null);
+	// A picker error belongs to the attempt that made it: any navigation, Back
+	// included, removes it, and an answer that arrives after one is dropped.
+	let pickError = $state<{ side: 'base' | 'head'; message: string } | null>(null);
+	let navigations = 0;
+	afterNavigate(() => {
+		navigations++;
+		pickError = null;
+	});
 
 	async function pick(side: 'base' | 'head', ref: string, run: RunRef | null) {
-		picked = null;
+		pickError = null;
 		if (run) return setParams({ [side]: run.ref });
-		const at = sides;
+		const at = navigations;
+		const fail = (message: string) => {
+			if (navigations === at) pickError = { side, message };
+		};
 		try {
 			const detail = await getRun(ref);
 			if (detail.run.benchmarks === 0 || !['ok', 'partial'].includes(detail.run.status)) {
-				picked = {
-					sides: at,
-					side,
-					message: `${detail.run.label} has no results (${detail.run.status})`
-				};
+				fail(`${detail.run.label} has no results (${detail.run.status})`);
 				return;
 			}
 			await setParams({ [side]: detail.run.ref });
 		} catch (e) {
-			const message =
+			fail(
 				e instanceof ApiError && e.status === 404
 					? `No run matches ${ref}`
 					: e instanceof Error
 						? e.message
-						: String(e);
-			picked = { sides: at, side, message };
+						: String(e)
+			);
 		}
 	}
 
