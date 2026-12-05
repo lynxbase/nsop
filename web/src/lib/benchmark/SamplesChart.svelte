@@ -27,9 +27,13 @@
 	const top = 10;
 	const axisY = 160;
 	const labelY = 182;
-	/** Widths of a character of 12 px and 11 px Geist Mono. */
-	const rowChar = 7.2;
-	const axisChar = 6.6;
+	/** Width of a character of 12 px Geist Mono. */
+	const charWidth = 7.2;
+	// The mockup's 420 px wide chart drawn about 1.6 times larger: its dots,
+	// strokes and median bars at that size, with text that is not scaled.
+	const dotR = 5.5;
+	const strokeW = 1.5;
+	const barHalf = 16;
 
 	let boxWidth = $state(0);
 	const width = $derived(Math.max(280, boxWidth || 640));
@@ -45,7 +49,7 @@
 	const xTicks = $derived(hi > lo ? ticksWithin(domain[0], domain[1]) : [lo]);
 	const xLabels = $derived(tickLabels(xTicks, scaleOf(xTicks, metric.unit), metric.suffix));
 
-	const left = $derived(Math.max(...rows.map((r) => r.label.length)) * rowChar + 32);
+	const left = $derived(Math.max(...rows.map((r) => r.label.length)) * charWidth + 32);
 	const right = $derived(width - 16);
 	const x = (v: number) => left + ((v - domain[0]) / (domain[1] - domain[0])) * (right - left);
 	const rowY = (i: number) => top + ((i + 0.5) * (axisY - top)) / rows.length;
@@ -54,7 +58,7 @@
 	const shown = $derived.by(() => {
 		let end = -Infinity;
 		return xTicks.map((t, i) => {
-			const w = xLabels[i].length * axisChar;
+			const w = xLabels[i].length * charWidth;
 			const start = x(t) - w / 2;
 			if (start < end + 8) return false;
 			end = start + w;
@@ -68,30 +72,31 @@
 		{#each xTicks as t, i (t)}
 			<line x1={x(t)} x2={x(t)} y1={top} y2={axisY} stroke="#f1f3f4"></line>
 			{#if shown[i]}
-				<text x={x(t)} y={labelY} text-anchor="middle" class="axis" fill="#5f6368">
+				<text x={x(t)} y={labelY} text-anchor="middle" fill="#5f6368">
 					{xLabels[i]}
 				</text>
 			{/if}
 		{/each}
 		{#each rows as r, i (r.label)}
 			{@const cy = rowY(i)}
-			<text x={left - 16} y={cy + 4} text-anchor="end" class="row" fill="#202124">{r.label}</text>
+			<text x={left - 16} y={cy + 4} text-anchor="end" fill="#202124">{r.label}</text>
 			{#each r.values as v, j (j)}
 				<circle
 					cx={x(v)}
 					{cy}
-					r="3.5"
+					r={dotR}
 					fill={r.base ? 'none' : '#1967d2'}
 					stroke={r.base ? '#5f6368' : '#1967d2'}
+					stroke-width={strokeW}
 				></circle>
 			{/each}
 			<line
 				x1={x(r.median)}
 				x2={x(r.median)}
-				y1={cy - 10}
-				y2={cy + 10}
+				y1={cy - barHalf}
+				y2={cy + barHalf}
 				stroke="#202124"
-				stroke-width="2"
+				stroke-width="3"
 			></line>
 		{/each}
 	</svg>
@@ -107,11 +112,6 @@
 	}
 	text {
 		font-family: 'Geist Mono', monospace;
-	}
-	.axis {
-		font-size: 11px;
-	}
-	.row {
 		font-size: 12px;
 	}
 </style>

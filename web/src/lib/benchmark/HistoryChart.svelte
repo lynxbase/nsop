@@ -41,8 +41,8 @@
 	const top = 12;
 	const zeroY = 172;
 	const labelY = 192;
-	/** Width of a character of 11 px Geist Mono, and about that of Geist. */
-	const charWidth = 6.6;
+	/** Width of a character of 12 px Geist Mono, and about that of Geist. */
+	const charWidth = 7.2;
 
 	let boxWidth = $state(0);
 	const width = $derived(Math.max(280, boxWidth || 640));
@@ -120,7 +120,7 @@
 	<svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-label={label}>
 		{#each yTicks as t, i (t)}
 			<line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke="#f1f3f4"></line>
-			<text x={left - 6} y={y(t) + 3} text-anchor="end" class="mono" fill="#5f6368">
+			<text x={left - 6} y={y(t) + 4} text-anchor="end" class="mono" fill="#5f6368">
 				{yLabels[i]}
 			</text>
 		{/each}
@@ -199,7 +199,7 @@
 		overflow: visible;
 	}
 	text {
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.mono {
 		font-family: 'Geist Mono', monospace;
