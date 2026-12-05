@@ -181,6 +181,8 @@ internal/profile    .pprof → call tree, functions, per-line source, diff, func
 internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
 internal/runner     the micro runner
+internal/importer   bundle → store: validation, source blobs, derived files, reindex
+internal/catalog    runs of the store by ref and order, previous runs, commit ranges, caches
 internal/search     query syntax, matching and ranking
 internal/api        HTTP handlers and the Go side of the API types
 web                 SvelteKit app; web/embed.go embeds web/build
