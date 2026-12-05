@@ -378,14 +378,15 @@
 	/>
 	{#if partialNote(headRef)}<Chip status="partial">{partialNote(headRef)}</Chip>{/if}
 	{#if pickError?.side === 'head'}<span class="pickerr" role="alert">{pickError.message}</span>{/if}
-	{#if data && current}
+	<!-- A run compared with itself keeps only the pickers: there is nothing to show, copy or download. -->
+	{#if data && current && !sameRun}
 		<span class="m range">
 			{data.range}{#if data.commits !== null}{' · '}<a href="#commits">
 					{plural(data.commits.length, 'commit')}
 				</a>{/if}
 		</span>
 	{/if}
-	{#if view && !oldestLabel}
+	{#if view && !oldestLabel && !sameRun}
 		<span class="gap"></span>
 		<ToggleGroup
 			label="Show"
@@ -401,7 +402,7 @@
 		/>
 	{/if}
 	<div class="spacer"></div>
-	{#if data && !oldestLabel}
+	{#if data && !oldestLabel && !sameRun}
 		<span class="alpha">alpha {data.alpha} · Mann-Whitney U</span>
 		<CopyButton text={benchstatText}>Copy benchstat text</CopyButton>
 		<a class="btn" href={compareCsvUrl(baseRef, headRef, data.metric)} download>Download CSV</a>
