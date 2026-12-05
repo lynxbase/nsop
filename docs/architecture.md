@@ -159,7 +159,7 @@ URL.
 |---|---|---|
 | `/` | Releases | `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
 | `/r/{ref}` | Release | `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
-| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view |
+| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
 | `/compare` | Compare | `base`, `head`, `metric`, `show` = all, changed, faster, slower |
 | `/systems/{suite}` | Systems | `scale`, `system`, `type`, `machine`, `metric`, `lynxdb`, `second` |
 | `/systems/{suite}/{query}` | Query | `scale`, `machine`, `lang` |
