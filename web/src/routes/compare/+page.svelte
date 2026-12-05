@@ -498,7 +498,8 @@
 										</a>{/if}{#if row.test?.url && row.profiles.length > 0}{' · '}{/if}{#if row.profiles.length > 0}<a
 											href={benchmarkUrl(d.head.ref, p.pkg, row.name, {
 												tab: 'profile',
-												view: 'diff'
+												view: 'diff',
+												base: d.base.ref
 											})}
 										>
 											profile diff
