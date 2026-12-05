@@ -265,6 +265,7 @@
 			value: t,
 			label: t,
 			href: withParams(page.url, { type: t === defaultType ? null : t, zoom: null, src: null }),
+			keep: true,
 			disabled: types.includes(t) ? undefined : `This benchmark has no ${t} profile.`
 		}))
 	);
