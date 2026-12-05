@@ -13,9 +13,18 @@
 		oninput?: (value: string) => void;
 		/** Marks the field red, for an invalid regexp. */
 		invalid?: boolean;
+		/** Width of the text field in pixels; 220 when not given. */
+		width?: number;
 	}
 
-	let { value = $bindable(), placeholder, label, oninput, invalid = false }: Props = $props();
+	let {
+		value = $bindable(),
+		placeholder,
+		label,
+		oninput,
+		invalid = false,
+		width
+	}: Props = $props();
 </script>
 
 <label class:invalid>
@@ -27,6 +36,7 @@
 		{placeholder}
 		autocomplete="off"
 		spellcheck="false"
+		style:width={width === undefined ? undefined : `${width}px`}
 		oninput={() => oninput?.(value)}
 	/>
 </label>
