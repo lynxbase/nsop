@@ -120,10 +120,22 @@
 		const fresh = retryKey === k;
 		retryKey = null;
 		const ac = new AbortController();
-		getCompare({ base: baseParam, head: headParam, metric }, { signal: ac.signal, fresh }).then(
+		const m = metric;
+		getCompare({ base: baseParam, head: headParam, metric: m }, { signal: ac.signal, fresh }).then(
 			(data) => (loaded = { key: k, data }),
 			(error) => {
-				if (!ac.signal.aborted) failure = { key: k, error };
+				if (ac.signal.aborted) return;
+				// A metric the runs do not have falls back to sec/op, as an unknown show does.
+				if (
+					m !== 'sec/op' &&
+					error instanceof ApiError &&
+					error.status === 400 &&
+					error.message.includes('metric')
+				) {
+					void setParams({ metric: null }, { replace: true });
+					return;
+				}
+				failure = { key: k, error };
 			}
 		);
 		return () => ac.abort();
@@ -394,19 +406,26 @@
 </div>
 
 {#if error}
-	<ErrorState
-		{error}
-		what="this comparison"
-		onretry={() => {
-			retryKey = key;
-			failure = null;
-			attempt++;
-		}}
-	/>
+	<!-- An unknown run or one without results does not come back on Try again. -->
 	{#if error instanceof ApiError && error.status === 404}
+		<ErrorState {error} what="this comparison" />
 		<p class="foot back">
-			<a href={compareUrl({})}>Compare the newest release with the one before it</a>
+			{#if pickerRuns.some((r) => r.ref === headParam || r.id === headParam)}
+				<a href={withParams(page.url, { base: null })}>Compare with the previous run</a>
+			{:else}
+				<a href={compareUrl({})}>Compare the newest release with the one before it</a>
+			{/if}
 		</p>
+	{:else}
+		<ErrorState
+			{error}
+			what="this comparison"
+			onretry={() => {
+				retryKey = key;
+				failure = null;
+				attempt++;
+			}}
+		/>
 	{/if}
 {:else if runsError && !key}
 	<ErrorState error={runsError} what="the list of runs" />
