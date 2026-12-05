@@ -52,7 +52,7 @@ func Handler() http.Handler {
 			}
 		}
 		if indexErr != nil {
-			http.Error(w, "web app not built: run make web", http.StatusServiceUnavailable)
+			http.Error(w, "web app not built: run mise run web:build", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

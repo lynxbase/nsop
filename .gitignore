@@ -36,6 +36,9 @@ go.work.sum
 # nsop
 /data/
 /bin/
+/dist/
+/mise.local.toml
+/mise.local.lock
 node_modules/
 /web/build/*
 !/web/build/.gitkeep

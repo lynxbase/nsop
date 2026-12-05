@@ -1,0 +1,109 @@
+min_version = "2026.11.0"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64", "macos-x64"]
+
+[tools]
+actionlint = "1"
+gh = "2"
+git-cliff = "2"
+go = "1.27"
+# Findings differ between releases, so the exact version is part of the lint.
+golangci-lint = "2.15.0"
+node = "26"
+shellcheck = "0.11"
+zizmor = "1"
+
+[env]
+DO_NOT_TRACK = "1"
+# The toolchain is the one mise.lock records: go.mod asking for a newer one
+# fails the build instead of downloading it.
+GOTOOLCHAIN = "local"
+
+[tasks."web:install"]
+description = "Install the dependencies of the web app that package-lock.json records"
+run = "npm --prefix web ci"
+
+[tasks."web:build"]
+description = "Build the web app into web/build, where the binary embeds it from"
+depends = ["web:install"]
+run = "npm --prefix web run build"
+
+[tasks."web:dev"]
+description = "Serve the web app with hot reload; it proxies /api to the server of dev"
+depends = ["web:install"]
+run = "npm --prefix web run dev --"
+
+[tasks.build]
+description = "Build bin/nsop with the web app, stamped with the version git reports"
+depends = ["web:build"]
+run = 'go build -ldflags "$(tools/dist/ldflags.sh)" -o bin/nsop ./cmd/nsop'
+
+[tasks.dev]
+description = "Build bin/nsop and serve the store in ./data on :8080"
+depends = ["build"]
+run = "bin/nsop serve --data ./data"
+
+[tasks.test]
+description = "Run the Go tests"
+run = "go test -count=1 ./..."
+
+[tasks."test:race"]
+description = "Run the Go tests under the race detector"
+run = "go test -race -count=1 ./..."
+
+[tasks."test:web"]
+description = "Run the tests of the web app"
+depends = ["web:install"]
+run = "npm --prefix web test"
+
+[tasks.fmt]
+description = "Format the Go sources and the web app"
+depends = ["web:install"]
+run = ["golangci-lint fmt", "npm --prefix web run format"]
+
+[tasks."lint:go"]
+description = "Lint the Go sources and check their formatting"
+run = "golangci-lint run ./..."
+
+[tasks."lint:mod"]
+description = "Check that go.mod and go.sum are tidy"
+run = "go mod tidy -diff"
+
+[tasks."lint:web"]
+description = "Type check the web app and check its formatting"
+depends = ["web:install"]
+run = ["npm --prefix web run check", "npm --prefix web run lint"]
+
+[tasks."lint:shell"]
+description = "Lint the shell scripts"
+run = "git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning"
+
+[tasks."lint:commits"]
+description = "Check the commit subjects on this branch"
+run = "tools/lint/commits.sh"
+
+[tasks."lint:actions"]
+description = "Lint the GitHub Actions workflows"
+run = ["actionlint", "zizmor --offline .github"]
+
+[tasks.lint]
+description = "Run every linter"
+depends = ["lint:go", "lint:mod", "lint:web", "lint:shell", "lint:commits", "lint:actions"]
+
+# One after the other: the build rewrites web/build, which the Go linter and
+# tests compile.
+[tasks.ci]
+description = "Run what continuous integration runs, short of the release builds"
+run = [
+    { task = "lint" },
+    { task = "test:race" },
+    { task = "test:web" },
+    { task = "build" },
+]
+
+[tasks.version]
+description = "Print the version this tree builds as"
+run = "tools/release/version.sh"
+
