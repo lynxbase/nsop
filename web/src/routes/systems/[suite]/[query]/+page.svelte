@@ -396,8 +396,9 @@
 			/>
 		{/if}
 		<div class="foot">
-			Width is CPU time across {cores} cores. Click a frame to zoom; Alt-click opens its source at {insight.version}.
-			Open locally: <code class="m code">go tool pprof -http=: {insight.profile.file}</code>
+			Width is CPU time across {cores} cores. Click a frame to zoom; Alt-click opens the source of a function
+			that has a link, for LynxDB at {insight.version}. Open locally:
+			<code class="m code">go tool pprof -http=: {insight.profile.file}</code>
 		</div>
 	{/if}
 	<div style="height: 24px"></div>

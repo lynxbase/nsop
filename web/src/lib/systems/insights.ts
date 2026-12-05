@@ -11,9 +11,11 @@ interface FunctionDef {
 	short: string;
 	pkg: string;
 	origin: ProfileFunction['origin'];
-	/** Source path as profiles name it, and the line the function starts at. */
-	path: string;
-	line: number;
+	/**
+	 * Source path as profiles name it and the line the function starts at;
+	 * null for a function the release's source does not have.
+	 */
+	source: { path: string; line: number } | null;
 }
 
 const lynxdb = 'github.com/lynxbase/lynxdb';
@@ -22,15 +24,15 @@ const version = '26.12.2.9';
 const goVersion = 'go1.27.4';
 const lz4 = 'github.com/pierrec/lz4/v4@v4.1.21';
 
-function repo(pkgPath: string, recv: string, file: string, line: number): FunctionDef {
+/** A LynxDB function defined in file at line of the release tag; without file, one the tag does not have. */
+function repo(pkgPath: string, recv: string, file?: string, line = 0): FunctionDef {
 	const pkg = pkgPath.slice(pkgPath.lastIndexOf('/') + 1);
 	return {
 		name: `${lynxdb}/${pkgPath}.${recv}`,
 		short: `${pkg}.${recv}`,
 		pkg,
 		origin: 'repo',
-		path: `${lynxdb}/${pkgPath}/${file}`,
-		line
+		source: file ? { path: `${lynxdb}/${pkgPath}/${file}`, line } : null
 	};
 }
 
@@ -40,71 +42,59 @@ function std(pkg: string, recv: string, file: string, line: number): FunctionDef
 		short: `${pkg}.${recv}`,
 		pkg,
 		origin: 'std',
-		path: `${pkg}/${file}`,
-		line
+		source: { path: `${pkg}/${file}`, line }
 	};
 }
 
 const functions: Record<string, FunctionDef> = {
-	run: repo('pkg/colstore/exec', '(*Plan).Run', 'plan.go', 88),
-	scanParts: repo('pkg/colstore/exec', 'scanParts', 'scan.go', 41),
-	column: repo('pkg/colstore/part', '(*Reader).Column', 'reader.go', 212),
+	run: repo('pkg/colstore/exec', '(*Plan).Run'),
+	scanParts: repo('pkg/colstore/exec', 'scanParts'),
+	column: repo('pkg/colstore/part', '(*Reader).Column'),
 	uncompress: {
 		name: 'github.com/pierrec/lz4/v4.UncompressBlock',
 		short: 'lz4.UncompressBlock',
 		pkg: 'lz4',
 		origin: 'dep',
-		path: `${lz4}/lz4.go`,
-		line: 37
+		source: { path: `${lz4}/lz4.go`, line: 37 }
 	},
-	decodeDict: repo('pkg/colstore/part', 'decodeDictionary', 'dict.go', 57),
-	readBlock: repo('pkg/colstore/part', '(*Reader).readBlock', 'reader.go', 318),
-	filterBlock: repo('pkg/colstore/exec', 'filterBlock', 'filter.go', 73),
-	mayContain: repo('pkg/colstore/tokenfilter', '(*Filter).MayContain', 'filter.go', 126),
+	decodeDict: repo('pkg/colstore/part', 'decodeDictionary'),
+	readBlock: repo('pkg/colstore/part', '(*Reader).readBlock'),
+	filterBlock: repo('pkg/colstore/exec', 'filterBlock'),
+	mayContain: repo('pkg/colstore/tokenfilter', '(*Filter).MayContain'),
 	maskEq8: repo('pkg/vec', 'MaskEq8', 'mask.go', 11),
-	maskIn: repo('pkg/vec', 'MaskIn', 'mask.go', 64),
-	evalHour: repo('pkg/colstore/exec', 'evalHour', 'eval.go', 140),
-	timeHour: std('time', 'Time.Hour', 'time.go', 721),
-	hashAggAdd: repo('pkg/colstore/exec', '(*hashAgg).add', 'hashagg.go', 102),
-	addDictCodes: repo('pkg/colstore/exec', '(*hashAgg).addDictCodes', 'hashagg.go', 171),
+	maskIn: repo('pkg/vec', 'MaskIn'),
+	evalHour: repo('pkg/colstore/exec', 'evalHour'),
+	timeHour: std('time', 'Time.Hour', 'time.go', 885),
+	hashAggAdd: repo('pkg/colstore/exec', '(*hashAgg).add'),
+	addDictCodes: repo('pkg/colstore/exec', '(*hashAgg).addDictCodes'),
 	hash128: repo('pkg/vec', 'Hash128', 'hash128.go', 12),
 	setAdd: repo('pkg/vec', '(*HashSet128).Add', 'hash128.go', 132),
 	setGrow: repo('pkg/vec', '(*HashSet128).grow', 'hash128.go', 158),
 	keyPartitions: repo('pkg/vec', '(*KeyPartitions).Add', 'keypartitions.go', 75),
-	minInt64: repo('pkg/vec', 'MinInt64', 'minmax.go', 12),
+	minInt64: repo('pkg/vec', 'MinInt64'),
 	minMaxInt64: repo('pkg/vec', 'MinMaxInt64', 'mask.go', 157),
-	evalExpr: repo('pkg/colstore/exec', 'evalExpr', 'eval.go', 52),
-	mergePartials: repo('pkg/colstore/exec', 'mergePartials', 'hashagg.go', 236),
-	sortRows: repo('pkg/colstore/exec', 'sortRows', 'sort.go', 27),
-	topN: repo('pkg/colstore/exec', '(*topN).push', 'topn.go', 44),
-	gcWorker: std('runtime', 'gcBgMarkWorker', 'mgc.go', 1360),
-	gcDrain: std('runtime', 'gcDrain', 'mgcmark.go', 1170),
-	mcall: std('runtime', 'mcall', 'asm_amd64.s', 458),
-	schedule: std('runtime', 'schedule', 'proc.go', 3990)
+	evalExpr: repo('pkg/colstore/exec', 'evalExpr'),
+	mergePartials: repo('pkg/colstore/exec', 'mergePartials'),
+	sortRows: repo('pkg/colstore/exec', 'sortRows'),
+	topN: repo('pkg/colstore/exec', '(*topN).push'),
+	gcWorker: std('runtime', 'gcBgMarkWorker', 'mgc.go', 1766),
+	gcDrain: std('runtime', 'gcDrain', 'mgcmark.go', 1253),
+	mcall: std('runtime', 'mcall', 'asm_amd64.s', 425),
+	schedule: std('runtime', 'schedule', 'proc.go', 4150)
 };
 
-/** The files of the LynxDB functions above that the release tag has; the others get no source link. */
-const filesAtTag = new Set([
-	'pkg/colstore/exec/filter.go',
-	'pkg/colstore/exec/plan.go',
-	'pkg/colstore/part/reader.go',
-	'pkg/vec/hash128.go',
-	'pkg/vec/keypartitions.go',
-	'pkg/vec/mask.go'
-]);
-
 function link(f: FunctionDef): ProfileFunction['link'] {
-	const file = f.path.slice(f.path.lastIndexOf('/') + 1);
-	let url: string | null;
+	if (!f.source) return null;
+	const { path, line } = f.source;
+	let url: string;
 	if (f.origin === 'repo') {
-		const path = f.path.slice(lynxdb.length + 1);
-		url = filesAtTag.has(path) ? `${lynxdbSourceUrl(version, path)}#L${f.line}` : null;
+		url = `${lynxdbSourceUrl(version, path.slice(lynxdb.length + 1))}#L${line}`;
 	} else if (f.origin === 'std') {
-		url = `https://github.com/golang/go/blob/${goVersion}/src/${f.path}#L${f.line}`;
+		url = `https://github.com/golang/go/blob/${goVersion}/src/${path}#L${line}`;
 	} else {
-		url = `https://github.com/pierrec/lz4/blob/v4.1.21/${f.path.slice(lz4.length + 1)}#L${f.line}`;
+		url = `https://github.com/pierrec/lz4/blob/v4.1.21/${path.slice(lz4.length + 1)}#L${line}`;
 	}
-	return { path: f.path, file, line: f.line, endLine: null, url };
+	return { path, file: path.slice(path.lastIndexOf('/') + 1), line, endLine: null, url };
 }
 
 /** A frame of a call tree: function key, percent of the total with callees, callees. */
