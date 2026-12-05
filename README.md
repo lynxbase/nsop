@@ -194,7 +194,7 @@ Set `NSOP_API` to point the dev server at an API on another address. `mise tasks
 lists every task, and [CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
 
 ```
-cmd/nsop        the binary: run, import, serve, version
+cmd/nsop        the binary: run, import, serve, sync, version
 internal/       runner, importer, store, statistics, profiles, search, API
 web/            SvelteKit app, embedded into the binary from web/build
 docs/           product description, architecture, design mockups
