@@ -81,8 +81,9 @@
 		font-size: 12px;
 		padding: 2px 8px;
 	}
+	/* The page title is a step above the 14 px section headings. */
 	.subject {
-		font-size: 14px;
+		font-size: 18px;
 		font-weight: 500;
 	}
 	.head {
@@ -92,14 +93,14 @@
 	h1 {
 		display: inline;
 		margin: 0;
-		font-size: 14px;
+		font-size: 18px;
 		font-weight: 400;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
 	/* Takes the height of a line of the title and centres on it. */
 	.head > :global(.btn) {
-		margin: -3px 0 -3px 12px;
+		margin: 0 0 -1px 12px;
 		vertical-align: top;
 	}
 	/* A piece moves to the next line whole; only one wider than the line
@@ -113,7 +114,7 @@
 		white-space: nowrap;
 	}
 	.title-m {
-		font-size: 14px;
+		font-size: 18px;
 	}
 	.suffix-m {
 		font-size: 12px;
