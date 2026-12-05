@@ -1,0 +1,146 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-05T20:04:34.405Z",
+        "reason": "lead: mockups supplied by the user set Geist and Geist Mono, and the brief asks the app to match them one to one"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-05T20:04:34.433Z",
+        "reason": "lead: mockups supplied by the user set Geist and Geist Mono, and the brief asks the app to match them one to one"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Systems.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.461Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Systems.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.490Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Search.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.518Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Search.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.548Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Releases.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.574Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Releases.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.598Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Query.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.624Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Query.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.650Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Main.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.675Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Main.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.697Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Detail.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.720Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Detail.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.742Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/Compare.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.764Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/design/Compare.dc.html"
+        ],
+        "createdAt": "2026-12-05T20:04:34.788Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      }
+    ]
+  }
+}
