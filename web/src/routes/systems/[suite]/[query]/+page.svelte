@@ -393,7 +393,7 @@
 			/>
 		{/if}
 		<div class="foot">
-			Width is CPU time across {cores} cores. Function names link to the source at {insight.version}.
+			Width is CPU time across {cores} cores. Click a frame to zoom; Alt-click opens its source at {insight.version}.
 			Open locally: <code class="m code">go tool pprof -http=: {insight.profile.file}</code>
 		</div>
 	{/if}
