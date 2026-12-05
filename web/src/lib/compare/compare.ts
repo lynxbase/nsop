@@ -37,6 +37,7 @@ export interface RowView {
 export interface PackageView {
 	pkg: string;
 	geomeanPct: number | null;
+	/** Significant changes from the largest change for the worse to the largest for the better, then the other rows in the run's order. */
 	rows: RowView[];
 	/** The rows the show toggle keeps. */
 	shown: RowView[];
@@ -60,12 +61,32 @@ export interface CompareView {
 
 const topSize = 5;
 
+/**
+ * How much worse head is than base in a changed row, in percent: a rise for
+ * sec/op, a fall for B/s. A change from a base of zero is the largest of its
+ * direction.
+ */
+function worsening(r: RowView, higherIsBetter: boolean): number {
+	const pct = r.row.delta.pct ?? (r.verdict === 'worse' ? Infinity : -Infinity);
+	return higherIsBetter ? -pct : pct;
+}
+
+/** Changed rows from the largest change for the worse to the largest for the better, then the others. */
+function byChange(rows: RowView[], higherIsBetter: boolean): RowView[] {
+	const changed = rows.filter((r) => r.verdict !== 'same');
+	changed.sort((a, b) => worsening(b, higherIsBetter) - worsening(a, higherIsBetter));
+	return [...changed, ...rows.filter((r) => r.verdict === 'same')];
+}
+
 export function compareView(data: CompareResponse, show: Show): CompareView {
 	const counts: Record<Show, number> = { all: 0, changed: 0, faster: 0, slower: 0 };
 	const worse: TopRow[] = [];
 	const better: TopRow[] = [];
 	const packages = data.packages.map((p): PackageView => {
-		const rows = p.rows.map((row) => ({ row, verdict: verdict(row, data.higherIsBetter) }));
+		const rows = byChange(
+			p.rows.map((row) => ({ row, verdict: verdict(row, data.higherIsBetter) })),
+			data.higherIsBetter
+		);
 		let b = 0;
 		let w = 0;
 		for (const r of rows) {

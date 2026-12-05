@@ -67,6 +67,47 @@ describe('compareView', () => {
 		expect(v.best.map((t) => t.row.name)).toEqual(['BenchmarkBig', 'BenchmarkDown']);
 		expect(v.worst.map((t) => t.row.name)).toEqual(['BenchmarkUp']);
 	});
+
+	it('lists changed rows from worse to better, then the others in the run order', () => {
+		const data = {
+			higherIsBetter: false,
+			packages: [
+				{
+					pkg: 'pkg/q',
+					geomeanPct: 0,
+					changed: 4,
+					unchanged: 2,
+					rows: [
+						row('BenchmarkSame1', 100, 101, false),
+						row('BenchmarkDown3', 100, 97, true),
+						row('BenchmarkUp2', 100, 102, true),
+						row('BenchmarkSame2', 100, 99, false),
+						row('BenchmarkDown14', 100, 86, true),
+						row('BenchmarkUp8', 100, 108, true)
+					]
+				}
+			]
+		} as CompareResponse;
+		const names = (higherIsBetter: boolean) =>
+			compareView({ ...data, higherIsBetter }, 'all').packages[0].rows.map((r) => r.row.name);
+		expect(names(false)).toEqual([
+			'BenchmarkUp8',
+			'BenchmarkUp2',
+			'BenchmarkDown3',
+			'BenchmarkDown14',
+			'BenchmarkSame1',
+			'BenchmarkSame2'
+		]);
+		// For B/s a fall is the change for the worse.
+		expect(names(true)).toEqual([
+			'BenchmarkDown14',
+			'BenchmarkDown3',
+			'BenchmarkUp2',
+			'BenchmarkUp8',
+			'BenchmarkSame1',
+			'BenchmarkSame2'
+		]);
+	});
 });
 
 describe('barScale', () => {
