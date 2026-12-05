@@ -10,7 +10,7 @@
 
 	interface Props {
 		runs: (RunRef | RunSummary)[];
-		/** Ref of the chosen run. */
+		/** Ref of the chosen run; empty when none is chosen yet. */
 		value: string;
 		/** run is null for a ref typed into the "Any commit" field. */
 		onselect: (ref: string, run: RunRef | null) => void;
@@ -22,6 +22,8 @@
 		/** Accessible name: "Switch version", "Base", "Head". */
 		label?: string;
 		size?: 'title' | 'plain';
+		/** Muted text of the button while no run is chosen: "Choose a run". */
+		placeholder?: string;
 	}
 
 	let {
@@ -32,7 +34,8 @@
 		anyCommit = false,
 		note = 'Any release, nightly run or commit with a micro benchmark run',
 		label = 'Switch version',
-		size = 'plain'
+		size = 'plain',
+		placeholder = ''
 	}: Props = $props();
 
 	const id = $props.id();
@@ -85,7 +88,9 @@
 	columns="110px 56px 64px minmax(0, 1fr)"
 	footer={anyCommit ? anyCommitField : undefined}
 >
-	{#snippet button()}{current?.label ?? value}{/snippet}
+	{#snippet button()}{#if current}{current.label}{:else if value}{value}{:else}<span class="muted">
+				{placeholder}
+			</span>{/if}{/snippet}
 	{#snippet row(run, { selected })}
 		<span class="m label" class:selected class:other={other?.ref === run.ref}>{run.label}</span>
 		<span class="muted">{formatDay(run.date)}</span>
