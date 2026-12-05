@@ -13,6 +13,7 @@ Commands:
   run      run the benchmarks of a Go repository at a commit and write a bundle
   import   import a bundle into the results store
   serve    serve the site and its API from the results store
+  sync     copy runs from one results store to another
   version  print the version, commit and build date
 
 Run "nsop <command> -h" for the flags of a command.
@@ -31,6 +32,8 @@ func main() {
 		err = cmdImport(args)
 	case "serve":
 		err = cmdServe(args)
+	case "sync":
+		err = cmdSync(args)
 	case "version", "-version", "--version":
 		err = cmdVersion(args)
 	case "-h", "-help", "--help", "help":

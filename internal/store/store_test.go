@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -250,6 +251,83 @@ func TestChangesWithoutChangesFile(t *testing.T) {
 	tok1, err := st.Changes()
 	if err != nil || tok1 == tok0 {
 		t.Errorf("Changes after a new run = %q, %v; was %q", tok1, err, tok0)
+	}
+}
+
+func TestSync(t *testing.T) {
+	ctx := context.Background()
+	stores := testStores(t)
+	src, bucket := stores["dir"], stores["s3"]
+	sum, err := src.PutBlob(strings.NewReader("package a\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := map[string]map[string]string{
+		"r1": {RunFile: `{"id":"r1"}`, ManifestFile: "{}", "raw/0001.txt": "out 1", "profiles/0001.cpu.pprof": "cpu",
+			ResultsFile: "{}", SourcesFile: `{"files":{"a.go":"` + sum + `"}}`},
+		"r2": {RunFile: `{"id":"r2"}`, "raw/0001.txt": "out 2"},
+	}
+	for id, files := range runs {
+		stageRun(t, src, id, files)
+	}
+	// A run being written is not copied.
+	put(t, src.b, "runs/r3/raw/0001.txt", "partial")
+
+	sync := func(from, to *Store, opt SyncOptions) SyncResult {
+		t.Helper()
+		opt.Concurrency = 4
+		total, err := Sync(ctx, from, to, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return total
+	}
+	if got := sync(src, bucket, SyncOptions{DryRun: true}); got.Files != 9 || got.Skipped != 0 {
+		t.Errorf("dry run = %+v, want 9 files", got)
+	}
+	if ids, _ := bucket.RunIDs(); len(ids) != 0 {
+		t.Errorf("dry run wrote runs %q", ids)
+	}
+	if got := sync(src, bucket, SyncOptions{}); got.Files != 9 || got.Bytes == 0 {
+		t.Errorf("sync = %+v, want 9 files", got)
+	}
+	if got := sync(src, bucket, SyncOptions{}); got.Files != 0 || got.Skipped != 9 {
+		t.Errorf("second sync = %+v, want 9 skipped", got)
+	}
+
+	// A rewritten derived file of the same size is found by its content.
+	if err := src.WriteRunJSON("r1", ResultsFile, map[string]int{"a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := bucket.b.Put(ctx, runKey("r1", ResultsFile), strings.NewReader(`{"a":2}`+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sync(src, bucket, SyncOptions{Runs: []string{"r1"}}); got.Files != 1 {
+		t.Errorf("sync after reindex = %+v, want 1 file", got)
+	}
+
+	back := filepath.Join(t.TempDir(), "back")
+	dst, err := Open(ctx, back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync(bucket, dst, SyncOptions{})
+	for id, files := range runs {
+		for rel, content := range files {
+			if rel == ResultsFile && id == "r1" {
+				content = `{"a":1}` + "\n"
+			}
+			b, err := os.ReadFile(filepath.Join(back, "runs", id, rel))
+			if err != nil || string(b) != content {
+				t.Errorf("%s %s after a round trip: %q, %v", id, rel, b, err)
+			}
+		}
+	}
+	if b, err := dst.Blob(sum); err != nil || string(b) != "package a\n" {
+		t.Errorf("blob after a round trip: %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(back, "runs", "r3")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("incomplete run was copied: %v", err)
 	}
 }
 
