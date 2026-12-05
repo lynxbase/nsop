@@ -3,6 +3,7 @@
 	"sec/op / MB/s / B/op"). With param, the toggles are links that set that
 	query parameter and keep the others, the default option (the first unless
 	defaultValue names another) leaving it out; with onchange, they are buttons.
+	An option with disabled stays focusable, does nothing and says why in its title.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -13,6 +14,8 @@
 		label: string;
 		count?: number | string | null;
 		href?: string;
+		/** Why the option cannot be picked; the option is then shown disabled. */
+		disabled?: string;
 	}
 
 	interface Props {
@@ -56,7 +59,11 @@
 <span class="group" class:wrap role="group" aria-label={label}>
 	{#each options as o (o.value)}
 		{@const on = o.value === value}
-		{#if param || o.href}
+		{#if o.disabled}
+			<button type="button" class="tg off" class:small aria-disabled="true" title={o.disabled}>
+				{o.label}{#if o.count !== undefined && o.count !== null}{' '}{o.count}{/if}
+			</button>
+		{:else if param || o.href}
 			<a
 				class="tg"
 				class:on
@@ -93,6 +100,15 @@
 	}
 	.small {
 		padding: 2px 8px;
+	}
+	.off,
+	.off:hover {
+		color: #9aa0a6;
+		border-color: #e8eaed;
+		cursor: not-allowed;
+	}
+	.off:active {
+		transform: none;
 	}
 	@media (pointer: coarse) {
 		.small {
