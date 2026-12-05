@@ -231,10 +231,14 @@
 		const fmt = (v: number) => formatProfileValue(v, p.unit);
 		const parts = [p.file];
 		if (type === 'cpu') {
+			const share = p.durationNs ? formatPct((p.total / p.durationNs) * 100) : '';
+			// More samples than wall time: the benchmark ran on several cores at once.
 			parts.push(
-				p.durationNs
-					? `${fmt(p.total)} of ${fmt(p.durationNs)} sampled (${formatPct((p.total / p.durationNs) * 100)})`
-					: `${fmt(p.total)} sampled`
+				!p.durationNs
+					? `${fmt(p.total)} sampled`
+					: p.total > p.durationNs
+						? `${fmt(p.total)} sampled in ${fmt(p.durationNs)} (${share}, several cores)`
+						: `${fmt(p.total)} of ${fmt(p.durationNs)} sampled (${share})`
 			);
 		} else if (type === 'alloc_space') {
 			parts.push(`${fmt(p.total)} allocated`);
