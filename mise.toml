@@ -58,6 +58,19 @@ description = "Run the tests of the web app"
 depends = ["web:install"]
 run = "npm --prefix web test"
 
+[tasks."test:smoke"]
+description = "Build bin/nsop, serve an empty store with it and request the app and the API"
+depends = ["build"]
+run = "tools/dist/smoke.sh bin/nsop"
+
+[tasks."test:package"]
+description = "Unpack the archive of this machine from dist/ and smoke test its binary"
+run = "tools/dist/smoke.sh --archive"
+
+[tasks."test:image"]
+description = "Build the container image for this machine from dist/stage and smoke test it; needs Docker"
+run = ["tools/dist/image.sh", "tools/dist/smoke.sh --image ghcr.io/lynxbase/nsop:dev"]
+
 [tasks.fmt]
 description = "Format the Go sources and the web app"
 depends = ["web:install"]
@@ -100,8 +113,21 @@ run = [
     { task = "lint" },
     { task = "test:race" },
     { task = "test:web" },
-    { task = "build" },
+    { task = "test:smoke" },
 ]
+
+[tasks.dist]
+description = "Build the release binaries of every platform into dist/stage"
+depends = ["web:build"]
+run = "tools/dist/build.sh"
+
+[tasks.package]
+description = "Pack the staged binaries into the release archives and SHA256SUMS in dist/"
+run = "tools/dist/package.sh"
+
+[tasks.image]
+description = "Build the container image from the staged Linux binaries; needs Docker"
+run = "tools/dist/image.sh"
 
 [tasks.version]
 description = "Print the version this tree builds as"

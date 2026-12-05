@@ -1,0 +1,3 @@
+# The image holds the staged Linux binaries and nothing else.
+*
+!dist/stage/linux-*/nsop
