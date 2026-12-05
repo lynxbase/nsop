@@ -501,6 +501,15 @@
 	.full {
 		padding: 16px;
 	}
+	/*
+	 * The tables below the graph change their rows with the sample type and
+	 * view; the browser would scroll the page to keep one of their rows in
+	 * place, by hundreds of pixels. The page stays where it is instead.
+	 */
+	.pair,
+	.full {
+		overflow-anchor: none;
+	}
 	.label {
 		font-size: 12px;
 		color: #5f6368;
