@@ -330,6 +330,10 @@
 						<a class="blk" href={p.run.log} title="Open the log of the failed run">
 							<Chip tone="bad">failed</Chip>
 						</a>
+					{:else if p.run.status === 'failed'}
+						<span title="The log of the failed run is not published yet">
+							<Chip tone="bad">failed</Chip>
+						</span>
 					{:else}
 						<Chip tone="neutral">{p.run.status}</Chip>
 					{/if}
@@ -456,13 +460,7 @@
 							<td>{r.run.date}</td>
 							<td class="l sans"><a href={r.run.scripts}>install, load, query</a></td>
 							<td class="l sans">
-								{#if r.run.results}<a href={r.run.results}>
-										results.json
-									</a>{/if}{#if r.run.results && r.run.log}{' · '}{/if}{#if r.run.log}<a
-										href={r.run.log}
-									>
-										log
-									</a>{/if}
+								{@render file('results.json', r.run.results)}{' · '}{@render file('log', r.run.log)}
 							</td>
 						</tr>
 					{/each}
@@ -472,6 +470,13 @@
 	{/if}
 	<div style="height: 32px"></div>
 {/if}
+
+<!-- A file every ranked run has, linked once the runner publishes it. -->
+{#snippet file(label: string, url: string | null)}
+	{#if url}<a href={url}>{label}</a>{:else}<span class="muted" title="not published yet">
+			{label}
+		</span>{/if}
+{/snippet}
 
 {#snippet cell(id: string, text: string, ratio: number, best: boolean)}
 	<td

@@ -61,18 +61,18 @@ const functions: Record<string, FunctionDef> = {
 	readBlock: repo('pkg/colstore/part', '(*Reader).readBlock', 'reader.go', 318),
 	filterBlock: repo('pkg/colstore/exec', 'filterBlock', 'filter.go', 73),
 	mayContain: repo('pkg/colstore/tokenfilter', '(*Filter).MayContain', 'filter.go', 126),
-	maskEq8: repo('pkg/vec', 'MaskEq8', 'mask.go', 19),
+	maskEq8: repo('pkg/vec', 'MaskEq8', 'mask.go', 11),
 	maskIn: repo('pkg/vec', 'MaskIn', 'mask.go', 64),
 	evalHour: repo('pkg/colstore/exec', 'evalHour', 'eval.go', 140),
 	timeHour: std('time', 'Time.Hour', 'time.go', 721),
 	hashAggAdd: repo('pkg/colstore/exec', '(*hashAgg).add', 'hashagg.go', 102),
 	addDictCodes: repo('pkg/colstore/exec', '(*hashAgg).addDictCodes', 'hashagg.go', 171),
-	hash128: repo('pkg/vec', 'Hash128', 'hash.go', 10),
-	setAdd: repo('pkg/vec', '(*HashSet128).Add', 'hashset.go', 48),
-	setGrow: repo('pkg/vec', '(*HashSet128).grow', 'hashset.go', 95),
-	keyPartitions: repo('pkg/vec', '(*KeyPartitions).Add', 'partitions.go', 33),
+	hash128: repo('pkg/vec', 'Hash128', 'hash128.go', 12),
+	setAdd: repo('pkg/vec', '(*HashSet128).Add', 'hash128.go', 132),
+	setGrow: repo('pkg/vec', '(*HashSet128).grow', 'hash128.go', 158),
+	keyPartitions: repo('pkg/vec', '(*KeyPartitions).Add', 'keypartitions.go', 75),
 	minInt64: repo('pkg/vec', 'MinInt64', 'minmax.go', 12),
-	minMaxInt64: repo('pkg/vec', 'MinMaxInt64', 'minmax.go', 40),
+	minMaxInt64: repo('pkg/vec', 'MinMaxInt64', 'mask.go', 157),
 	evalExpr: repo('pkg/colstore/exec', 'evalExpr', 'eval.go', 52),
 	mergePartials: repo('pkg/colstore/exec', 'mergePartials', 'hashagg.go', 236),
 	sortRows: repo('pkg/colstore/exec', 'sortRows', 'sort.go', 27),
@@ -83,11 +83,22 @@ const functions: Record<string, FunctionDef> = {
 	schedule: std('runtime', 'schedule', 'proc.go', 3990)
 };
 
+/** The files of the LynxDB functions above that the release tag has; the others get no source link. */
+const filesAtTag = new Set([
+	'pkg/colstore/exec/filter.go',
+	'pkg/colstore/exec/plan.go',
+	'pkg/colstore/part/reader.go',
+	'pkg/vec/hash128.go',
+	'pkg/vec/keypartitions.go',
+	'pkg/vec/mask.go'
+]);
+
 function link(f: FunctionDef): ProfileFunction['link'] {
 	const file = f.path.slice(f.path.lastIndexOf('/') + 1);
-	let url: string;
+	let url: string | null;
 	if (f.origin === 'repo') {
-		url = `${lynxdbSourceUrl(version, f.path.slice(lynxdb.length + 1))}#L${f.line}`;
+		const path = f.path.slice(lynxdb.length + 1);
+		url = filesAtTag.has(path) ? `${lynxdbSourceUrl(version, path)}#L${f.line}` : null;
 	} else if (f.origin === 'std') {
 		url = `https://github.com/golang/go/blob/${goVersion}/src/${f.path}#L${f.line}`;
 	} else {

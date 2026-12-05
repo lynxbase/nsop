@@ -196,16 +196,18 @@ interface RunInput {
 	status?: SystemRun['status'];
 	reason?: string;
 	settings?: string;
+	/** The fork has the run's results.json. */
+	published?: boolean;
 	measurements: SystemRun['measurements'];
 }
 
-/** A JSONBench run at 1000m on m6i.8xlarge, with the fork's results and log paths. */
+/** A JSONBench run at 1000m on m6i.8xlarge. The fork publishes no runner log yet. */
 function jsonbenchRun(r: RunInput): SystemRun {
 	const status = r.status ?? 'ok';
-	const dir = r.date
-		? `${fork.replace('/tree/', '/blob/')}/${r.system}/results/${r.date.replaceAll('-', '')}`
-		: null;
-	const file = 'm6i.8xlarge_bluesky_1000m';
+	const results =
+		r.published && status === 'ok' && r.date
+			? `${fork.replace('/tree/', '/blob/')}/${r.system}/results/${r.date.replaceAll('-', '')}/m6i.8xlarge_bluesky_1000m.json`
+			: null;
 	return {
 		suite: 'jsonbench',
 		scale: '1000m',
@@ -215,8 +217,8 @@ function jsonbenchRun(r: RunInput): SystemRun {
 		settings: r.settings ?? 'as in JSONBench',
 		date: r.date,
 		scripts: r.system === 'lynxdb' ? `${fork}/lynxdb` : jsonbench,
-		results: dir && status === 'ok' ? `${dir}/${file}.json` : null,
-		log: dir ? `${dir}/${file}.log` : null,
+		results,
+		log: null,
 		status,
 		reason: r.reason ?? null,
 		source: { kind: 'own' },
@@ -293,6 +295,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'victorialogs',
+		published: true,
 		version: '1.38',
 		date: '2026-11-02',
 		measurements: measured(1078, 113.02, 999999241, {
@@ -305,6 +308,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'greptimedb',
+		published: true,
 		version: '0.17',
 		date: '2026-11-02',
 		measurements: measured(12012, 100.88, 999999245, {
@@ -317,6 +321,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'starrocks',
+		published: true,
 		version: '3.5',
 		date: '2026-11-02',
 		measurements: measured(10822, 285.7, 997999662, {
@@ -329,6 +334,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'doris',
+		published: true,
 		version: '3.1',
 		date: '2026-11-02',
 		measurements: measured(10631, 162.97, 999999220, {
@@ -341,6 +347,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'elasticsearch',
+		published: true,
 		version: '9.2',
 		date: '2026-11-02',
 		measurements: measured(22255, 358.32, 999999034, {
@@ -353,6 +360,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'opensearch',
+		published: true,
 		version: '3.3',
 		date: '2026-11-04',
 		measurements: measured(64360, 265.51, 999999241, {
@@ -365,6 +373,7 @@ export const runs: SystemRun[] = [
 	}),
 	jsonbenchRun({
 		system: 'duckdb',
+		published: true,
 		version: '1.4',
 		date: '2026-11-02',
 		measurements: measured(5131, 279.02, 999999245, {

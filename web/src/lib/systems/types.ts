@@ -73,9 +73,9 @@ export interface SystemRun {
 	date: string | null;
 	/** The install, load and query scripts. */
 	scripts: string;
-	/** The results.json file; null without results. */
+	/** The results.json file; null without results or while it is not published. */
 	results: string | null;
-	/** The runner log; null before the run started. */
+	/** The runner log; null before the run started or while it is not published. */
 	log: string | null;
 	status: SystemRunStatus;
 	/** Why the run is queued or failed, in one line. */
