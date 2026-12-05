@@ -8,7 +8,7 @@ embedded in the binary. [product.md](product.md) describes what the site
 shows; [design/](design/) holds the mockups.
 
 ```
-LynxDB repo at a commit
+a Go repository at a commit
         │  nsop run        go test per benchmark, profiles, source capture
         ▼
    run bundle (a directory)
@@ -53,6 +53,10 @@ is a store, and so is a bucket copied back to disk.
 short commit, `20261205T174702Z-e394d3a`, so ids sort by time and a commit can be
 run again. Everything the importer writes can be rebuilt from what the runner
 wrote (`nsop import --reindex`).
+
+A store holds the runs of any number of repositories; each run records its
+repository in `run.json` (`repo`: module path, GitHub `owner/name`, and the
+origin URL or path it was cloned from). Blobs are shared across repositories.
 
 ### Locations
 
@@ -162,17 +166,34 @@ import path, which is also the key in `sources.json`:
 The runner captures every file a profile names and every `_test.go` file of a
 package with benchmarks.
 
+### Repositories
+
+A repository's **slug** is what the site shows and the `repo` parameter
+carries: `owner/name` for a GitHub repository (`lynxbase/lynxdb`), otherwise
+the Go module path (`gitlab.com/group/project`), otherwise the last two
+elements of the origin URL or path (`/src/acme/pq` is `acme/pq`). Slugs are
+compared without regard to case; runs with equal slugs belong to one
+repository, which shows the slug of its newest run. Repositories are ordered
+by the start of their newest run, the most recently active first.
+
+Everything that relates runs to each other works within one repository: the
+previous run, the parent release, history columns, commit ranges, "first
+shipped in", `latest`, branch refs, and the rule that a run's ref falls back
+to its id. Two repositories can both have a `0.9.0` and a `main`.
+
 ### Runs, refs and "previous"
 
 - A **release** run has a version: the tag without `v` and `-stable`/`-lts`
   (`v26.12.2.9-stable` → `26.12.2.9`, `v0.2.5` → `0.2.5`). A **nightly** is a
   scheduled run on a branch. A **commit** run is anything else.
-- A **ref** in a URL or API call resolves to one run: a version or tag, a full
-  or short commit hash, a run id, or `latest` (the newest release with results).
-  When several runs match, the newest by start time with results wins. A ref
-  that is none of these is a branch (`main`): the run with results of the
-  newest commit on it, a nightly or commit run before a release; a run that
-  names no branch is on `main`.
+- A **ref** in a URL or API call resolves to one run of a repository: a version
+  or tag, a full or short commit hash, a run id, or `latest` (the newest release
+  with results). When several runs match, the newest by start time with results
+  wins. A ref that is none of these is a branch (`main`): the run with results
+  of the newest commit on it, a nightly or commit run before a release; a run
+  that names no branch is on `main`. A run's `ref` is unique within its
+  repository; without the `repo` parameter, the run each repository resolves a
+  ref to competes by the same rule and the newest wins.
 - Releases are ordered by release date. The **previous** run of a release is the
   release before it; of a nightly, the nightly of the newest earlier commit on
   the same branch, or its parent release when there is none; of a commit run,
@@ -213,16 +234,26 @@ with a 4xx or 5xx status. `{ref}` is a run ref as above. Benchmarks are named by
 the `pkg` and `name` query parameters (`pkg/colstore/tokenfilter`,
 `BenchmarkPhrase/phrase`).
 
+Every run-scoped endpoint takes an optional `repo=<slug>`: `/runs/{ref}` and
+everything under it, `/compare`, `/compare/benchstat` and `/compare/csv` (one
+`repo` for both sides), and `/search`. Without it a ref is looked up in every
+repository and the newest matching run wins; with it only that repository is
+looked at, and an unknown slug is a 404 (`unknown repository "x/y"`). The
+`base` of a profile diff is a run of the head's repository. Compare works
+within one repository: a base and a head of different repositories are a 400
+with the message `Compare works within one repository`. Every `RunRef` names
+its repository's slug in `repo`.
+
 | Method and path | Returns |
 |---|---|
-| `GET /api/v1/runs` | `RunsResponse`: every run, newest first |
+| `GET /api/v1/runs[?repo=]` | `RunsResponse`: every repository, most recently active first, and the runs of those in `repo` (a comma-separated list of slugs) or, without it, of the 20 most recently active, newest first |
 | `GET /api/v1/runs/{ref}` | `RunDetail`: metadata, summary against previous, benchmark table |
 | `GET /api/v1/runs/{ref}/benchmark?pkg=&name=` | `BenchmarkDetail` |
 | `GET /api/v1/runs/{ref}/profile?pkg=&name=&type=[&base=]` | `ProfileResponse`: call tree and functions; with `base`, both runs merged |
 | `GET /api/v1/runs/{ref}/profile/source?pkg=&name=&type=&func=` | `ProfileSourceResponse`: lines of one function with flat and cum |
 | `GET /api/v1/runs/{ref}/source?path=&start=&end=` | `SourceResponse` |
 | `GET /api/v1/compare?base=&head=&metric=` | `CompareResponse` |
-| `GET /api/v1/search?q=&in=&scope=&limit=` | `SearchResponse` |
+| `GET /api/v1/search?q=&in=&repo=&scope=&limit=` | `SearchResponse` |
 | `GET /api/v1/runs/{ref}/raw[?inline=1]` | `text/plain`: all go test output of the run, as the download `nsop-{ref}-raw.txt`; with `inline=1`, shown in the browser |
 | `GET /api/v1/runs/{ref}/log[?inline=1]` | `text/plain`: runner log, as the download `nsop-{ref}-log.txt`; with `inline=1`, shown in the browser |
 | `GET /api/v1/runs/{ref}/csv` | `text/csv`: the benchmark table |
@@ -246,6 +277,16 @@ iterations in the same time, is not shown as more work in the head.
 `inuse_space` is the heap live at one moment and is not scaled; neither is a
 diff where either count is 0.
 
+Search looks in the repositories of `repo` (a comma-separated list of slugs),
+or in those whose slug holds a `repo:` filter of the query (`repo:lynxdb`; the
+filter wins over the parameter), or in all. With no `in`, benchmarks and
+functions are searched in the newest release of each repository in scope (its
+newest run when it has no release with results) and commits along that run's
+chain; with `in`, the run it names is the only one searched. Hits of all
+repositories are ranked together. `SearchResponse.runs` are the runs searched,
+`BenchmarkHit.run` and `FunctionHit.run` the run of a hit, `CommitHit.repo` the
+repository of a commit.
+
 Search matches: `BenchmarkHit.matches` are ranges in `name`,
 `FunctionHit.matches` in `short`, `CommitHit.matches` in `commit.subject`.
 
@@ -260,18 +301,23 @@ URL.
 
 | Route | Screen | Query parameters |
 |---|---|---|
-| `/` | Releases | `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
-| `/r/{ref}` | Release | `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
-| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
-| `/compare` | Compare | `base`, `head`, `metric`, `show` = all, changed, faster, slower |
+| `/` | Releases | `repo` = slugs the reader chose; `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
+| `/r/{ref}` | Release | `repo`; `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
+| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
+| `/compare` | Compare | `repo`, `base`, `head`, `metric`, `show` = all, changed, faster, slower |
 | `/systems/{suite}` | Systems | `scale`, `system`, `type`, `machine`, `metric`, `lynxdb`, `second` |
 | `/systems/{suite}/{query}` | Query | `scale`, `machine`, `lang` |
-| `/search` | Full search results | `q`, `scope`, `in` |
+| `/search` | Full search results | `q`, `scope`, `in`, `repo` |
 
 In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
 path segment that begins with `Benchmark`:
 `/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkPhrase/phrase`. Each segment
 is percent-encoded.
+
+A link to a run-scoped page carries `repo=<slug>` only when the store holds
+more than one repository, so the URLs of a store with one repository have no
+`repo`. The Releases page carries `repo=a,b` only when the reader chose
+repositories; without it the page shows what `GET /runs` returns by default.
 
 ## Code layout
 
@@ -286,7 +332,7 @@ internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
 internal/runner     the micro runner
 internal/importer   bundle → store: validation, source blobs, derived files, reindex
-internal/catalog    runs of the store by ref and order, previous runs, commit ranges, caches
+internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, caches
 internal/search     query syntax, matching and ranking
 internal/api        HTTP handlers and the Go side of the API types
 internal/buildinfo  version, commit and date the linker stamps into the binary
