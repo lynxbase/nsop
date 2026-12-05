@@ -4,6 +4,7 @@
 // to a page renders at once. Answers are shared between callers: treat them
 // as read-only.
 
+import { untrack } from 'svelte';
 import { loading } from '#lib/loading.svelte.ts';
 import type {
 	BenchmarkDetail,
@@ -205,7 +206,9 @@ function wait(f: Inflight, signal?: AbortSignal): Promise<unknown> {
 }
 
 async function fetchJSON(url: string, signal: AbortSignal): Promise<unknown> {
-	loading.pending++;
+	// Untracked, so an effect that calls the client does not depend on the
+	// count and rerun (aborting its own request) when another request starts.
+	untrack(() => loading.pending++);
 	try {
 		let res: Response;
 		try {
