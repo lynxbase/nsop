@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/lynxbase/nsop/internal/store"
 )
@@ -73,6 +74,10 @@ func extract(r io.Reader, dir string) error {
 		name := path.Clean(hdr.Name)
 		if !filepath.IsLocal(filepath.FromSlash(name)) && name != "." {
 			return invalid("archive entry %q: path leaves the bundle", hdr.Name)
+		}
+		if strings.HasPrefix(path.Base(name), "._") {
+			// AppleDouble metadata that macOS tar adds next to each file.
+			continue
 		}
 		switch hdr.Typeflag {
 		case tar.TypeXGlobalHeader:
