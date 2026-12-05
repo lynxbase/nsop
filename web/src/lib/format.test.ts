@@ -77,6 +77,7 @@ describe('changes, profiles, sizes', () => {
 		expect(formatProfileValue(0.41e9, 'nanoseconds')).toBe('410ms');
 		expect(formatProfileValue(0.82e9, 'nanoseconds', 's')).toBe('0.82s');
 		expect(profileUnit(12.8e9, 'nanoseconds')).toBe('s');
+		expect(formatProfileValue(190.64e9, 'nanoseconds')).toBe('190.64s');
 		expect(formatProfileValue(0, 'nanoseconds', 's')).toBe('0');
 	});
 

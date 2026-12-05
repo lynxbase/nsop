@@ -167,9 +167,9 @@ export function formatPct(pct: number, digits = 1): string {
 
 // --- profiles, bytes, durations --------------------------------------------------
 
+// pprof's units: no minutes, so 190.64e9 ns is "190.64s".
 const timeUnits: [string, number][] = [
-	['h', 3600e9],
-	['min', 60e9],
+	['hrs', 3600e9],
 	['s', 1e9],
 	['ms', 1e6],
 	['µs', 1e3],
