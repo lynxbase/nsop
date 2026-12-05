@@ -44,7 +44,6 @@
 
 	let { run, previous, pkg, name, types, count }: Props = $props();
 
-	const allTypes: ProfileType[] = ['cpu', 'alloc_space', 'alloc_objects', 'inuse_space', 'mutex'];
 	const views = ['flame', 'top', 'source', 'diff'] as const;
 
 	// --- URL state -------------------------------------------------------------------
@@ -273,8 +272,14 @@
 	const sampleNs = (p: ProfileResponse) =>
 		p.type === 'cpu' && p.sampleHz ? 1e9 / p.sampleHz : null;
 
+	/** The sample types with a toggle; inuse_space has one only while the URL selects it. */
+	const toggleTypes = $derived<ProfileType[]>(
+		type === 'inuse_space'
+			? ['cpu', 'alloc_space', 'alloc_objects', 'inuse_space', 'mutex']
+			: ['cpu', 'alloc_space', 'alloc_objects', 'mutex']
+	);
 	const typeOptions = $derived(
-		allTypes.map((t) => ({
+		toggleTypes.map((t) => ({
 			value: t,
 			label: t,
 			href: withParams(page.url, { type: t === defaultType ? null : t, zoom: null, src: null }),
@@ -316,6 +321,7 @@
 					bind:value={query}
 					label="Search functions"
 					placeholder="Search functions or /regexp/"
+					width={180}
 					invalid={searchError !== null}
 					oninput={(v) => setParams({ fn: v }, { replace: true })}
 				/>
