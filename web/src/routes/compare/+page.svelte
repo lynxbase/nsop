@@ -66,9 +66,14 @@
 	const pickerRuns = $derived(runs?.runs.filter(hasResults) ?? []);
 
 	// Without base or head the URL is completed and replaced: head is the
-	// newest release, base the run before head.
+	// newest release, base the run before head. A head without a run before
+	// it keeps base empty.
 	let defaultsError = $state<unknown>(null);
 	let noRelease = $state(false);
+	let oldest = $state<{ head: string; label: string } | null>(null);
+	const oldestLabel = $derived(
+		oldest && !baseParam && oldest.head === headParam ? oldest.label : null
+	);
 
 	$effect(() => {
 		if ((baseParam && headParam) || !runs) return;
@@ -79,8 +84,19 @@
 				noRelease = true;
 				return;
 			}
-			const base = pair.base ?? (await getRun(pair.head)).previous?.ref ?? pair.head;
-			if (cancelled) return;
+			let base = pair.base;
+			if (!base) {
+				const detail = await getRun(pair.head);
+				if (cancelled) return;
+				if (!detail.previous) {
+					oldest = { head: pair.head, label: detail.run.label };
+					if (headParam !== pair.head) {
+						await goto(withParams(page.url, { head: pair.head }), { replace: true, reset: false });
+					}
+					return;
+				}
+				base = detail.previous.ref;
+			}
 			await goto(withParams(page.url, { base, head: pair.head }), { replace: true, reset: false });
 		})().catch((e) => {
 			if (!cancelled) defaultsError = e;
@@ -346,7 +362,7 @@
 				</a>{/if}
 		</span>
 	{/if}
-	{#if view}
+	{#if view && !oldestLabel}
 		<span class="gap"></span>
 		<ToggleGroup
 			label="Show"
@@ -362,7 +378,7 @@
 		/>
 	{/if}
 	<div class="spacer"></div>
-	{#if data}
+	{#if data && !oldestLabel}
 		<span class="alpha">alpha {data.alpha} · Mann-Whitney U</span>
 		<CopyButton text={benchstatText}>Copy benchstat text</CopyButton>
 		<a class="btn" href={compareCsvUrl(baseRef, headRef, data.metric)} download>Download CSV</a>
@@ -394,14 +410,17 @@
 		Compare needs two runs with results. Pick any run from the
 		<a href={releasesUrl()}>list of runs</a>.
 	</EmptyState>
+{:else if oldestLabel}
+	<EmptyState title="{oldestLabel} is the oldest run">Choose a base to compare it with.</EmptyState>
 {:else if !data || !view}
 	<div class="placeholder" aria-busy="true"></div>
 {:else if sameRun}
+	{@const before = runs?.runs.find((r) => r.id === data.head.id)?.previous ?? null}
 	<EmptyState title="Comparing {data.head.label} with itself">
-		Base and head are the same run. Pick another run as base or head, or
-		<a href={compareUrl({ head: data.head.ref })}>
-			compare {data.head.label} with the run before it
-		</a>.
+		Base and head are the same run. Pick another run as base or head{#if before}, or
+			<a href={compareUrl({ base: before.ref, head: data.head.ref })}>
+				compare {data.head.label} with the run before it
+			</a>{/if}.
 	</EmptyState>
 {:else if data.summary.benchmarks === 0}
 	<EmptyState title="No benchmark in common">
@@ -610,6 +629,12 @@
 {/if}
 
 <style>
+	button.btn:disabled {
+		color: #9aa0a6;
+		cursor: default;
+		background: none;
+		transform: none;
+	}
 	.lbl {
 		color: #5f6368;
 		font-size: 12px;

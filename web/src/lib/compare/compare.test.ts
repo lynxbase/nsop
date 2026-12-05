@@ -150,4 +150,8 @@ describe('defaultPair', () => {
 		expect(defaultPair(runs, 'n1', '')).toEqual({ base: 'n1', head: 'r2' });
 		expect(defaultPair(runs, '', 'abcdef0')).toEqual({ base: null, head: 'abcdef0' });
 	});
+
+	it('leaves base empty for the oldest run', () => {
+		expect(defaultPair(runs, '', 'r1')).toEqual({ base: null, head: 'r1' });
+	});
 });

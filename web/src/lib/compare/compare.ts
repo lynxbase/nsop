@@ -192,7 +192,8 @@ export function hasResults(r: RunSummary): boolean {
 /**
  * The refs to compare when the URL names one side or none: head is the
  * newest release with results, base the run before head. null where a side
- * cannot be chosen from the list (an unknown ref, or no release yet).
+ * cannot be chosen from the list (an unknown ref, a head without a run
+ * before it, or no release yet).
  */
 export function defaultPair(
 	runs: RunSummary[],
@@ -204,6 +205,6 @@ export function defaultPair(
 	if (base) return { base, head: headRef };
 	const h = listed.find((r) => r.ref === headRef || r.id === headRef);
 	if (!h) return { base: null, head: headRef };
-	const before = h.previous?.ref ?? listed[listed.indexOf(h) + 1]?.ref ?? h.ref;
+	const before = h.previous?.ref ?? listed[listed.indexOf(h) + 1]?.ref ?? null;
 	return { base: before, head: headRef };
 }
