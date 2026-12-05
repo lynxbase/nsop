@@ -31,6 +31,24 @@ type Backend interface {
 	String() string
 }
 
+// runStager is implemented by a backend that can write a run under a name
+// that listing skips and then swap it in whole. A run it replaces stays
+// readable until the swap and survives a failed write. Stage uses it when
+// the backend has it.
+type runStager interface {
+	stageRun(id string) (stagedRun, error)
+}
+
+// stagedRun is a run being written by a Stage.
+type stagedRun interface {
+	// put writes r to rel in the run directory.
+	put(ctx context.Context, rel string, r io.Reader) error
+	// commit makes what was written the complete run.
+	commit(ctx context.Context) error
+	// discard drops what was written.
+	discard(ctx context.Context) error
+}
+
 // Info describes an object.
 type Info struct {
 	Size int64

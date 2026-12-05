@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -207,19 +208,24 @@ func TestStageCompleteness(t *testing.T) {
 				t.Errorf("Changes after commit = %q, %v; was %q", tok1, err, tok0)
 			}
 
-			// A replacement hides the run until it commits and leaves none
-			// of the old files.
+			// While a replacement is written, a directory store still shows
+			// the old run and a bucket shows none. After Commit none of the
+			// old files is left.
 			s, err = st.Stage(id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if rs, _ := st.RunState(id); rs.Complete {
-				t.Error("run is complete while it is being replaced")
-			}
 			s.WriteFile(RunFile, strings.NewReader("new"))
 			s.WriteFile("raw/0001.txt", strings.NewReader("new"))
+			got := runJSON(t, st, id)
+			if want := map[string]string{"dir": RunFile, "s3": ""}[kind]; got != want {
+				t.Errorf("run.json while the run is replaced = %q, want %q", got, want)
+			}
 			if err := s.Commit(); err != nil {
 				t.Fatal(err)
+			}
+			if got := runJSON(t, st, id); got != "new" {
+				t.Errorf("run.json after the replacement = %q", got)
 			}
 			if keys := list(t, st.b, runKey(id, ""), false); !slices.Equal(keys, []string{runKey(id, "raw/0001.txt"), runKey(id, RunFile)}) {
 				t.Errorf("replaced run holds %q", keys)
@@ -235,6 +241,61 @@ func TestStageCompleteness(t *testing.T) {
 				t.Errorf("RunIDs after a discarded stage = %q", ids)
 			}
 		})
+	}
+}
+
+// runJSON returns the content of run.json of run id, or "" when the run is
+// not complete.
+func runJSON(t *testing.T, st *Store, id string) string {
+	t.Helper()
+	b, err := readAll(context.Background(), st.b, runKey(id, RunFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// On a directory store a replacement that fails or is discarded leaves the
+// old run as it was.
+func TestStageKeepsReplacedRun(t *testing.T) {
+	const id = "20261205T174702Z-e394d3a"
+	st := testStores(t)["dir"]
+	stageRun(t, st, id, map[string]string{RunFile: "old", "raw/0001.txt": "old"})
+
+	s, err := st.Stage(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WriteFile(RunFile, strings.NewReader("new"))
+	if err := s.WriteFile("raw/0001.txt", iotest.ErrReader(errors.New("read failed"))); err == nil {
+		t.Fatal("WriteFile from a failing reader succeeded")
+	}
+	if err := s.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	if got := runJSON(t, st, id); got != "old" {
+		t.Errorf("run.json after a failed replacement = %q, want old", got)
+	}
+
+	s, err = st.Stage(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WriteFile(RunFile, strings.NewReader("new"))
+	if err := s.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	if got := runJSON(t, st, id); got != "old" {
+		t.Errorf("run.json after a discarded replacement = %q, want old", got)
+	}
+	if keys := list(t, st.b, runKey(id, ""), false); !slices.Equal(keys, []string{runKey(id, "raw/0001.txt"), runKey(id, RunFile)}) {
+		t.Errorf("run holds %q", keys)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(st.String(), "runs")); len(entries) != 1 {
+		t.Errorf("runs/ holds %d entries, want only the run", len(entries))
 	}
 }
 

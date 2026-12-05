@@ -149,6 +149,67 @@ func (d *dirBackend) walk(dir, base string, fn func(Entry) error) error {
 	})
 }
 
+// stageRun starts writing run id in a directory beside runs/<id> whose dot
+// name keeps it out of listings.
+func (d *dirBackend) stageRun(id string) (stagedRun, error) {
+	runs := filepath.Join(d.dir, "runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(runs, ".stage-"+id+"-")
+	if err != nil {
+		return nil, err
+	}
+	return &dirRun{runs: runs, id: id, dir: dir}, nil
+}
+
+// dirRun is a run staged in its own directory.
+type dirRun struct {
+	runs, id, dir string
+}
+
+func (r *dirRun) put(_ context.Context, rel string, src io.Reader) error {
+	return writeFile(r.dir, rel, src)
+}
+
+// commit renames the staged directory to runs/<id>. An existing run is
+// first moved aside and deleted once the new one is in place, so between
+// the two renames the run is absent, never partial.
+func (r *dirRun) commit(context.Context) error {
+	dst := filepath.Join(r.runs, r.id)
+	_, err := os.Stat(dst)
+	if errors.Is(err, fs.ErrNotExist) {
+		return os.Rename(r.dir, dst)
+	}
+	if err != nil {
+		return err
+	}
+	old, err := os.MkdirTemp(r.runs, ".old-"+r.id+"-")
+	if err != nil {
+		return err
+	}
+	aside := filepath.Join(old, r.id)
+	if err := os.Rename(dst, aside); err != nil {
+		os.Remove(old)
+		return err
+	}
+	if err := os.Rename(r.dir, dst); err != nil {
+		if rerr := os.Rename(aside, dst); rerr != nil {
+			return fmt.Errorf("%w (old run left in %s: %v)", err, aside, rerr)
+		}
+		os.Remove(old)
+		return err
+	}
+	if err := os.RemoveAll(old); err != nil {
+		return fmt.Errorf("remove replaced run: %w", err)
+	}
+	return nil
+}
+
+func (r *dirRun) discard(context.Context) error {
+	return os.RemoveAll(r.dir)
+}
+
 // writeFile writes r to dir/rel through a temporary file in the same
 // directory and a rename, creating parent directories as needed.
 func writeFile(dir, rel string, r io.Reader) error {
