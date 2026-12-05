@@ -25,14 +25,33 @@ import (
 	"github.com/lynxbase/nsop/internal/store"
 )
 
+// defaultRepositories is the number of repositories whose runs GET /runs
+// returns without the repo parameter: the most recently active.
+const defaultRepositories = 20
+
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 	snap := snapshot(r)
-	runs := snap.Runs()
-	resp := RunsResponse{Runs: make([]RunSummary, 0, len(runs))}
-	if len(runs) > 0 {
-		resp.Repo = repoInfo(runs[0].Repo)
+	all := snap.Repositories()
+	shown, err := repositoriesParam(r)
+	if err != nil {
+		return err
 	}
-	for _, run := range runs {
+	if shown == nil {
+		shown = all[:min(defaultRepositories, len(all))]
+	}
+	resp := RunsResponse{Repositories: make([]Repository, len(all)), Shown: make([]string, len(shown)), Runs: []RunSummary{}}
+	for i, repo := range all {
+		resp.Repositories[i] = repository(repo)
+	}
+	isShown := make(map[*catalog.Repository]bool, len(shown))
+	for i, repo := range shown {
+		resp.Shown[i] = repo.Slug
+		isShown[repo] = true
+	}
+	for _, run := range snap.Runs() {
+		if !isShown[run.Repository()] {
+			continue
+		}
 		sum := RunSummary{
 			RunRef:             runRef(run),
 			BenchmarksExpected: run.BenchmarksExpected,
@@ -74,7 +93,7 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 	}
 	history := snap.History(run)
 	d := RunDetail{
-		Repo:        repoInfo(run.Repo),
+		Repo:        repository(run.Repository()),
 		Run:         runMeta(run),
 		Packages:    []PackageGroup{},
 		CustomUnits: []string{},

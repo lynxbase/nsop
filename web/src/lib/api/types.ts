@@ -31,6 +31,8 @@ export interface RunRef {
 	/** Release date for a release, start of the run otherwise. */
 	date: string;
 	status: RunStatus;
+	/** Slug of the run's repository: "lynxbase/lynxdb". */
+	repo: string;
 }
 
 /**
@@ -51,6 +53,16 @@ export interface RepoInfo {
 	url: string;
 }
 
+/** A repository with runs in the store. */
+export interface Repository extends RepoInfo {
+	/** What the site shows and the repo parameter carries: "lynxbase/lynxdb". */
+	slug: string;
+	/** Runs in the store. */
+	runs: number;
+	/** Start of its newest run. */
+	lastRunAt: string;
+}
+
 /** A place in a source file at the run's commit. */
 export interface SourceLink {
 	/** Source path as stored: "github.com/lynxbase/lynxdb/pkg/vec/hash.go", "runtime/proc.go". */
@@ -66,7 +78,10 @@ export interface SourceLink {
 // GET /api/v1/runs
 
 export interface RunsResponse {
-	repo: RepoInfo;
+	/** Every repository with runs, most recently active first. */
+	repositories: Repository[];
+	/** Slugs of the repositories whose runs follow: those of the repo parameter, else the 20 most recently active. */
+	shown: string[];
 	/** Newest first. */
 	runs: RunSummary[];
 }
@@ -90,7 +105,7 @@ export interface RunSummary extends RunRef {
 // GET /api/v1/runs/{ref}
 
 export interface RunDetail {
-	repo: RepoInfo;
+	repo: Repository;
 	run: RunMeta;
 	previous: RunRef | null;
 	/** Against previous; null when there is none. */
@@ -182,7 +197,7 @@ export interface LogEntry {
 // GET /api/v1/runs/{ref}/benchmark?pkg=&name=
 
 export interface BenchmarkDetail {
-	repo: RepoInfo;
+	repo: Repository;
 	run: RunRef;
 	previous: RunRef | null;
 	pkg: string;
@@ -374,7 +389,7 @@ export interface ProfileSourceResponse {
 // GET /api/v1/compare?base=&head=&metric=
 
 export interface CompareResponse {
-	repo: RepoInfo;
+	repo: Repository;
 	base: RunRef;
 	head: RunRef;
 	/** Unit shown: "sec/op", "B/op", "allocs/op", "B/s" or a custom unit. */
@@ -443,7 +458,7 @@ export interface CommitInfo {
 	url: string;
 }
 
-// GET /api/v1/search?q=&in=&scope=&limit=
+// GET /api/v1/search?q=&in=&repo=&scope=&limit=
 
 export type SearchScope = 'all' | 'benchmarks' | 'functions' | 'commits' | 'systems';
 
@@ -455,11 +470,13 @@ export interface SearchResponse {
 	/** The query split into words and filters, so the client can apply the same to systems. */
 	parsed: {
 		terms: string[];
-		filters: { key: 'pkg' | 'func' | 'is' | 'in' | 'suite' | 're'; value: string }[];
+		filters: { key: 'repo' | 'pkg' | 'func' | 'is' | 'in' | 'suite' | 're'; value: string }[];
 		error: string | null;
 	};
-	/** The run that was searched. */
-	run: RunRef;
+	/** Slugs of the repositories in scope. */
+	repositories: string[];
+	/** The runs that were searched for benchmarks and functions, one per repository in scope. */
+	runs: RunRef[];
 	counts: { benchmarks: number; functions: number; commits: number };
 	benchmarks: BenchmarkHit[];
 	functions: FunctionHit[];
@@ -472,6 +489,8 @@ export interface BenchmarkHit {
 	secPerOp: number;
 	delta: Delta | null;
 	matches: MatchRange[];
+	/** The run the hit is in. */
+	run: RunRef;
 }
 
 export interface FunctionHit {
@@ -484,6 +503,8 @@ export interface FunctionHit {
 	/** The benchmark where it weighs most. */
 	top: { pkg: string; name: string } | null;
 	matches: MatchRange[];
+	/** The run the hit is in. */
+	run: RunRef;
 }
 
 export interface CommitHit {
@@ -493,6 +514,8 @@ export interface CommitHit {
 	/** The release before it, for the Compare link. */
 	before: RunRef | null;
 	matches: MatchRange[];
+	/** Slug of the commit's repository. */
+	repo: string;
 }
 
 export interface ApiError {

@@ -59,7 +59,7 @@
 	const groups = $derived(groupRuns(runs, q, show));
 	const pair = $derived(comparePair(runs, sel));
 	const selected = $derived(sel.filter((ref) => runs.some((r) => r.ref === ref)).length);
-	const repoUrl = $derived(data?.repo.url ?? '');
+	const repoUrl = $derived(data?.repositories[0]?.url ?? '');
 	/** Labels that several runs share, such as a nightly and a rerun of its commit. */
 	const repeated = $derived.by(() => {
 		const seen = new Set<string>();
@@ -70,7 +70,7 @@
 
 	/** JSONBench and ClickBench figures of each release, by run id; null for a repository without suites. */
 	const scores = $derived.by(() => {
-		const repo = data?.repo.github ?? '';
+		const repo = data?.repositories[0]?.github ?? '';
 		return new Map(
 			runs.flatMap((r) =>
 				suites && r.kind === 'release' && r.version

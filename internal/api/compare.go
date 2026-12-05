@@ -14,9 +14,8 @@ import (
 )
 
 // comparedRuns returns the runs the base and head parameters name, both
-// with results.
+// with results and of one repository.
 func comparedRuns(r *http.Request) (base, head *catalog.Run, err error) {
-	snap := snapshot(r)
 	refs := [2]string{}
 	for i, name := range []string{"base", "head"} {
 		if refs[i], err = required(r, name); err != nil {
@@ -25,10 +24,15 @@ func comparedRuns(r *http.Request) (base, head *catalog.Run, err error) {
 	}
 	runs := [2]*catalog.Run{}
 	for i, ref := range refs {
-		if runs[i], err = lookupRun(snap, ref); err != nil {
+		if runs[i], err = lookupRun(r, ref); err != nil {
 			return nil, nil, err
 		}
-		if err := withResults(runs[i]); err != nil {
+	}
+	if runs[0].Repository() != runs[1].Repository() {
+		return nil, nil, badRequest("Compare works within one repository")
+	}
+	for _, run := range runs {
+		if err := withResults(run); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -65,7 +69,7 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	resp := CompareResponse{
-		Repo:           repoInfo(head.Repo),
+		Repo:           repository(head.Repository()),
 		Base:           runRef(base),
 		Head:           runRef(head),
 		Metric:         metric,

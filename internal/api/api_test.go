@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,8 +55,8 @@ func runJSON(id, kind, version, commit, parent string, date int, status string) 
 const manifest = `{"schema":1,"benchmarks":[{"package":"pkg/a","name":"BenchmarkPhrase","output":"raw/0001.txt","status":"ok"}]}`
 
 // testServer builds a store with two releases, the second adding a
-// benchmark, and a failed commit run.
-func testServer(t *testing.T) *httptest.Server {
+// benchmark, a failed commit run, and the bundles of extra.
+func testServer(t *testing.T, extra ...map[string]string) *httptest.Server {
 	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
 	if err != nil {
@@ -79,7 +80,7 @@ func testServer(t *testing.T) *httptest.Server {
 		"run.json": runJSON("f1", "commit", "", strings.Repeat("3", 40), "", 3, "failed"),
 	}}
 	im := &importer.Importer{Store: st}
-	for _, files := range bundles {
+	for _, files := range append(bundles, extra...) {
 		dir := t.TempDir()
 		for name, content := range files {
 			p := filepath.Join(dir, filepath.FromSlash(name))
@@ -243,5 +244,62 @@ func TestCompareAndSearchShapes(t *testing.T) {
 	wantArray(t, v, 1, "commits", "commits.0.matches")
 	if rel, before := at(t, v, "commits.0.release.ref"), at(t, v, "commits.0.before.ref"); rel != "0.2.0" || before != "0.1.0" {
 		t.Errorf("release %v, before %v, want 0.2.0 and 0.1.0", rel, before)
+	}
+}
+
+func TestRepositories(t *testing.T) {
+	// A release of another repository with the version of r2, started later.
+	other := strings.Replace(runJSON("o1", "release", "0.2.0", strings.Repeat("4", 40), "", 4, "ok"),
+		`"module":"example.com/m","github":"o/m"`, `"module":"example.com/other","github":""`, 1)
+	srv := testServer(t, map[string]string{
+		"run.json":        other,
+		"benchmarks.json": manifest,
+		"raw/0001.txt":    "BenchmarkPhrase/phrase-8 100 3000 ns/op\nBenchmarkPhrase/phrase-8 100 3100 ns/op\n",
+	})
+
+	v := getJSON(t, srv, "/runs")
+	wantArray(t, v, 2, "repositories", "shown")
+	wantArray(t, v, 4, "runs")
+	if got := at(t, v, "repositories.0.slug"); got != "example.com/other" {
+		t.Errorf("most recently active repository %v, want example.com/other", got)
+	}
+	v = getJSON(t, srv, "/runs?repo=O/M")
+	wantArray(t, v, 3, "runs")
+	if got := at(t, v, "shown.0"); got != "o/m" {
+		t.Errorf("shown %v, want o/m", got)
+	}
+
+	for path, want := range map[string]string{"/runs/0.2.0": "o1", "/runs/0.2.0?repo=o/m": "r2", "/runs/r2?repo=o/m": "r2"} {
+		if got := at(t, getJSON(t, srv, path), "run.id"); got != want {
+			t.Errorf("GET %s: run %v, want %s", path, got, want)
+		}
+	}
+	for path, want := range map[string]int{
+		"/runs/0.2.0?repo=nope":                   http.StatusNotFound,
+		"/runs/r2?repo=example.com/other":         http.StatusNotFound,
+		"/compare?base=0.1.0&head=0.2.0":          http.StatusBadRequest,
+		"/compare?base=0.1.0&head=0.2.0&repo=o/m": http.StatusOK,
+		"/search?q=phrase&repo=nope":              http.StatusNotFound,
+	} {
+		resp, err := http.Get(srv.URL + Prefix + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("GET %s: %s, want %d", path, resp.Status, want)
+		}
+	}
+
+	v = getJSON(t, srv, "/search?q=phrase")
+	wantArray(t, v, 2, "repositories", "runs", "benchmarks")
+	repos := []any{at(t, v, "benchmarks.0.run.repo"), at(t, v, "benchmarks.1.run.repo")}
+	if !slices.Contains(repos, "o/m") || !slices.Contains(repos, "example.com/other") {
+		t.Errorf("benchmark hits in %v, want one in each repository", repos)
+	}
+	v = getJSON(t, srv, "/search?q=phrase+repo:OTHER&repo=o/m")
+	wantArray(t, v, 1, "runs", "benchmarks")
+	if got := at(t, v, "runs.0.id"); got != "o1" {
+		t.Errorf("repo:other searched %v, want o1", got)
 	}
 }

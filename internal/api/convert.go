@@ -75,8 +75,13 @@ func finite(values []float64) []float64 {
 	return out
 }
 
-func repoInfo(repo model.Repo) RepoInfo {
-	return RepoInfo{Module: repo.Module, GitHub: repo.GitHub, URL: githubURL(repo, "")}
+func repository(repo *catalog.Repository) Repository {
+	return Repository{
+		RepoInfo:  RepoInfo{Module: repo.Repo.Module, GitHub: repo.Repo.GitHub, URL: githubURL(repo.Repo, "")},
+		Slug:      repo.Slug,
+		Runs:      len(repo.Runs()),
+		LastRunAt: repo.LastRunAt,
+	}
 }
 
 // githubURL is the URL of a page of the repository on GitHub, or "" when
@@ -99,6 +104,7 @@ func runRef(r *catalog.Run) RunRef {
 		Branch:      optString(r.Branch),
 		Date:        r.Date,
 		Status:      string(r.Status),
+		Repo:        r.Repository().Slug,
 	}
 	if r.Kind == model.KindRelease {
 		ref.Version = optString(r.Version)
@@ -283,15 +289,57 @@ func historyMedians(runs []*catalog.Run, k stats.Key) ([]*float64, error) {
 
 // resolveRun returns the run the path's {ref} names.
 func resolveRun(r *http.Request) (*catalog.Run, error) {
-	return lookupRun(snapshot(r), r.PathValue("ref"))
+	return lookupRun(r, r.PathValue("ref"))
 }
 
-func lookupRun(snap *catalog.Snapshot, ref string) (*catalog.Run, error) {
-	run := snap.Resolve(ref)
-	if run == nil {
+// lookupRun returns the run ref names in the repository of the repo
+// parameter, or without one the newest run it names in any repository.
+func lookupRun(r *http.Request, ref string) (*catalog.Run, error) {
+	slug := r.URL.Query().Get("repo")
+	if slug == "" {
+		if run := snapshot(r).Resolve(ref); run != nil {
+			return run, nil
+		}
 		return nil, notFound("unknown run %q", ref)
 	}
-	return run, nil
+	repo := snapshot(r).Repository(slug)
+	if repo == nil {
+		return nil, unknownRepository(slug)
+	}
+	return lookupRunIn(repo, ref)
+}
+
+// lookupRunIn returns the run of repo that ref names.
+func lookupRunIn(repo *catalog.Repository, ref string) (*catalog.Run, error) {
+	if run := repo.Resolve(ref); run != nil {
+		return run, nil
+	}
+	return nil, notFound("unknown run %q in repository %s", ref, repo.Slug)
+}
+
+func unknownRepository(slug string) error {
+	return notFound("unknown repository %q", slug)
+}
+
+// repositoriesParam returns the repositories the repo parameter names, a
+// comma-separated list of slugs, each once; nil when it is absent.
+func repositoriesParam(r *http.Request) ([]*catalog.Repository, error) {
+	v := r.URL.Query().Get("repo")
+	if v == "" {
+		return nil, nil
+	}
+	snap := snapshot(r)
+	var out []*catalog.Repository
+	for slug := range strings.SplitSeq(v, ",") {
+		repo := snap.Repository(strings.TrimSpace(slug))
+		if repo == nil {
+			return nil, unknownRepository(slug)
+		}
+		if !slices.Contains(out, repo) {
+			out = append(out, repo)
+		}
+	}
+	return out, nil
 }
 
 // withResults fails with 404 for a run that has no results.

@@ -104,12 +104,16 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 		File:      t.File() + ".pprof",
 		Functions: []ProfileFunction{},
 	}
-	resp.DownloadURL = Prefix + "/runs/" + url.PathEscape(run.Ref) + "/pprof?" +
-		url.Values{"pkg": {resp.Pkg}, "name": {resp.Name}, "type": {t.File()}}.Encode()
+	download := url.Values{"pkg": {resp.Pkg}, "name": {resp.Name}, "type": {t.File()}}
+	// A ref names a run within its repository only.
+	if len(snap.Repositories()) > 1 {
+		download.Set("repo", run.Repository().Slug)
+	}
+	resp.DownloadURL = Prefix + "/runs/" + url.PathEscape(run.Ref) + "/pprof?" + download.Encode()
 
 	var tree *profile.Tree
 	if baseRef := q.Get("base"); baseRef != "" {
-		base, err := lookupRun(snap, baseRef)
+		base, err := lookupRunIn(run.Repository(), baseRef)
 		if err != nil {
 			return err
 		}

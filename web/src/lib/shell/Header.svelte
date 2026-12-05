@@ -24,7 +24,7 @@
 	$effect(() => {
 		const ac = new AbortController();
 		getRuns({ signal: ac.signal }).then(
-			(r) => (repoUrl = r.repo.url),
+			(r) => (repoUrl = r.repositories[0]?.url ?? ''),
 			() => {}
 		);
 		return () => ac.abort();

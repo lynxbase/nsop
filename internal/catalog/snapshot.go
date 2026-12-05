@@ -170,6 +170,33 @@ func (s *Snapshot) Repository(slug string) *Repository { return s.bySlug[slugKey
 // resolves ref to compete by the same rule.
 func (s *Snapshot) Resolve(ref string) *Run { return s.refs.resolve(ref) }
 
+// ResolveIn returns the run ref names in one of repos, or nil, by the rules
+// of Resolve.
+func ResolveIn(repos []*Repository, ref string) *Run {
+	var best *Run
+	for _, repo := range repos {
+		if r := repo.Resolve(ref); r != nil && (best == nil || better(r, best)) {
+			best = r
+		}
+	}
+	return best
+}
+
+// Default returns the run a search of the repository looks in: its newest
+// release with results, else its newest run with results, else its newest
+// run.
+func (repo *Repository) Default() *Run {
+	if repo.refs.latest != nil {
+		return repo.refs.latest
+	}
+	for _, r := range repo.runs {
+		if r.HasResults() {
+			return r
+		}
+	}
+	return repo.runs[0]
+}
+
 // laterBranchHead reports whether r is a later head of their branch than q:
 // a nightly or commit run wins over a release, then the newer commit.
 func laterBranchHead(r, q *Run) bool {

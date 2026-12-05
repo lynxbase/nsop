@@ -71,15 +71,15 @@ export function searchGroups(
 	res: SearchResponse,
 	systems: { total: number; hits: SystemHit[] } | null
 ): Group[] {
-	const run = res.run;
+	const label = res.runs.map((r) => r.label).join(', ');
 	const groups: Group[] = [
 		{
 			key: 'benchmarks',
-			title: `Benchmarks in ${run.label}`,
+			title: `Benchmarks in ${label}`,
 			count: res.counts.benchmarks,
 			rows: res.benchmarks.map((b): Row => ({
 				key: `${b.pkg} ${b.name}`,
-				href: benchmarkUrl(run.ref, b.pkg, b.name),
+				href: benchmarkUrl(b.run.ref, b.pkg, b.name),
 				external: false,
 				name: b.name,
 				matches: b.matches,
@@ -107,7 +107,7 @@ export function searchGroups(
 				}
 				return {
 					key: f.name,
-					href: benchmarkUrl(run.ref, f.top.pkg, f.top.name, { tab: 'profile', fn: f.short }),
+					href: benchmarkUrl(f.run.ref, f.top.pkg, f.top.name, { tab: 'profile', fn: f.short }),
 					external: false,
 					name: f.short,
 					matches: f.matches,
@@ -126,7 +126,7 @@ export function searchGroups(
 					key: commit.sha,
 					name: lead + commit.subject,
 					matches: matches.map(([a, b]): MatchRange => [a + lead.length, b + lead.length]),
-					aside: commitDate(commit.date, run)
+					aside: commitDate(commit.date, res.runs[0])
 				};
 				if (release && before) {
 					return {

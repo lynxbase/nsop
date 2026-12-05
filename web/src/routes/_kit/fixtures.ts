@@ -20,6 +20,7 @@ function run(
 		branch: kind === 'release' ? null : 'main',
 		date,
 		status: 'ok',
+		repo: 'lynxbase/lynxdb',
 		benchmarks: 142,
 		benchmarksExpected: 142,
 		previous: null,

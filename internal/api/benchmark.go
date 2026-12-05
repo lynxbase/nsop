@@ -36,7 +36,7 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 	history := snap.History(run)
 
 	d := BenchmarkDetail{
-		Repo:            repoInfo(run.Repo),
+		Repo:            repository(run.Repository()),
 		Run:             runRef(run),
 		Previous:        runRefPtr(prev),
 		Pkg:             b.Package,

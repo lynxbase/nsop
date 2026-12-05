@@ -272,10 +272,12 @@
 				{#if flat.length === 0}
 					<div class="none">
 						{#if scope === 'all'}
-							Nothing matches in {answer.res.run.label}. A filter below narrows the search, in:
-							searches another release.
+							Nothing matches in {answer.res.runs.map((r) => r.label).join(', ')}. A filter below
+							narrows the search, in: searches another release.
 						{:else}
-							No {scopeLabels[scope].toLowerCase()} match in {answer.res.run.label}.
+							No {scopeLabels[scope].toLowerCase()} match in {answer.res.runs
+								.map((r) => r.label)
+								.join(', ')}.
 						{/if}
 					</div>
 				{/if}

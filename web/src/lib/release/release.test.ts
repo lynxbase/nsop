@@ -20,6 +20,7 @@ function run(
 		branch: 'main',
 		date,
 		status,
+		repo: 'lynxbase/lynxdb',
 		benchmarks: 1,
 		benchmarksExpected: 1,
 		previous: null,

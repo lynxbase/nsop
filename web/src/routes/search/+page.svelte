@@ -104,7 +104,7 @@
 			<RunPicker
 				size="title"
 				{runs}
-				value={answer?.res.run.ref ?? inRef ?? ''}
+				value={answer?.res.runs[0]?.ref ?? inRef ?? ''}
 				onselect={pickRun}
 				label="Run to search"
 				note="The run whose benchmarks, profiles and commits are searched"
@@ -162,8 +162,8 @@
 	{:else}
 		<EmptyState title="Nothing matches">
 			No benchmark, function{suites ? ', commit or systems query' : ' or commit'} in
-			{answer.res.run.label} matches <span class="m">{answer.q}</span>. Filters narrow or widen a
-			search: <span class="m">pkg:</span>, <span class="m">func:</span>,
+			{answer.res.runs.map((r) => r.label).join(', ')} matches <span class="m">{answer.q}</span>.
+			Filters narrow or widen a search: <span class="m">pkg:</span>, <span class="m">func:</span>,
 			<span class="m">is:</span>, <span class="m">in:</span>,
 			{#if suites}<span class="m">suite:</span>,{/if}
 			<span class="m">re:</span>.

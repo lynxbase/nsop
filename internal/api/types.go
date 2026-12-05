@@ -23,6 +23,7 @@ type RunRef struct {
 	Branch      *string   `json:"branch"`
 	Date        time.Time `json:"date"`
 	Status      string    `json:"status"`
+	Repo        string    `json:"repo"`
 }
 
 type Delta struct {
@@ -36,6 +37,13 @@ type RepoInfo struct {
 	URL    string `json:"url"`
 }
 
+type Repository struct {
+	RepoInfo
+	Slug      string    `json:"slug"`
+	Runs      int       `json:"runs"`
+	LastRunAt time.Time `json:"lastRunAt"`
+}
+
 type SourceLink struct {
 	Path    string  `json:"path"`
 	File    string  `json:"file"`
@@ -47,8 +55,9 @@ type SourceLink struct {
 // GET /api/v1/runs
 
 type RunsResponse struct {
-	Repo RepoInfo     `json:"repo"`
-	Runs []RunSummary `json:"runs"`
+	Repositories []Repository `json:"repositories"`
+	Shown        []string     `json:"shown"`
+	Runs         []RunSummary `json:"runs"`
 }
 
 type RunSummary struct {
@@ -66,7 +75,7 @@ type RunSummary struct {
 // GET /api/v1/runs/{ref}
 
 type RunDetail struct {
-	Repo        RepoInfo       `json:"repo"`
+	Repo        Repository     `json:"repo"`
 	Run         RunMeta        `json:"run"`
 	Previous    *RunRef        `json:"previous"`
 	Summary     *RunComparison `json:"summary"`
@@ -171,7 +180,7 @@ type LogEntry struct {
 // GET /api/v1/runs/{ref}/benchmark?pkg=&name=
 
 type BenchmarkDetail struct {
-	Repo            RepoInfo       `json:"repo"`
+	Repo            Repository     `json:"repo"`
 	Run             RunRef         `json:"run"`
 	Previous        *RunRef        `json:"previous"`
 	Pkg             string         `json:"pkg"`
@@ -337,7 +346,7 @@ type ProfileSourceResponse struct {
 // GET /api/v1/compare?base=&head=&metric=
 
 type CompareResponse struct {
-	Repo           RepoInfo         `json:"repo"`
+	Repo           Repository       `json:"repo"`
 	Base           RunRef           `json:"base"`
 	Head           RunRef           `json:"head"`
 	Metric         string           `json:"metric"`
@@ -403,16 +412,17 @@ type CommitInfo struct {
 	URL     string    `json:"url"`
 }
 
-// GET /api/v1/search?q=&in=&scope=&limit=
+// GET /api/v1/search?q=&in=&repo=&scope=&limit=
 
 type SearchResponse struct {
-	Query      string         `json:"query"`
-	Parsed     ParsedQuery    `json:"parsed"`
-	Run        RunRef         `json:"run"`
-	Counts     SearchCounts   `json:"counts"`
-	Benchmarks []BenchmarkHit `json:"benchmarks"`
-	Functions  []FunctionHit  `json:"functions"`
-	Commits    []CommitHit    `json:"commits"`
+	Query        string         `json:"query"`
+	Parsed       ParsedQuery    `json:"parsed"`
+	Repositories []string       `json:"repositories"`
+	Runs         []RunRef       `json:"runs"`
+	Counts       SearchCounts   `json:"counts"`
+	Benchmarks   []BenchmarkHit `json:"benchmarks"`
+	Functions    []FunctionHit  `json:"functions"`
+	Commits      []CommitHit    `json:"commits"`
 }
 
 type ParsedQuery struct {
@@ -442,6 +452,7 @@ type BenchmarkHit struct {
 	SecPerOp float64      `json:"secPerOp"`
 	Delta    *Delta       `json:"delta"`
 	Matches  []MatchRange `json:"matches"`
+	Run      RunRef       `json:"run"`
 }
 
 type FunctionHit struct {
@@ -452,6 +463,7 @@ type FunctionHit struct {
 	MaxCumPct  *float64       `json:"maxCumPct"`
 	Top        *BenchmarkName `json:"top"`
 	Matches    []MatchRange   `json:"matches"`
+	Run        RunRef         `json:"run"`
 }
 
 type BenchmarkName struct {
@@ -464,6 +476,7 @@ type CommitHit struct {
 	Release *RunRef      `json:"release"`
 	Before  *RunRef      `json:"before"`
 	Matches []MatchRange `json:"matches"`
+	Repo    string       `json:"repo"`
 }
 
 type APIError struct {

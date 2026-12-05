@@ -3,7 +3,10 @@ package api
 import (
 	"cmp"
 	"net/http"
+	"slices"
+	"strings"
 
+	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/search"
 	"github.com/lynxbase/nsop/internal/stats"
 )
@@ -22,8 +25,10 @@ var searchScopes = map[string]search.Scope{
 	"systems": "systems",
 }
 
-// search runs a query over one run: the run of the query's in: filter,
-// else of the in parameter, else the newest release.
+// search runs a query over the repositories in scope: those whose slug
+// holds a repo: filter of the query, else those of the repo parameter, else
+// all. It searches the run of the query's in: filter or the in parameter,
+// else the default run of each repository in scope.
 func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	snap := snapshot(r)
 	query := r.URL.Query()
@@ -45,21 +50,52 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	parsed := search.Parse(q)
-	ref := cmp.Or(query.Get("in"), "latest")
+	ref := query.Get("in")
+	var repoFilters []string
 	for _, f := range parsed.Filters {
-		if f.Key == "in" {
+		switch f.Key {
+		case "in":
 			ref = f.Value
+		case "repo":
+			repoFilters = append(repoFilters, strings.ToLower(f.Value))
 		}
 	}
-	run, err := lookupRun(snap, ref)
-	if err != nil {
+	var repos []*catalog.Repository
+	if repoFilters != nil {
+		for _, repo := range snap.Repositories() {
+			slug := strings.ToLower(repo.Slug)
+			if slices.ContainsFunc(repoFilters, func(f string) bool { return strings.Contains(slug, f) }) {
+				repos = append(repos, repo)
+			}
+		}
+	} else if repos, err = repositoriesParam(r); err != nil {
 		return err
+	} else if repos == nil {
+		repos = snap.Repositories()
 	}
-	corpus, err := s.cat.Corpus(snap, run)
-	if err != nil {
-		return err
+
+	var runs []*catalog.Run
+	if ref != "" {
+		run := catalog.ResolveIn(repos, ref)
+		if run == nil {
+			return notFound("unknown run %q", ref)
+		}
+		runs = []*catalog.Run{run}
+		repos = []*catalog.Repository{run.Repository()}
+	} else {
+		for _, repo := range repos {
+			runs = append(runs, repo.Default())
+		}
 	}
-	res := search.Search([]*search.Corpus{corpus.Corpus}, parsed, scope, limit)
+	corpora := make([]*catalog.Corpus, len(runs))
+	searched := make([]*search.Corpus, len(runs))
+	for i, run := range runs {
+		if corpora[i], err = s.cat.Corpus(snap, run); err != nil {
+			return err
+		}
+		searched[i] = corpora[i].Corpus
+	}
+	res := search.Search(searched, parsed, scope, limit)
 
 	resp := SearchResponse{
 		Query: q,
@@ -68,42 +104,52 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 			Filters: []QueryFilter{},
 			Error:   optString(parsed.Error),
 		},
-		Run:        runRef(run),
-		Counts:     SearchCounts{Benchmarks: res.Counts.Benchmarks, Functions: res.Counts.Functions, Commits: res.Counts.Commits},
-		Benchmarks: []BenchmarkHit{},
-		Functions:  []FunctionHit{},
-		Commits:    []CommitHit{},
+		Repositories: make([]string, len(repos)),
+		Runs:         historyRefs(runs),
+		Counts:       SearchCounts{Benchmarks: res.Counts.Benchmarks, Functions: res.Counts.Functions, Commits: res.Counts.Commits},
+		Benchmarks:   []BenchmarkHit{},
+		Functions:    []FunctionHit{},
+		Commits:      []CommitHit{},
 	}
 	for _, f := range parsed.Filters {
 		resp.Parsed.Filters = append(resp.Parsed.Filters, QueryFilter{Key: f.Key, Value: f.Value})
 	}
+	for i, repo := range repos {
+		resp.Repositories[i] = repo.Slug
+	}
 
-	if len(res.Benchmarks) > 0 {
+	// sec holds the sec/op comparison of each run with its previous run,
+	// read once the run has a benchmark hit; nil when it has no previous run.
+	sec := make(map[int]*stats.UnitComparison)
+	for _, h := range res.Benchmarks {
+		run := runs[h.Corpus]
 		results, err := run.Results()
 		if err != nil {
 			return err
 		}
-		var sec *stats.UnitComparison
-		if prev := snap.Previous(run); prev != nil {
-			c, err := s.cat.Compare(prev, run)
-			if err != nil {
-				return err
-			}
-			sec = c.Unit(secPerOp)
-		}
-		for _, h := range res.Benchmarks {
-			b := &results.Benchmarks[h.ID]
-			hit := BenchmarkHit{Pkg: b.Package, Name: b.Name, SecPerOp: metricsOf(b).secPerOp, Matches: matches(h)}
-			if sec != nil {
-				if row := sec.Row(stats.Key{Package: b.Package, Name: b.Name}); row != nil {
-					hit.Delta = ptr(delta(row.Delta))
+		u, ok := sec[h.Corpus]
+		if !ok {
+			if prev := snap.Previous(run); prev != nil {
+				c, err := s.cat.Compare(prev, run)
+				if err != nil {
+					return err
 				}
+				u = c.Unit(secPerOp)
 			}
-			resp.Benchmarks = append(resp.Benchmarks, hit)
+			sec[h.Corpus] = u
 		}
+		b := &results.Benchmarks[h.ID]
+		hit := BenchmarkHit{Pkg: b.Package, Name: b.Name, SecPerOp: metricsOf(b).secPerOp, Matches: matches(h), Run: resp.Runs[h.Corpus]}
+		if u != nil {
+			if row := u.Row(stats.Key{Package: b.Package, Name: b.Name}); row != nil {
+				hit.Delta = ptr(delta(row.Delta))
+			}
+		}
+		resp.Benchmarks = append(resp.Benchmarks, hit)
 	}
 
-	if len(res.Functions) > 0 {
+	for _, h := range res.Functions {
+		run := runs[h.Corpus]
 		index, err := run.Functions()
 		if err != nil {
 			return err
@@ -112,31 +158,31 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		for _, h := range res.Functions {
-			f := index.Functions[h.ID]
-			hit := FunctionHit{
-				Name:       f.Name,
-				Short:      shortName(run, f.Name, f.File),
-				Benchmarks: len(f.Uses),
-				Matches:    matches(h),
-			}
-			if f.File != "" {
-				hit.Link = sourceLink(run.Run, f.File, f.Line, 0)
-			}
-			for i, u := range f.Uses {
-				if i == 0 || u.CumPct > *hit.MaxCumPct {
-					hit.MaxCumPct = ptr(u.CumPct)
-					b := results.Benchmarks[u.Benchmark]
-					hit.Top = &BenchmarkName{Pkg: b.Package, Name: b.Name}
-				}
-			}
-			resp.Functions = append(resp.Functions, hit)
+		f := index.Functions[h.ID]
+		hit := FunctionHit{
+			Name:       f.Name,
+			Short:      shortName(run, f.Name, f.File),
+			Benchmarks: len(f.Uses),
+			Matches:    matches(h),
+			Run:        resp.Runs[h.Corpus],
 		}
+		if f.File != "" {
+			hit.Link = sourceLink(run.Run, f.File, f.Line, 0)
+		}
+		for i, u := range f.Uses {
+			if i == 0 || u.CumPct > *hit.MaxCumPct {
+				hit.MaxCumPct = ptr(u.CumPct)
+				b := results.Benchmarks[u.Benchmark]
+				hit.Top = &BenchmarkName{Pkg: b.Package, Name: b.Name}
+			}
+		}
+		resp.Functions = append(resp.Functions, hit)
 	}
 
 	for _, h := range res.Commits {
-		c := corpus.Commits[h.ID]
-		hit := CommitHit{Commit: commitInfo(run.Repo, c), Matches: matches(h)}
+		run := runs[h.Corpus]
+		c := corpora[h.Corpus].Commits[h.ID]
+		hit := CommitHit{Commit: commitInfo(run.Repo, c), Matches: matches(h), Repo: run.Repository().Slug}
 		if rel := snap.Shipped(run, c.SHA); rel != nil {
 			hit.Release = ptr(runRef(rel))
 			hit.Before = runRefPtr(snap.Previous(rel))
