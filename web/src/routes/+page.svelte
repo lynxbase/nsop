@@ -13,7 +13,7 @@
 		shows,
 		toggleSelection
 	} from '#lib/release/runs.ts';
-	import { releaseScores, type SuiteScore } from '#lib/systems/index.ts';
+	import type { SuiteScore } from '#lib/systems/suites.ts';
 	import { compareUrl, param, releaseUrl, setParams } from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
@@ -22,8 +22,6 @@
 	import FilterInput from '#lib/ui/FilterInput.svelte';
 	import PageHeading from '#lib/ui/PageHeading.svelte';
 	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
-
-	const columns = 12;
 
 	let data = $state<RunsResponse | null>(null);
 	let error = $state<unknown>(null);
@@ -54,6 +52,9 @@
 		if (type !== 'goto') q = param.string(page.url, 'q');
 	});
 
+	const suites = $derived(page.data.suites);
+	const columns = $derived(suites ? 12 : 9);
+
 	const runs = $derived(data?.runs ?? []);
 	const groups = $derived(groupRuns(runs, q, show));
 	const pair = $derived(comparePair(runs, sel));
@@ -67,14 +68,17 @@
 		return twice;
 	});
 
-	/** JSONBench and ClickBench figures of each release, by run id. */
-	const scores = $derived(
-		new Map(
+	/** JSONBench and ClickBench figures of each release, by run id; null for a repository without suites. */
+	const scores = $derived.by(() => {
+		const repo = data?.repo.github ?? '';
+		return new Map(
 			runs.flatMap((r) =>
-				r.kind === 'release' && r.version ? [[r.id, releaseScores(r.version)] as const] : []
+				suites && r.kind === 'release' && r.version
+					? [[r.id, suites.releaseScores(repo, r.version)] as const]
+					: []
 			)
-		)
-	);
+		);
+	});
 	const isLink = (s: SuiteScore) => s.state === 'ok' && s.href !== null;
 	/** Suites with a figure that links to the suite among the rows shown. */
 	const linkedSuites = $derived.by(() => {
@@ -105,7 +109,7 @@
 {#snippet row(run: RunSummary)}
 	{@const ticked = sel.includes(run.ref)}
 	{@const geo = geomeanCell(run.geomeanPct)}
-	{@const suites = scores.get(run.id)}
+	{@const figures = scores.get(run.id)}
 	<tr class:ticked>
 		<td>
 			<input
@@ -142,17 +146,23 @@
 		<td class="good">{run.faster ?? ''}</td>
 		<td class="bad">{run.slower ?? ''}</td>
 		{#if suites}
-			<td>{@render score(suites.jsonbench)}</td>
-			<td class="sans muted">
-				{suites.jsonbench.state === 'ok'
-					? `${suites.jsonbench.place} of ${suites.jsonbench.of}`
-					: ''}
-			</td>
-			<td>{@render score(suites.clickbench)}</td>
-		{:else}
-			<td class="muted">–</td>
-			<td></td>
-			<td class="muted">–</td>
+			{#if figures}
+				<td>{@render score(figures.jsonbench)}</td>
+				<td class="sans muted">
+					{figures.jsonbench.state === 'ok'
+						? `${figures.jsonbench.place} of ${figures.jsonbench.of}`
+						: ''}
+				</td>
+				<td>{@render score(figures.clickbench)}</td>
+			{:else if figures === null}
+				<td><span class="sans muted">no suites</span></td>
+				<td></td>
+				<td></td>
+			{:else}
+				<td class="muted">–</td>
+				<td></td>
+				<td class="muted">–</td>
+			{/if}
 		{/if}
 		<td class="l">
 			<span title={run.failure ?? undefined}><Chip status={run.status} /></span>
@@ -165,7 +175,9 @@
 
 <PageHeading
 	title="Releases"
-	note="Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release."
+	note={suites
+		? 'Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release.'
+		: 'Every tag runs the micro benchmarks.'}
 >
 	{#snippet actions()}
 		<span class="count">{selected} selected</span>
@@ -222,9 +234,11 @@
 					<th>Geomean vs previous</th>
 					<th>Faster</th>
 					<th>Slower</th>
-					<th>JSONBench 1000m</th>
-					<th>Place</th>
-					<th>ClickBench</th>
+					{#if suites}
+						<th>JSONBench 1000m</th>
+						<th>Place</th>
+						<th>ClickBench</th>
+					{/if}
 					<th class="l">Run</th>
 				</tr>
 			</thead>

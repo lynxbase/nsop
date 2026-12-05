@@ -11,13 +11,17 @@ import {
 	formatRatio,
 	formatSeconds
 } from '#lib/format.ts';
-import type { SystemHit } from '#lib/systems/index.ts';
+import type { SystemHit } from '#lib/systems/suites.ts';
 import { benchmarkUrl, compareUrl, releaseUrl } from '#lib/url.ts';
 import { wordRanges } from './highlight.ts';
 
 export type GroupKey = Exclude<SearchScope, 'all'>;
 
-export const groupKeys: readonly GroupKey[] = ['benchmarks', 'functions', 'commits', 'systems'];
+/** The scope chips and tabs, in the panel's order; Systems only where the store has suites. */
+export function searchScopes(suites: boolean): SearchScope[] {
+	const scopes: SearchScope[] = ['all', 'benchmarks', 'functions', 'commits'];
+	return suites ? [...scopes, 'systems'] : scopes;
+}
 
 /** Names of the scope chips and tabs. */
 export const scopeLabels: Record<SearchScope, string> = {
@@ -59,13 +63,16 @@ export interface Group {
 	rows: Row[];
 }
 
-/** The four groups of a search, in the panel's order. Systems hits come from searchSystems. */
+/**
+ * The groups of a search, in the panel's order. Systems hits come from the
+ * store's suites; null leaves the group out.
+ */
 export function searchGroups(
 	res: SearchResponse,
-	systems: { total: number; hits: SystemHit[] }
+	systems: { total: number; hits: SystemHit[] } | null
 ): Group[] {
 	const run = res.run;
-	return [
+	const groups: Group[] = [
 		{
 			key: 'benchmarks',
 			title: `Benchmarks in ${run.label}`,
@@ -146,25 +153,27 @@ export function searchGroups(
 						: 'in no release yet'
 				};
 			})
-		},
-		{
-			key: 'systems',
-			title: 'Systems',
-			count: systems.total,
-			rows: systems.hits.map((h): Row => {
-				const name = `${h.title} · ${h.text}`;
-				return {
-					key: `${h.suite}/${h.query}`,
-					href: h.href,
-					external: false,
-					name,
-					matches: wordRanges(name, res.parsed),
-					detail: h.detail,
-					aside: h.ratio === null ? 'no LynxDB result' : `LynxDB ${formatRatio(h.ratio)}`
-				};
-			})
 		}
 	];
+	if (!systems) return groups;
+	groups.push({
+		key: 'systems',
+		title: 'Systems',
+		count: systems.total,
+		rows: systems.hits.map((h): Row => {
+			const name = `${h.title} · ${h.text}`;
+			return {
+				key: `${h.suite}/${h.query}`,
+				href: h.href,
+				external: false,
+				name,
+				matches: wordRanges(name, res.parsed),
+				detail: h.detail,
+				aside: h.ratio === null ? 'no LynxDB result' : `LynxDB ${formatRatio(h.ratio)}`
+			};
+		})
+	});
+	return groups;
 }
 
 function change(delta: SearchResponse['benchmarks'][number]['delta']): Row['change'] {

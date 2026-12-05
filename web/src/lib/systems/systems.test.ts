@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { formatRatio } from '#lib/format.ts';
 import { defaultFilters, findSuite, niceTicks, suiteView, timeRatio } from './compute.ts';
-import { releaseScores, searchSystems } from './index.ts';
+import { releaseScores, searchSystems } from './suites.ts';
 
 const jsonbench = findSuite('jsonbench')!;
 
@@ -47,9 +47,10 @@ describe('suiteView', () => {
 });
 
 test('releaseScores reports the score the Systems screen shows', () => {
+	const scores = (version: string) => releaseScores('lynxbase/lynxdb', version)!;
 	const ranked = suiteView(jsonbench, defaultFilters).ranked;
 	const lynxdb = ranked.find((r) => r.system.key === 'lynxdb')!;
-	const s = releaseScores('26.12.2.9');
+	const s = scores('26.12.2.9');
 	expect(s.jsonbench).toMatchObject({
 		state: 'ok',
 		score: lynxdb.scores.combined,
@@ -59,8 +60,8 @@ test('releaseScores reports the score the Systems screen shows', () => {
 	expect(s.jsonbench.href).toBe('/systems/jsonbench?lynxdb=26.12.2.9');
 	expect(s.clickbench).toEqual({ state: 'queued', href: null });
 	// The fixture has ClickBench scores but no runs to open on the Systems screen.
-	expect(releaseScores('26.12.1.106').clickbench).toMatchObject({ state: 'ok', href: null });
-	const older = ['26.12.1.106', '26.11.1.896', '0.2.5'].map((v) => releaseScores(v));
+	expect(scores('26.12.1.106').clickbench).toMatchObject({ state: 'ok', href: null });
+	const older = ['26.12.1.106', '26.11.1.896', '0.2.5'].map(scores);
 	expect(
 		older.map((s) =>
 			s.jsonbench.state === 'ok' ? [formatRatio(s.jsonbench.score), s.jsonbench.place] : null
@@ -70,7 +71,9 @@ test('releaseScores reports the score the Systems screen shows', () => {
 		['×2.41', 2],
 		['×3.62', 3]
 	]);
-	expect(releaseScores('0.2.4').jsonbench).toEqual({ state: 'not-run', href: null });
+	expect(scores('0.2.4').jsonbench).toEqual({ state: 'not-run', href: null });
+	expect(releaseScores('LynxBase/LynxDB', '26.12.2.9')).not.toBeNull();
+	expect(releaseScores('lynxbase/filetrace', '26.12.2.9')).toBeNull();
 });
 
 describe('searchSystems', () => {

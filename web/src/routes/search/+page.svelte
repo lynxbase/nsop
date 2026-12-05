@@ -3,8 +3,7 @@
 	import { getRuns, search } from '#lib/api/client.ts';
 	import type { RunSummary, SearchResponse, SearchScope } from '#lib/api/types.ts';
 	import ResultRow from '#lib/search/ResultRow.svelte';
-	import { groupKeys, scopeLabels, searchGroups, type Group } from '#lib/search/rows.ts';
-	import { searchSystems } from '#lib/systems/index.ts';
+	import { scopeLabels, searchGroups, searchScopes, type Group } from '#lib/search/rows.ts';
 	import { param, setParams } from '#lib/url.ts';
 	import Chevron from '#lib/ui/Chevron.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -15,7 +14,8 @@
 
 	/** Results per group, the most the page lists. */
 	const limit = 200;
-	const scopes: SearchScope[] = ['all', ...groupKeys];
+	const suites = $derived(page.data.suites);
+	const scopes = $derived(searchScopes(suites !== null));
 
 	const q = $derived(param.string(page.url, 'q').trim());
 	const inRef = $derived(param.string(page.url, 'in') || null);
@@ -46,7 +46,11 @@
 		const controller = new AbortController();
 		search({ q: text, in: ref, limit }, { signal: controller.signal }).then(
 			(res) => {
-				answer = { q: text, res, groups: searchGroups(res, searchSystems(res.parsed, limit)) };
+				answer = {
+					q: text,
+					res,
+					groups: searchGroups(res, suites?.searchSystems(res.parsed, limit) ?? null)
+				};
 			},
 			(e: unknown) => {
 				if (!controller.signal.aborted) failure = e;
@@ -122,7 +126,8 @@
 		Press / to focus the field. Words match names by prefix and by parts of camel case; filters
 		narrow the search: <span class="m">pkg:tokenfilter</span>, <span class="m">func:span</span>,
 		<span class="m">is:slower</span>, <span class="m">in:26.12.1.106</span>,
-		<span class="m">suite:jsonbench</span>, <span class="m">re:^Hash</span>.
+		{#if suites}<span class="m">suite:jsonbench</span>,{/if}
+		<span class="m">re:^Hash</span>.
 	</EmptyState>
 {:else if failure}
 	<ErrorState error={failure} what="the results" onretry={() => attempt++} />
@@ -156,10 +161,12 @@
 		</section>
 	{:else}
 		<EmptyState title="Nothing matches">
-			No benchmark, function, commit or systems query in {answer.res.run.label} matches
-			<span class="m">{answer.q}</span>. Filters narrow or widen a search:
-			<span class="m">pkg:</span>, <span class="m">func:</span>, <span class="m">is:</span>,
-			<span class="m">in:</span>, <span class="m">suite:</span>, <span class="m">re:</span>.
+			No benchmark, function{suites ? ', commit or systems query' : ' or commit'} in
+			{answer.res.run.label} matches <span class="m">{answer.q}</span>. Filters narrow or widen a
+			search: <span class="m">pkg:</span>, <span class="m">func:</span>,
+			<span class="m">is:</span>, <span class="m">in:</span>,
+			{#if suites}<span class="m">suite:</span>,{/if}
+			<span class="m">re:</span>.
 		</EmptyState>
 	{/each}
 {:else}

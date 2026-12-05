@@ -14,14 +14,13 @@
 	import type { SearchResponse, SearchScope } from '#lib/api/types.ts';
 	import ResultRow from '#lib/search/ResultRow.svelte';
 	import {
-		groupKeys,
 		pageRun,
 		scopeLabels,
 		searchGroups,
+		searchScopes,
 		type Group,
 		type Row
 	} from '#lib/search/rows.ts';
-	import { searchSystems } from '#lib/systems/index.ts';
 	import { searchUrl } from '#lib/url.ts';
 	import { tick } from 'svelte';
 
@@ -57,15 +56,16 @@
 	/** The API's default limit, and the most systems hits taken. */
 	const limit = 20;
 	const debounceMs = 120;
-	const scopes: SearchScope[] = ['all', ...groupKeys];
-	const filterHints = [
+	const suites = $derived(page.data.suites);
+	const scopes = $derived(searchScopes(suites !== null));
+	const filterHints = $derived([
 		'pkg:tokenfilter',
 		'func:span',
 		'is:slower',
 		'in:26.12.1.106',
-		'suite:jsonbench',
+		...(suites ? ['suite:jsonbench'] : []),
 		're:^Hash'
-	];
+	]);
 
 	interface Answer {
 		res: SearchResponse;
@@ -101,7 +101,9 @@
 					if (gen !== generation) return;
 					answer = {
 						res,
-						groups: res.parsed.error ? [] : searchGroups(res, searchSystems(res.parsed, limit))
+						groups: res.parsed.error
+							? []
+							: searchGroups(res, suites?.searchSystems(res.parsed, limit) ?? null)
 					};
 					failure = res.parsed.error;
 					active = 0;

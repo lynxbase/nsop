@@ -66,12 +66,12 @@
 			bind:value={query}
 			type="search"
 			role="combobox"
-			aria-label="Search benchmarks, functions, releases and queries"
+			aria-label="Search benchmarks, functions, releases{page.data.suites ? ' and queries' : ''}"
 			aria-autocomplete="list"
 			aria-expanded={expanded}
 			aria-controls="{id}-results"
 			aria-activedescendant={activeId}
-			placeholder="Search benchmarks, functions, releases, queries"
+			placeholder="Search benchmarks, functions, releases{page.data.suites ? ', queries' : ''}"
 			autocomplete="off"
 			spellcheck="false"
 			onfocus={() => (open = query.trim() !== '')}
