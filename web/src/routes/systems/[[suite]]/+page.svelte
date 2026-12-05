@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { formatBytes } from '#lib/format.ts';
+	import { formatBytes, formatRatio } from '#lib/format.ts';
 	import {
 		barWidths,
 		datasetText,
 		defaultFilters,
 		formatQuality,
-		formatRatio,
 		formatTime,
 		machineText,
 		metrics,

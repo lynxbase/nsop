@@ -75,10 +75,6 @@ export function formatTimeShort(sec: number): string {
 	return formatTime(sec).replace(/\.?0+s$/, 's');
 }
 
-export function formatRatio(ratio: number): string {
-	return `×${ratio.toFixed(2)}`;
-}
-
 /** "99.9999%" */
 export function formatQuality(pct: number): string {
 	return `${pct.toFixed(4)}%`;

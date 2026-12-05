@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { formatBytes } from '#lib/format.ts';
+	import { formatBytes, formatRatio } from '#lib/format.ts';
 	import { buildTree, resolveZoom, zoomPath } from '#lib/profile/flame.ts';
 	import FlameGraph from '#lib/profile/FlameGraph.svelte';
 	import {
-		formatRatio,
 		formatTime,
 		formatTimeShort,
 		queryView,

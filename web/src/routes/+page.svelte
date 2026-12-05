@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { getRuns } from '#lib/api/client.ts';
 	import type { RunsResponse, RunSummary } from '#lib/api/types.ts';
-	import { formatDate, formatDayTime } from '#lib/format.ts';
+	import { formatDate, formatDayTime, formatRatio } from '#lib/format.ts';
 	import {
 		benchmarksText,
 		comparePair,
@@ -13,7 +13,6 @@
 		shows,
 		toggleSelection
 	} from '#lib/release/runs.ts';
-	import { formatRatio } from '#lib/systems/compute.ts';
 	import { releaseScores, type SuiteScore } from '#lib/systems/index.ts';
 	import { compareUrl, param, releaseUrl, setParams } from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';

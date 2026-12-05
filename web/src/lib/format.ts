@@ -167,6 +167,11 @@ export function formatPct(pct: number, digits = 1): string {
 	return pct.toFixed(digits) + '%';
 }
 
+/** A time against the best of a suite, as the systems screens show it: "×1.83". */
+export function formatRatio(ratio: number): string {
+	return `×${ratio.toFixed(2)}`;
+}
+
 // --- profiles, bytes, durations --------------------------------------------------
 
 // pprof's units: no minutes, so 190.64e9 ns is "190.64s".

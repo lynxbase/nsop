@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import {
-	defaultFilters,
-	findSuite,
-	formatRatio,
-	niceTicks,
-	suiteView,
-	timeRatio
-} from './compute.ts';
+import { formatRatio } from '#lib/format.ts';
+import { defaultFilters, findSuite, niceTicks, suiteView, timeRatio } from './compute.ts';
 import { releaseScores, searchSystems } from './index.ts';
 
 const jsonbench = findSuite('jsonbench')!;

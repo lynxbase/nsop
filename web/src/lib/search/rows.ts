@@ -3,8 +3,14 @@
 // opens (docs/product.md, "Search").
 
 import type { MatchRange, RunRef, SearchResponse, SearchScope } from '#lib/api/types.ts';
-import { formatDate, formatDay, formatDelta, formatPct, formatSeconds } from '#lib/format.ts';
-import { formatRatio } from '#lib/systems/compute.ts';
+import {
+	formatDate,
+	formatDay,
+	formatDelta,
+	formatPct,
+	formatRatio,
+	formatSeconds
+} from '#lib/format.ts';
 import type { SystemHit } from '#lib/systems/index.ts';
 import { benchmarkUrl, compareUrl, releaseUrl } from '#lib/url.ts';
 import { wordRanges } from './highlight.ts';
