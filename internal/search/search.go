@@ -27,10 +27,12 @@ const (
 
 // Benchmark is a benchmark of the run.
 type Benchmark struct {
-	ID     int      // the caller's own key, returned in hits
-	Pkg    string   // "pkg/colstore/tokenfilter"
-	Name   string   // "BenchmarkPhrase/phrase"
-	Files  []string // test files of the package, "phrase_test.go"
+	ID   int    // the caller's own key, returned in hits
+	Pkg  string // "pkg/colstore/tokenfilter"
+	Name string // "BenchmarkPhrase/phrase"
+	// File is the test file that declares the top-level Benchmark
+	// function, "phrase_test.go"; empty when unknown.
+	File   string
 	Change Change
 }
 
@@ -106,7 +108,7 @@ type doc struct {
 
 type benchDoc struct {
 	Benchmark
-	doc // others[0] is the package path, the rest are test files without _test.go
+	doc // others[0] is the package path, others[1] the test file without _test.go
 }
 
 type funcDoc struct {
@@ -129,10 +131,9 @@ func NewCorpus(benchmarks []Benchmark, functions []Function, commits []Commit) *
 		commits:    make([]commitDoc, len(commits)),
 	}
 	for i, b := range benchmarks {
-		others := make([]field, 0, 1+len(b.Files))
-		others = append(others, newField(b.Pkg))
-		for _, f := range b.Files {
-			others = append(others, newField(strings.TrimSuffix(f, "_test.go")))
+		others := []field{newField(b.Pkg)}
+		if b.File != "" {
+			others = append(others, newField(strings.TrimSuffix(b.File, "_test.go")))
 		}
 		c.benchmarks[i] = benchDoc{Benchmark: b, doc: doc{shown: newField(b.Name), others: others}}
 	}

@@ -23,7 +23,7 @@ func syntheticCorpus() *Corpus {
 			ID:     i,
 			Pkg:    "pkg/" + pick() + "/" + pick(),
 			Name:   fmt.Sprintf("Benchmark%s%s%d/%s=%d", title(), title(), rng.IntN(256), pick(), 1<<rng.IntN(16)),
-			Files:  []string{pick() + "_test.go"},
+			File:   pick() + "_test.go",
 			Change: Change(rng.IntN(4)),
 		}
 	}

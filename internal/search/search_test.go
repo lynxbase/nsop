@@ -104,6 +104,7 @@ const (
 	bPipeline
 	bPhrasesIndex
 	bSpan
+	bWords
 )
 
 const (
@@ -125,13 +126,15 @@ const (
 func testCorpus() *Corpus {
 	const tf = "pkg/colstore/tokenfilter"
 	benchmarks := []Benchmark{
-		{ID: bSlop, Pkg: tf, Name: "BenchmarkPhrase/slop", Files: []string{"phrase_test.go"}, Change: ChangeFaster},
-		{ID: bPrefix, Pkg: tf, Name: "BenchmarkPhrase/prefix", Files: []string{"phrase_test.go"}, Change: ChangeFaster},
-		{ID: bPhrase, Pkg: tf, Name: "BenchmarkPhrase/phrase", Files: []string{"phrase_test.go"}, Change: ChangeInsignificant},
-		{ID: bHashSet, Pkg: "pkg/vec", Name: "BenchmarkHashSet128Add/distinct=4096/one_by_one", Files: []string{"hash_test.go"}, Change: ChangeSlower},
-		{ID: bPipeline, Pkg: "pkg/pipeline", Name: "BenchmarkDefaultPipeline_JSONBatch100", Files: []string{"pipeline_test.go"}},
-		{ID: bPhrasesIndex, Pkg: tf, Name: "BenchmarkPhrasesIndex", Files: []string{"phrase_test.go"}, Change: ChangeInsignificant},
-		{ID: bSpan, Pkg: tf, Name: "BenchmarkSpan", Files: []string{"phrase_test.go"}, Change: ChangeSlower},
+		{ID: bSlop, Pkg: tf, Name: "BenchmarkPhrase/slop", File: "phrase_test.go", Change: ChangeFaster},
+		{ID: bPrefix, Pkg: tf, Name: "BenchmarkPhrase/prefix", File: "phrase_test.go", Change: ChangeFaster},
+		{ID: bPhrase, Pkg: tf, Name: "BenchmarkPhrase/phrase", File: "phrase_test.go", Change: ChangeInsignificant},
+		{ID: bHashSet, Pkg: "pkg/vec", Name: "BenchmarkHashSet128Add/distinct=4096/one_by_one", File: "hash_test.go", Change: ChangeSlower},
+		{ID: bPipeline, Pkg: "pkg/pipeline", Name: "BenchmarkDefaultPipeline_JSONBatch100", File: "pipeline_test.go"},
+		{ID: bPhrasesIndex, Pkg: tf, Name: "BenchmarkPhrasesIndex", File: "phrase_test.go", Change: ChangeInsignificant},
+		{ID: bSpan, Pkg: tf, Name: "BenchmarkSpan", File: "phrase_test.go", Change: ChangeSlower},
+		// Declared in another file of the package of phrase_test.go.
+		{ID: bWords, Pkg: tf, Name: "BenchmarkWords/ascii", File: "words_test.go"},
 	}
 	const mod = "github.com/lynxbase/lynxdb/"
 	functions := []Function{
@@ -215,7 +218,7 @@ func TestSearch(t *testing.T) {
 		{"setadd", []int{bHashSet}, []int{fHashSetAdd}, []int{}},
 		{"tokenfilter span", []int{bSpan}, []int{fSpan}, []int{}},
 		{"lynxdb vec", []int{}, []int{fHashSetAdd}, []int{}},
-		{"pkg:tokenfilter", []int{bSpan, bSlop, bPhrasesIndex, bPhrase, bPrefix}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
+		{"pkg:tokenfilter", []int{bSpan, bSlop, bWords, bPhrasesIndex, bPhrase, bPrefix}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
 		{"pkg:colstore phrase", []int{bPhrase, bSlop, bPrefix, bPhrasesIndex, bSpan}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
 		{"pkg:vec", []int{bHashSet}, []int{fHashSetAdd}, []int{}},
 		{"func:span", []int{bSlop, bPhrase, bPrefix}, []int{fSpan}, []int{}},
@@ -256,7 +259,7 @@ func TestSearch(t *testing.T) {
 	}
 
 	r := c.Search(Parse("in:26.12.1.106"), ScopeAll, 0)
-	if want := (Counts{7, 7, 3}); r.Counts != want {
+	if want := (Counts{8, 7, 3}); r.Counts != want {
 		t.Errorf("in: alone: counts %+v, want everything, %+v", r.Counts, want)
 	}
 }

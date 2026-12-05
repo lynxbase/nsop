@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"io/fs"
+	"path"
 
 	"github.com/lynxbase/nsop/internal/model"
 	"github.com/lynxbase/nsop/internal/profile"
@@ -56,11 +57,10 @@ func (c *Catalog) buildCorpus(s *Snapshot, r, prev *Run) (*Corpus, error) {
 		}
 		benchmarks = make([]search.Benchmark, len(res.Benchmarks))
 		for i, b := range res.Benchmarks {
-			files, err := r.TestFiles(b.Package)
-			if err != nil {
-				return nil, err
+			benchmarks[i] = search.Benchmark{ID: i, Pkg: b.Package, Name: b.Name, Change: change(cmp, b)}
+			if b.Test != nil {
+				benchmarks[i].File = path.Base(b.Test.File)
 			}
-			benchmarks[i] = search.Benchmark{ID: i, Pkg: b.Package, Name: b.Name, Files: files, Change: change(cmp, b)}
 		}
 
 		index, err := r.Functions()
