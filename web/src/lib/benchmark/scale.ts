@@ -40,9 +40,25 @@ export function metricOf(unit: string): Metric {
 				label: unit,
 				suffix: unit.startsWith('sec/') ? 's' : '',
 				spaced: false,
-				higherIsBetter: false
+				higherIsBetter: isRate(unit)
 			};
 	}
+}
+
+/** Units of time a rate may be per; the micro sign and the Greek mu both spell µs. */
+const timeUnits = new Set(['s', 'sec', 'ms', 'us', '\u00b5s', '\u03bcs', 'ns', 'min', 'h']);
+
+/**
+ * True for a rate, where a larger value is the better one, as the server's
+ * stats.HigherIsBetter: the part after the last "/" is a unit of time, alone
+ * or after a hyphenated qualifier ("rows/ms", "Mrows/cpu-s"). Every other
+ * unit is a cost.
+ */
+export function isRate(unit: string): boolean {
+	const i = unit.lastIndexOf('/');
+	if (i < 0) return false;
+	const denom = unit.slice(i + 1);
+	return timeUnits.has(denom.slice(denom.lastIndexOf('-') + 1));
 }
 
 /** The metrics of a benchmark in toggle order. */

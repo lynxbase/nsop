@@ -3,6 +3,7 @@ import {
 	axisLabels,
 	formatThroughput,
 	formatValue,
+	isRate,
 	metricOf,
 	metricsOf,
 	scaleOf,
@@ -63,5 +64,33 @@ describe('metric values', () => {
 		expect(formatValue(4.7636e-9, metricOf('sec/token'))).toBe('4.764ns');
 		expect(formatValue(312, metricOf('values'))).toBe('312');
 		expect(formatThroughput(22251800000)).toBe('22.25 GB/s');
+	});
+});
+
+describe('metric direction', () => {
+	it('treats units per unit of time as rates, as the server does', () => {
+		for (const u of [
+			'B/s',
+			'rows/s',
+			'flush-rows/s',
+			'Mrows/cpu-s',
+			'rows/ms',
+			'ops/wall-min',
+			'x/µs'
+		]) {
+			expect(isRate(u), u).toBe(true);
+		}
+		for (const u of [
+			'sec/op',
+			'B/op',
+			'allocs/op',
+			'values',
+			'sec/token',
+			'B-heap-peak',
+			'rows/op'
+		]) {
+			expect(isRate(u), u).toBe(false);
+		}
+		expect(metricOf('Mrows/cpu-s').higherIsBetter).toBe(true);
 	});
 });
