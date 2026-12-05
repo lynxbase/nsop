@@ -12,13 +12,22 @@
 		ontoggle: () => void;
 		/** What the row groups, for the button's name: "pkg/vec". */
 		name: string;
+		/** A click anywhere on the row outside its links and buttons toggles it too. */
+		rowToggle?: boolean;
 		children: Snippet;
 	}
 
-	let { colspan, open, ontoggle, name, children }: Props = $props();
+	let { colspan, open, ontoggle, name, rowToggle = false, children }: Props = $props();
+
+	function onrowclick(e: MouseEvent) {
+		if ((e.target as Element).closest('a, button')) return;
+		ontoggle();
+	}
 </script>
 
-<tr class="g">
+<!-- The chevron button is the keyboard control; the row click only widens the target. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<tr class="g" class:toggle={rowToggle} onclick={rowToggle ? onrowclick : undefined}>
 	<td class="l" {colspan}>
 		<span class="head">
 			<button
@@ -35,6 +44,9 @@
 </tr>
 
 <style>
+	.toggle {
+		cursor: pointer;
+	}
 	.head {
 		display: inline-flex;
 		align-items: center;
