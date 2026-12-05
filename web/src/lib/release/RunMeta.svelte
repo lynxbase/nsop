@@ -7,6 +7,7 @@
 	import type { RunDetail } from '#lib/api/types.ts';
 	import { formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
 	import { compareUrl } from '#lib/url.ts';
+	import { splitFlags } from './runs.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import MetaItem from '#lib/ui/MetaItem.svelte';
 	import MetaList from '#lib/ui/MetaList.svelte';
@@ -88,7 +89,13 @@
 		</MetaItem>
 		<MetaItem label="CPU">{cpu}</MetaItem>
 		<MetaItem label="GOMAXPROCS"><span class="m">{run.gomaxprocs}</span></MetaItem>
-		<MetaItem label="Flags"><span class="m">{run.flags}</span></MetaItem>
+		<MetaItem label="Flags">
+			<span class="m">
+				{#each splitFlags(run.flags) as f, i (i)}{i > 0 ? ' ' : ''}<span class="flag">
+						{f}
+					</span>{/each}
+			</span>
+		</MetaItem>
 		<MetaItem label="Duration">{duration}</MetaItem>
 	</MetaList>
 	<div class="summary">
@@ -140,6 +147,12 @@
 <style>
 	.summary {
 		font-size: 12px;
+	}
+	/* A flag moves to the next line whole; only one wider than the line breaks. */
+	.flag {
+		display: inline-block;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 	.chip-cell {
 		flex: none;

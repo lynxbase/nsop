@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { BenchmarkRow, PackageGroup, RunSummary } from '#lib/api/types.ts';
-import { comparePair, groupRuns, shortCommand, toggleSelection } from './runs.ts';
+import { comparePair, groupRuns, shortCommand, splitFlags, toggleSelection } from './runs.ts';
 import { customText, nameFilter, nextSort, shownPackages, sortRows, tabCounts } from './table.ts';
 
 function run(
@@ -166,4 +166,12 @@ test('a long command is cut at a word and marked', () => {
 		"go test -run '^$' -bench . -benchmem -count 10 -benchtime 30ms …"
 	);
 	expect(shortCommand('go test ./pkg/vec')).toBe('go test ./pkg/vec');
+});
+
+test('flags keep their values', () => {
+	expect(splitFlags('-benchtime 30ms -count 10 -benchmem')).toEqual([
+		'-benchtime 30ms',
+		'-count 10',
+		'-benchmem'
+	]);
 });

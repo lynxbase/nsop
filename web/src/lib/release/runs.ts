@@ -122,6 +122,20 @@ export function shortCommand(command: string, max = 72): string {
 	return command.slice(0, cut > 0 ? cut : max - 2) + ' …';
 }
 
+/**
+ * go test flags with their values, for the meta block to keep each one on a
+ * line: "-benchtime 30ms -count 10 -benchmem" gives "-benchtime 30ms",
+ * "-count 10", "-benchmem".
+ */
+export function splitFlags(flags: string): string[] {
+	const out: string[] = [];
+	for (const word of flags.split(/\s+/).filter((w) => w !== '')) {
+		if (word.startsWith('-') || out.length === 0) out.push(word);
+		else out[out.length - 1] += ' ' + word;
+	}
+	return out;
+}
+
 /** The micro benchmarks cell: "142", or "118 of 131" for a run that did not finish them all. */
 export function benchmarksText(run: RunSummary): string {
 	if (run.benchmarks === 0 && run.benchmarksExpected === 0) return '';
