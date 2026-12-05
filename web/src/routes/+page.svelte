@@ -77,7 +77,7 @@
 
 {#snippet score(s: SuiteScore)}
 	{#if s.state === 'ok'}
-		<a href={s.href}>{formatRatio(s.score)}</a>
+		{#if s.href}<a href={s.href}>{formatRatio(s.score)}</a>{:else}{formatRatio(s.score)}{/if}
 	{:else if s.state === 'queued'}
 		<Chip status="queued" />
 	{:else}
