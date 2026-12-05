@@ -45,8 +45,16 @@ export const defaultMachine = 'm6i.8xlarge';
 const jsonbench = 'https://github.com/ClickHouse/JSONBench';
 const fork = 'https://github.com/lynxbase/ClickBench/tree/main/json';
 
-/** The commit of LynxDB 26.12.2.9, for links into its source. */
-export const lynxdbCommit = 'f1c9b0cf5defa573061a06661a26409ef69e9485';
+/** A file of LynxDB's source at the release tag of version: v26.12.2.9-stable, v0.2.5. */
+export function lynxdbSourceUrl(version: string, path: string): string {
+	const tag = version.split('.').length === 4 ? `v${version}-stable` : `v${version}`;
+	return `https://github.com/lynxbase/lynxdb/blob/${tag}/${path}`;
+}
+
+/** Where LynxDB's JSONBench queries are written, at the release shown. */
+export function lynxdbQuerySource(version: string): string {
+	return lynxdbSourceUrl(version, 'pkg/colstore/exec/jsonbench_test.go');
+}
 
 /** In the order of the System toggles. */
 export const systems: System[] = [
@@ -56,7 +64,8 @@ export const systems: System[] = [
 		kinds: ['column-oriented', 'search'],
 		language: 'Go',
 		queryLanguage: 'PPL',
-		querySource: `https://github.com/lynxbase/lynxdb/blob/${lynxdbCommit}/pkg/colstore/exec/jsonbench_test.go`
+		// Depends on the release shown: lynxdbQuerySource.
+		querySource: null
 	},
 	{
 		key: 'clickhouse',

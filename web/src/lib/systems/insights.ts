@@ -3,6 +3,7 @@
 // LYNXDB_BENCH_PROFILE, as a call tree in the shape of the API's profiles.
 
 import type { FlameNode, ProfileFunction } from '#lib/api/types.ts';
+import { lynxdbSourceUrl } from './fixture.ts';
 import type { QueryInsight, QueryProfile, Stage } from './types.ts';
 
 interface FunctionDef {
@@ -17,8 +18,8 @@ interface FunctionDef {
 
 const lynxdb = 'github.com/lynxbase/lynxdb';
 const version = '26.12.2.9';
-/** The release tag of version, which source links point at. */
-const tag = `v${version}-stable`;
+/** The Go release the profiled LynxDB was built with. */
+const goVersion = 'go1.27.4';
 const lz4 = 'github.com/pierrec/lz4/v4@v4.1.21';
 
 function repo(pkgPath: string, recv: string, file: string, line: number): FunctionDef {
@@ -53,8 +54,8 @@ const functions: Record<string, FunctionDef> = {
 		short: 'lz4.UncompressBlock',
 		pkg: 'lz4',
 		origin: 'dep',
-		path: `${lz4}/block.go`,
-		line: 34
+		path: `${lz4}/lz4.go`,
+		line: 37
 	},
 	decodeDict: repo('pkg/colstore/part', 'decodeDictionary', 'dict.go', 57),
 	readBlock: repo('pkg/colstore/part', '(*Reader).readBlock', 'reader.go', 318),
@@ -86,9 +87,9 @@ function link(f: FunctionDef): ProfileFunction['link'] {
 	const file = f.path.slice(f.path.lastIndexOf('/') + 1);
 	let url: string;
 	if (f.origin === 'repo') {
-		url = `https://${lynxdb}/blob/${tag}/${f.path.slice(lynxdb.length + 1)}#L${f.line}`;
+		url = `${lynxdbSourceUrl(version, f.path.slice(lynxdb.length + 1))}#L${f.line}`;
 	} else if (f.origin === 'std') {
-		url = `https://github.com/golang/go/blob/go1.27.0/src/${f.path}#L${f.line}`;
+		url = `https://github.com/golang/go/blob/${goVersion}/src/${f.path}#L${f.line}`;
 	} else {
 		url = `https://github.com/pierrec/lz4/blob/v4.1.21/${f.path.slice(lz4.length + 1)}#L${f.line}`;
 	}

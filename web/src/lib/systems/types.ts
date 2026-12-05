@@ -39,7 +39,7 @@ export interface System {
 	language: SystemLanguage;
 	/** The language its queries are written in: "PPL", "SQL", "LogsQL". */
 	queryLanguage: string;
-	/** Where its query texts live; null when they are not published. */
+	/** Where its query texts live; null when they are not published, and for LynxDB, whose texts are at the release shown. */
 	querySource: string | null;
 }
 

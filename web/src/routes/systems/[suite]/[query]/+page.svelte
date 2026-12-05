@@ -15,6 +15,7 @@
 		defaultMachine,
 		defaultScale,
 		languageOrder,
+		lynxdbQuerySource,
 		machines,
 		scales
 	} from '#lib/systems/fixture.ts';
@@ -212,10 +213,12 @@
 	{#each langs as key (key)}
 		{@const s = systemOf(key)}
 		{@const text = query.texts[key] ?? null}
+		{@const source =
+			key === 'lynxdb' ? view.lynxdb && lynxdbQuerySource(view.lynxdb) : s.querySource}
 		<div class="text">
 			<div class="texthead">
 				<span>{s.name} · {s.queryLanguage}</span>
-				{#if s.querySource}<a href={s.querySource}>source</a>{/if}
+				{#if source}<a href={source}>source</a>{/if}
 			</div>
 			{#if text !== null}
 				<CodeBox {text} variant="query" copy copyLabel="Copy the {s.name} query" />
