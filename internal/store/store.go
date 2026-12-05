@@ -60,11 +60,23 @@ type Store struct {
 	writers map[string]*sync.Mutex // per run id
 }
 
-// Open opens the store at location, a local directory, created when
-// missing.
+// Open opens the store at location: a local directory, created when
+// missing, or s3://bucket[/prefix] with the options endpoint, region,
+// path_style and profile in its query.
 func Open(ctx context.Context, location string) (*Store, error) {
+	if strings.HasPrefix(location, "s3://") {
+		l, err := parseS3Location(location)
+		if err != nil {
+			return nil, err
+		}
+		b, err := newS3Backend(ctx, l)
+		if err != nil {
+			return nil, err
+		}
+		return &Store{b: b, remote: true}, nil
+	}
 	if strings.Contains(location, "://") {
-		return nil, fmt.Errorf("store location %q: only local paths are supported", location)
+		return nil, fmt.Errorf("store location %q: only local paths and s3:// are supported", location)
 	}
 	dir, err := filepath.Abs(location)
 	if err != nil {

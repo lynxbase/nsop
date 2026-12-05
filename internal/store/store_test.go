@@ -7,20 +7,53 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/johannesboyne/gofakes3"
+	"github.com/johannesboyne/gofakes3/backend/s3mem"
 )
 
-// testStores returns an empty store of each kind.
+// fakeS3 starts an in-process S3 server with bucket "nsop" and points the
+// AWS environment at throwaway credentials, so that no file or variable of
+// the machine is used. It returns the endpoint URL.
+func fakeS3(t *testing.T) string {
+	t.Helper()
+	backend := s3mem.New()
+	if err := backend.CreateBucket("nsop"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(gofakes3.New(backend).Server())
+	t.Cleanup(srv.Close)
+	none := filepath.Join(t.TempDir(), "none")
+	for k, v := range map[string]string{
+		"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_SESSION_TOKEN": "",
+		"AWS_CONFIG_FILE": none, "AWS_SHARED_CREDENTIALS_FILE": none, "AWS_PROFILE": "",
+		"AWS_REGION": "", "AWS_DEFAULT_REGION": "", "AWS_ENDPOINT_URL": "", "AWS_ENDPOINT_URL_S3": "",
+	} {
+		t.Setenv(k, v)
+	}
+	return srv.URL
+}
+
+// testStores returns an empty store of each kind: a directory, and a
+// prefix of a bucket on an in-process S3 server reached without a region,
+// which also checks the defaults for a custom endpoint.
 func testStores(t *testing.T) map[string]*Store {
 	t.Helper()
-	dir, err := Open(context.Background(), filepath.Join(t.TempDir(), "data"))
+	ctx := context.Background()
+	dir, err := Open(ctx, filepath.Join(t.TempDir(), "data"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]*Store{"dir": dir}
+	bucket, err := Open(ctx, "s3://nsop/some/prefix?endpoint="+fakeS3(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]*Store{"dir": dir, "s3": bucket}
 }
 
 func put(t *testing.T, b Backend, key, content string) {
@@ -201,5 +234,49 @@ func TestStageCompleteness(t *testing.T) {
 				t.Errorf("RunIDs after a discarded stage = %q", ids)
 			}
 		})
+	}
+}
+
+// A bucket filled by another tool has no changes.txt; its token is the
+// list of runs.
+func TestChangesWithoutChangesFile(t *testing.T) {
+	st := testStores(t)["s3"]
+	put(t, st.b, "runs/a/run.json", "{}")
+	tok0, err := st.Changes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, st.b, "runs/b/benchmarks.json", "{}")
+	tok1, err := st.Changes()
+	if err != nil || tok1 == tok0 {
+		t.Errorf("Changes after a new run = %q, %v; was %q", tok1, err, tok0)
+	}
+}
+
+func TestParseS3Location(t *testing.T) {
+	l, err := parseS3Location("s3://bucket/a/b/?endpoint=https://s3.example.com&region=auto&path_style=false&profile=ci")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.bucket != "bucket" || l.prefix != "a/b/" || l.endpoint != "https://s3.example.com" || l.region != "auto" ||
+		l.profile != "ci" || l.pathStyle == nil || *l.pathStyle {
+		t.Errorf("parsed %+v", l)
+	}
+	if l, err := parseS3Location("s3://bucket"); err != nil || l.prefix != "" || l.pathStyle != nil {
+		t.Errorf("s3://bucket: %+v, %v", l, err)
+	}
+	for _, bad := range []string{
+		"s3:///prefix",
+		"s3://key:secret@bucket/prefix",
+		"s3://bucket?secret=x",
+		"s3://bucket?endpoint=s3.example.com",
+		"s3://bucket?path_style=maybe",
+		"s3://bucket?region=a&region=b",
+	} {
+		if _, err := parseS3Location(bad); err == nil {
+			t.Errorf("%s: no error", bad)
+		} else if strings.Contains(err.Error(), "secret") && !strings.Contains(bad, "?secret") {
+			t.Errorf("%s: error shows the secret: %v", bad, err)
+		}
 	}
 }
