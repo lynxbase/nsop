@@ -34,12 +34,13 @@ export interface RunRef {
 }
 
 /**
- * A change of head against base. pct is (head / base - 1) * 100.
- * significant is false when the Mann-Whitney U test gives p >= alpha; the UI
- * then shows "~".
+ * A change of head against base. pct is (head / base - 1) * 100; it is null
+ * when the base median is zero and the head median is not (benchstat prints
+ * "?"). significant is false when the Mann-Whitney U test gives p >= alpha;
+ * the UI then shows "~".
  */
 export interface Delta {
-	pct: number;
+	pct: number | null;
 	significant: boolean;
 }
 
