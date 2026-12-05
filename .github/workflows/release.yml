@@ -1,0 +1,198 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+      previous: ${{ steps.plan.outputs.previous }}
+      latest: ${{ steps.plan.outputs.latest }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        id: plan
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Behind a pipe, a refusal of plan.sh would not stop the step.
+          planned=$(tools/release/plan.sh "$TAG")
+          printf '%s\n' "$planned" | tee -a "$GITHUB_OUTPUT"
+      - name: Require the commit to be on main
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+              echo "::error::the tag names $COMMIT, which is not on main"
+              exit 1
+          fi
+
+  checks:
+    name: Checks
+    needs: plan
+    uses: $/.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.plan.outputs.commit }}
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    name: Publish
+    needs: [plan, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write # publishes the release
+      packages: write # pushes the container image
+      id-token: write # signs the attestations
+      attestations: write # stores the attestations
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
+      LATEST: ${{ needs.plan.outputs.latest }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage
+          path: dist/stage
+      - uses: $/.github/actions/mise
+        with:
+          go-cache: false
+          npm-cache: false
+
+      # A release that is public is final: running the job again leaves it as it is.
+      - name: Look for the release
+        id: release
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              echo "published=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # The archives are the files the checks unpacked and ran.
+      - name: Check the files against their checksums
+        if: steps.release.outputs.published != 'true'
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.release.outputs.published != 'true'
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Write the release notes
+        if: steps.release.outputs.published != 'true'
+        run: tools/release/notes.sh "$TAG" "$PREVIOUS" "$COMMIT" >"$RUNNER_TEMP/notes.md"
+
+      # A candidate is named by its version alone, and the newest release is
+      # the one latest names.
+      - name: Push the container image
+        id: image
+        if: steps.release.outputs.published != 'true'
+        env:
+          NSOP_IMAGE: ${{ env.IMAGE }}
+          NSOP_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          set -- "$VERSION"
+          [ "$LATEST" != true ] || set -- "$@" latest
+          digest=$(tools/dist/image.sh --push "$@")
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.release.outputs.published != 'true'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+      # Assets cannot change once a release is public, so it is filled as a draft.
+      - name: Publish the release
+        if: steps.release.outputs.published != 'true'
+        run: |
+          set -- --latest=false
+          [ "$LATEST" != true ] || set -- --latest
+          [ "$PRERELEASE" != true ] || set -- "$@" --prerelease
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --verify-tag --draft --title "nsop $VERSION" \
+                  --notes-file "$RUNNER_TEMP/notes.md" "$@"
+          fi
+          gh release upload "$TAG" --clobber dist/*.tar.gz dist/SHA256SUMS
+          gh release edit "$TAG" --draft=false "$@"
+
+  changelog:
+    name: Propose the changelog
+    needs: [plan, publish]
+    if: needs.plan.outputs.prerelease != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the branch with the changelog
+      pull-requests: write # opens the pull request
+      actions: write # starts the checks on that branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          # The branch with the changelog is pushed with this token.
+          persist-credentials: true # zizmor: ignore[artipacked]
+      - uses: $/.github/actions/mise
+        with:
+          go-cache: false
+          npm-cache: false
+      - name: Open a pull request with the changelog
+        run: |
+          git-cliff --output CHANGELOG.md
+          if git diff --quiet -- CHANGELOG.md; then
+              exit 0
+          fi
+          branch=docs/changelog-$VERSION
+          git switch --create "$branch"
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet --message "docs: record the $VERSION changelog" CHANGELOG.md
+          git push --quiet --force origin "$branch"
+          if ! gh pr view "$branch" >/dev/null 2>&1; then
+              gh pr create --base main --head "$branch" \
+                  --title "docs: record the $VERSION changelog" \
+                  --body "Regenerates CHANGELOG.md, which now has the section of [$TAG](https://github.com/$GH_REPO/releases/tag/$TAG)."
+          fi
+          # A pull request opened with this token starts no workflow by itself.
+          gh workflow run ci.yml --ref "$branch"
