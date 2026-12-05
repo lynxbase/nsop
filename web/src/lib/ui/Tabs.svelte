@@ -128,7 +128,7 @@
 		onkeydown={onMenuKeydown}
 		onfocusout={(e) => {
 			const to = e.relatedTarget as Node | null;
-			if (to && !menu?.contains(to)) close();
+			if (to && !menu?.contains(to) && !open?.button.contains(to)) close();
 		}}
 	>
 		{#each open.tab.menu as m (m.key)}
