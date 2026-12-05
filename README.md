@@ -154,6 +154,9 @@ on the bucket for the prefix, and `s3:GetObject`, `s3:PutObject`,
 prefix. The server needs `s3:ListBucket` and `s3:GetObject`, and the write
 actions too when it accepts uploads.
 
+So far this has been tested against an S3 test server only, not against AWS or the
+services named above.
+
 ## Deploy
 
 The server is one binary and one store. On a host or container platform with
