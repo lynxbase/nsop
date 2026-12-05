@@ -125,10 +125,11 @@ func (s *Snapshot) Repo() model.Repo {
 }
 
 // Resolve returns the run ref names, or nil. A ref is a run id, a version or
-// release tag, a full or short commit hash (seven characters or more), or
-// "latest", the newest release with results. When several runs match, the
-// newest by start time with results wins; a run without results only when
-// no other run matches.
+// release tag, a full or short commit hash (seven characters or more),
+// "latest", the newest release with results, or else a branch, the newest
+// run of it that branchHead finds. When several runs match a version, tag or
+// hash, the newest by start time with results wins; a run without results
+// only when no other run matches.
 func (s *Snapshot) Resolve(ref string) *Run {
 	if r, ok := s.byID[ref]; ok {
 		return r
@@ -147,6 +148,35 @@ func (s *Snapshot) Resolve(ref string) *Run {
 			continue
 		}
 		if best == nil || better(r, best) {
+			best = r
+		}
+	}
+	if best != nil {
+		return best
+	}
+	return s.branchHead(ref)
+}
+
+// branchHead returns the run with results of the newest commit on branch,
+// or nil. Nightly and commit runs win over releases. A run that names no
+// branch is on main, as its label says.
+func (s *Snapshot) branchHead(branch string) *Run {
+	var best *Run
+	for _, r := range s.runs {
+		if !r.HasResults() || cmp.Or(r.Branch, "main") != branch {
+			continue
+		}
+		if best == nil {
+			best = r
+			continue
+		}
+		if rel := r.Kind == model.KindRelease; rel != (best.Kind == model.KindRelease) {
+			if !rel {
+				best = r
+			}
+			continue
+		}
+		if commitBefore(best, r) {
 			best = r
 		}
 	}

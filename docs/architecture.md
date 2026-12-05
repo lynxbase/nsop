@@ -79,7 +79,10 @@ package with benchmarks.
   scheduled run on a branch. A **commit** run is anything else.
 - A **ref** in a URL or API call resolves to one run: a version or tag, a full
   or short commit hash, a run id, or `latest` (the newest release with results).
-  When several runs match, the newest by start time with results wins.
+  When several runs match, the newest by start time with results wins. A ref
+  that is none of these is a branch (`main`): the run with results of the
+  newest commit on it, a nightly or commit run before a release; a run that
+  names no branch is on `main`.
 - Releases are ordered by release date. The **previous** run of a release is the
   release before it; of a nightly, the nightly of the newest earlier commit on
   the same branch, or its parent release when there is none; of a commit run,

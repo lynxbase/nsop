@@ -49,6 +49,7 @@ func other(id string, kind model.RunKind, branch string, started int, commit str
 func testSnapshot() *Snapshot {
 	ok, failed := model.StatusOK, model.StatusFailed
 	r1 := release("r1", "0.1.0", 1, "a1", nil, ok, commits("a1"))
+	r1.Branch = "stable"
 	r2 := release("r2", "0.2.0", 2, "b2", r1, ok, commits("b2", "b1"))
 	r2b := release("r2b", "0.2.0", 3, "b2", r1, failed, commits("b2", "b1"))
 	r3 := release("r3", "0.3.0", 4, "c3", r2, model.StatusPartial, commits("c3", "c2"))
@@ -89,6 +90,12 @@ func TestResolve(t *testing.T) {
 		{"e10000", ""}, // too short for a hash
 		{"aaaaaaa", "q1"},
 		{"0.9.0", ""},
+		// Branches: the newest commit with results, a release only when
+		// the branch has no other run; a run without a branch is on main.
+		{"main", "c1"},
+		{"dev", "n0"},
+		{"stable", "r1"},
+		{"feat/x", ""},
 	}
 	for _, tt := range tests {
 		got := ""
