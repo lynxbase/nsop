@@ -238,6 +238,8 @@ func TestSearch(t *testing.T) {
 		{"26.12", []int{}, []int{}, []int{cMatchPhrases}},
 		{"distinct=4096", []int{bHashSet}, []int{}, []int{}},
 		{"jsonb", []int{bPipeline}, []int{}, []int{}},
+		{"test", []int{}, []int{}, []int{}},
+		{"go", []int{}, []int{}, []int{}},
 		{"ash", []int{}, []int{}, []int{}},
 	}
 	for _, tt := range tests {
