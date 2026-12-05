@@ -71,7 +71,7 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		d.Output = string(out)
+		d.Output = outputText(string(out))
 	}
 
 	unitList := units(b)
@@ -304,4 +304,18 @@ func githubSearchURL(repo model.Repo, parent string) string {
 	}
 	q := url.Values{"q": {"repo:" + repo.GitHub + " " + parent}, "type": {"code"}}
 	return "https://github.com/search?" + q.Encode()
+}
+
+// outputText returns go test output without the lines that only name a
+// benchmark, which go test -v prints before each result line.
+func outputText(out string) string {
+	var b strings.Builder
+	for line := range strings.Lines(out) {
+		name := strings.TrimSpace(line)
+		if strings.HasPrefix(name, "Benchmark") && !strings.ContainsAny(name, " \t") {
+			continue
+		}
+		b.WriteString(line)
+	}
+	return b.String()
 }
