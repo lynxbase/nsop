@@ -2,7 +2,8 @@
 	A metric of one benchmark by release: a line through the medians with the
 	95% confidence interval as a whisker at each point, the y axis from zero,
 	and a dashed marker with a label at each step. Runs are evenly spaced; a
-	run without the metric leaves a gap. Each point is a link to the
+	run without the metric leaves a gap. A single run is drawn in the middle
+	with a note. Each point is a link to the
 	benchmark in that run and shows the run, median and interval on hover and
 	focus. The chart is drawn one unit per pixel of its box, so text keeps its
 	size at any width.
@@ -168,6 +169,9 @@
 				</a>
 			{/if}
 		{/each}
+		{#if points.length === 1}
+			<text x={left + 8} y={zeroY - 8} class="sans" fill="#5f6368">one run so far</text>
+		{/if}
 		{#each xLabels as l, i (i)}
 			{#if l.shown}
 				<text x={l.x} y={labelY} text-anchor="middle" class="mono" fill="#5f6368">{l.text}</text>

@@ -26,8 +26,17 @@
 	const metrics = $derived(metricsOf(detail.stats.map((s) => s.unit)));
 	const metric = $derived(metrics.find((m) => m.unit === unit) ?? metrics[0]);
 
+	/**
+	 * The history from the first release with a value of the metric to this
+	 * run; a release in between without one keeps its place as a gap.
+	 */
+	const history = $derived.by(() => {
+		const first = detail.history.findIndex((h) => h.metrics[metric.unit] !== undefined);
+		return first > 0 ? detail.history.slice(first) : detail.history;
+	});
+
 	const points = $derived(
-		detail.history.map((h) => ({
+		history.map((h) => ({
 			run: h.run,
 			value: h.metrics[metric.unit] ?? null,
 			href: href(h.run.ref)
@@ -39,9 +48,9 @@
 		metric.unit !== 'sec/op'
 			? []
 			: detail.steps.flatMap((s) => {
-					const at = detail.history.findIndex((h) => h.run.ref === s.ref);
+					const at = history.findIndex((h) => h.run.ref === s.ref);
 					if (at < 1) return [];
-					return [{ at, ...stepLabel(s, detail.history[at - 1].run.ref) }];
+					return [{ at, ...stepLabel(s, history[at - 1].run.ref) }];
 				})
 	);
 
