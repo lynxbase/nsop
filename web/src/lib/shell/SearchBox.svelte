@@ -129,6 +129,11 @@
 	.search input:focus-visible {
 		outline: none;
 	}
+	/* The mockup's field has no clear button; Esc leaves it. */
+	input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
+	}
 	label:focus-within input {
 		color: #202124;
 	}
