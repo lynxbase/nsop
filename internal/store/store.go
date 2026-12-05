@@ -88,47 +88,43 @@ func (s *Store) RunIDs() ([]string, error) {
 
 // Run reads run.json of run id.
 func (s *Store) Run(id string) (*model.Run, error) {
-	var v model.Run
-	return &v, s.readJSON(id, RunFile, &v)
+	return readJSON[model.Run](s, id, RunFile)
 }
 
 // Manifest reads benchmarks.json of run id.
 func (s *Store) Manifest(id string) (*model.Manifest, error) {
-	var v model.Manifest
-	return &v, s.readJSON(id, ManifestFile, &v)
+	return readJSON[model.Manifest](s, id, ManifestFile)
 }
 
 // Results reads results.json of run id. A run without the file returns an
 // error that matches fs.ErrNotExist; so do Functions and Sources.
 func (s *Store) Results(id string) (*model.Results, error) {
-	var v model.Results
-	return &v, s.readJSON(id, ResultsFile, &v)
+	return readJSON[model.Results](s, id, ResultsFile)
 }
 
 // Functions reads functions.json of run id.
 func (s *Store) Functions(id string) (*model.FunctionIndex, error) {
-	var v model.FunctionIndex
-	return &v, s.readJSON(id, FunctionsFile, &v)
+	return readJSON[model.FunctionIndex](s, id, FunctionsFile)
 }
 
 // Sources reads sources.json of run id.
 func (s *Store) Sources(id string) (*model.Sources, error) {
-	var v model.Sources
-	return &v, s.readJSON(id, SourcesFile, &v)
+	return readJSON[model.Sources](s, id, SourcesFile)
 }
 
-func (s *Store) readJSON(id, name string, v any) error {
+func readJSON[T any](s *Store, id, name string) (*T, error) {
 	if err := CheckID(id); err != nil {
-		return err
+		return nil, err
 	}
 	b, err := os.ReadFile(filepath.Join(s.RunDir(id), name))
 	if err != nil {
-		return fmt.Errorf("read run %s: %w", id, err)
+		return nil, fmt.Errorf("read run %s: %w", id, err)
 	}
+	v := new(T)
 	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("read run %s: %s: %w", id, name, err)
+		return nil, fmt.Errorf("read run %s: %s: %w", id, name, err)
 	}
-	return nil
+	return v, nil
 }
 
 // OpenFile opens a file of run id by its path relative to the run directory,
