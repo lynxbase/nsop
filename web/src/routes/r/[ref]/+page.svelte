@@ -157,7 +157,7 @@
 					Full log ({log.length} entries)
 				</a>
 			{/if}
-			{#if log.length > 0}<a class="btn" href={logUrl(run?.ref ?? ref)}>Download log</a>{/if}
+			{#if log.length > 0}<a class="btn" href={logUrl(run?.ref ?? ref)} download>Download log</a>{/if}
 		{/snippet}
 	</SectionHeading>
 	{#if log.length === 0}
