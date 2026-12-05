@@ -1,0 +1,88 @@
+<!--
+	A row of .tg toggles with one choice on ("All / Releases / Nightly",
+	"sec/op / MB/s / B/op"). With param, the toggles are links that set that
+	query parameter and keep the others, the first option leaving it out;
+	with onchange, they are buttons.
+-->
+<script lang="ts">
+	import { page } from '$app/state';
+	import { withParams } from '#lib/url.ts';
+
+	interface Option {
+		value: string;
+		label: string;
+		count?: number | string | null;
+		href?: string;
+	}
+
+	interface Props {
+		options: Option[];
+		value: string;
+		/** Accessible name of the group: "Show", "Scale". */
+		label: string;
+		/** Renders links that set this query parameter. */
+		param?: string;
+		/** Renders buttons that call this. */
+		onchange?: (value: string) => void;
+		/** The tighter toggles of the search panel (2 px vertical padding). */
+		small?: boolean;
+		/** Wrap onto more lines instead of staying in one inline group. */
+		wrap?: boolean;
+	}
+
+	let { options, value, label, param, onchange, small = false, wrap = false }: Props = $props();
+
+	function href(o: Option): string {
+		return (
+			o.href ?? withParams(page.url, { [param!]: o.value === options[0].value ? null : o.value })
+		);
+	}
+</script>
+
+<span class="group" class:wrap role="group" aria-label={label}>
+	{#each options as o (o.value)}
+		{@const on = o.value === value}
+		{#if param || o.href}
+			<a
+				class="tg"
+				class:on
+				class:small
+				href={href(o)}
+				aria-current={on ? 'true' : undefined}
+				data-sveltekit-reset={o.href ? undefined : 'false'}
+			>
+				{o.label}{#if o.count !== undefined && o.count !== null}{' '}{o.count}{/if}
+			</a>
+		{:else}
+			<button
+				type="button"
+				class="tg"
+				class:on
+				class:small
+				aria-pressed={on}
+				onclick={() => onchange?.(o.value)}
+			>
+				{o.label}{#if o.count !== undefined && o.count !== null}{' '}{o.count}{/if}
+			</button>
+		{/if}
+	{/each}
+</span>
+
+<style>
+	.group {
+		display: inline-flex;
+		gap: 4px;
+	}
+	.group.wrap {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	.small {
+		padding: 2px 8px;
+	}
+	@media (pointer: coarse) {
+		.small {
+			padding: 6px 8px;
+		}
+	}
+</style>
