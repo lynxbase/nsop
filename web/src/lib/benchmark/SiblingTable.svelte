@@ -7,12 +7,11 @@
 	import { goto } from '$app/navigation';
 	import type { BenchmarkDetail, SiblingRow } from '#lib/api/types.ts';
 	import {
-		commonScale,
 		formatCiPct,
 		formatMBPerSec,
 		formatNsPerOp,
-		formatPlain,
-		formatScaled
+		formatGoTest,
+		formatPlain
 	} from '#lib/format.ts';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
 	import Sparkline from '#lib/ui/Sparkline.svelte';
@@ -35,22 +34,23 @@
 	});
 
 	/**
-	 * The cells of each custom column in one form: plain integers when every
-	 * value is an integer below ten million, otherwise all in the benchstat
-	 * scale of the column ("734.6k" next to "1397.8k").
+	 * Each custom column in one form: plain integers when every value is an
+	 * integer below ten million, otherwise every value as go test prints it
+	 * and the Release table shows it, four significant digits, with seconds
+	 * printed back in nanoseconds ("ns/token" for the store's "sec/token").
 	 */
-	const customCells = $derived(
-		new Map(
-			customUnits.map((unit) => {
-				const values = rows.map((r) => r.custom.find((c) => c.unit === unit)?.value ?? null);
-				const present = values.filter((v) => v !== null);
-				const plain = present.every((v) => Number.isInteger(v) && Math.abs(v) < 1e7);
-				const s = plain ? null : commonScale(present, unit);
-				const text = (v: number | null) =>
-					v === null ? '' : s ? formatScaled(v, s) : formatPlain(v);
-				return [unit, values.map(text)];
-			})
-		)
+	const customColumns = $derived(
+		customUnits.map((unit) => {
+			const values = rows.map((r) => r.custom.find((c) => c.unit === unit)?.value ?? null);
+			const present = values.filter((v) => v !== null);
+			const plain = present.every((v) => Number.isInteger(v) && Math.abs(v) < 1e7);
+			const ns = !plain && unit.startsWith('sec/');
+			const text = (v: number) => (plain ? formatPlain(v) : formatGoTest(ns ? v * 1e9 : v));
+			return {
+				unit: ns ? 'ns/' + unit.slice(4) : unit,
+				cells: values.map((v) => (v === null ? '' : text(v)))
+			};
+		})
 	);
 
 	function tone(r: SiblingRow): 'good' | 'bad' | 'neutral' {
@@ -74,7 +74,7 @@
 				<th>ns/op</th>
 				<th>±</th>
 				{#if hasThroughput}<th>MB/s</th>{/if}
-				{#each customUnits as u (u)}<th>{u}</th>{/each}
+				{#each customColumns as c (c.unit)}<th>{c.unit}</th>{/each}
 				<th>B/op</th>
 				<th>allocs/op</th>
 				{#if detail.previous}<th>vs {detail.previous.label}</th><th>p</th>{/if}
@@ -101,7 +101,7 @@
 					{#if hasThroughput}
 						<td>{r.bytesPerSec === null ? '' : formatMBPerSec(r.bytesPerSec)}</td>
 					{/if}
-					{#each customUnits as u (u)}<td>{customCells.get(u)?.[i]}</td>{/each}
+					{#each customColumns as c (c.unit)}<td>{c.cells[i]}</td>{/each}
 					<td>{r.bytesPerOp === null ? '' : formatPlain(r.bytesPerOp)}</td>
 					<td>{r.allocsPerOp === null ? '' : formatPlain(r.allocsPerOp)}</td>
 					{#if detail.previous}
