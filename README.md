@@ -223,7 +223,6 @@ nsop was written for [LynxDB](https://github.com/lynxbase/lynxdb), a log analyti
 database, to follow its releases and nightly builds. The benchmark names in this
 README come from LynxDB.
 
-Two parts of the web app are still specific to LynxDB. The header links to its
-repository and benchmark notes. The Systems and Query screens compare LynxDB with
-other databases on JSONBench and ClickBench; they are drawn from fixture data in the
-web app and have no runner yet.
+One part of the web app is still specific to LynxDB: the Systems and Query screens
+compare it with other databases on JSONBench and ClickBench. They are drawn from
+fixture data in the web app and have no runner yet.
