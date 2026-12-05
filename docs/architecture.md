@@ -176,7 +176,7 @@ is percent-encoded.
 ## Code layout
 
 ```
-cmd/nsop            the binary: run, import, serve
+cmd/nsop            the binary: run, import, serve, version
 internal/model      types of the store's JSON files
 internal/store      the results store: layout, atomic writes, blobs, listing
 internal/bench      go test output → model.Results; benchmark functions in test files
@@ -189,5 +189,7 @@ internal/importer   bundle → store: validation, source blobs, derived files, r
 internal/catalog    runs of the store by ref and order, previous runs, commit ranges, caches
 internal/search     query syntax, matching and ranking
 internal/api        HTTP handlers and the Go side of the API types
+internal/buildinfo  version, commit and date the linker stamps into the binary
 web                 SvelteKit app; web/embed.go embeds web/build
+tools               build, release and lint scripts that the mise tasks run
 ```
