@@ -11,8 +11,10 @@ const maxMeasures = 4
 //
 // The chain starts below the deepest frame of the Benchmark function or one
 // of its closures on the heaviest path, and follows the heaviest child while
-// it is a repo function holding at least half of its parent's value. It is
-// empty when the profile has no frame of the benchmark.
+// it is a repo function holding at least half of its parent's value.
+// Functions declared in _test.go files, such as helpers that run the loop,
+// are passed through but never part of the chain. It is empty when the
+// profile has no frame of the benchmark.
 func (t *Tree) Measures(parent, pkgPath string) []int {
 	bench := make([]bool, len(t.Functions))
 	for i, f := range t.Functions {
@@ -60,10 +62,13 @@ func (t *Tree) Measures(parent, pkgPath string) []int {
 	var chain []int
 	for len(chain) < maxMeasures && len(n.C) > 0 {
 		c := n.C[0]
-		if t.Functions[c.F].Origin != OriginRepo || 2*c.V < n.V {
+		f := &t.Functions[c.F]
+		if f.Origin != OriginRepo || 2*c.V < n.V {
 			break
 		}
-		chain = append(chain, c.F)
+		if !strings.HasSuffix(f.File, "_test.go") {
+			chain = append(chain, c.F)
+		}
 		n = c
 	}
 	return chain
