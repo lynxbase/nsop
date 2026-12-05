@@ -360,6 +360,7 @@
 		label="Base"
 		runs={pickerRuns}
 		value={baseRef}
+		placeholder="Choose a run"
 		other={headRef ? { ref: headRef, label: 'head' } : null}
 		anyCommit
 		onselect={(ref, run) => pick('base', ref, run)}
@@ -372,6 +373,7 @@
 		label="Head"
 		runs={pickerRuns}
 		value={headRef}
+		placeholder="Choose a run"
 		other={baseRef ? { ref: baseRef, label: 'base' } : null}
 		anyCommit
 		onselect={(ref, run) => pick('head', ref, run)}
