@@ -1,0 +1,306 @@
+// Package importer imports run bundles into the results store and rebuilds
+// the files it derives from them.
+package importer
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/lynxbase/nsop/internal/bench"
+	"github.com/lynxbase/nsop/internal/model"
+	"github.com/lynxbase/nsop/internal/store"
+)
+
+// FunctionsFunc builds functions.json of a run. open reads a file of the
+// run directory by its relative path; source reads a captured source file
+// by source path.
+type FunctionsFunc func(run *model.Run, results *model.Results,
+	open func(path string) (io.ReadCloser, error),
+	source func(path string) ([]byte, error)) (*model.FunctionIndex, error)
+
+// Importer imports bundles into Store.
+type Importer struct {
+	Store *store.Store
+	// Functions builds functions.json. When nil, none is written.
+	Functions FunctionsFunc
+}
+
+// Imported describes a run the importer wrote.
+type Imported struct {
+	Run *model.Run
+	// Benchmarks is the number of benchmarks in results.json, 0 for a run
+	// without a manifest.
+	Benchmarks int
+}
+
+// Import imports the bundle in directory dir. A run with the same id is
+// replaced as a whole. A bundle that fails validation returns an
+// *InvalidBundleError.
+func (im *Importer) Import(dir string) (*Imported, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("import %s: %w", dir, err)
+	}
+	defer root.Close()
+	b, err := readBundle(root)
+	if err != nil {
+		return nil, fmt.Errorf("import %s: %w", dir, err)
+	}
+	imp, err := im.importBundle(b)
+	if err != nil {
+		return nil, fmt.Errorf("import %s: run %s: %w", dir, b.run.ID, err)
+	}
+	return imp, nil
+}
+
+func (im *Importer) importBundle(b *bundle) (*Imported, error) {
+	st, err := im.Store.Stage(b.run.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer st.Discard()
+
+	if err := st.WriteFile(store.RunFile, bytes.NewReader(b.runJSON)); err != nil {
+		return nil, err
+	}
+	for _, name := range []string{store.ManifestFile, store.LogFile} {
+		if err := copyFile(b.root, name, st); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	for _, dir := range []string{store.RawDir, store.ProfilesDir} {
+		err := walkFiles(b.root, dir, func(rel string) error { return copyFile(b.root, rel, st) })
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var sources *model.Sources
+	if fi, err := b.root.Stat("sources"); err == nil && fi.IsDir() {
+		sources = &model.Sources{Schema: model.SchemaVersion, Files: map[string]string{}}
+		err := walkFiles(b.root, "sources", func(rel string) error {
+			f, err := b.root.Open(rel)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			sum, err := im.Store.PutBlob(f)
+			if err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+			sources.Files[strings.TrimPrefix(rel, "sources/")] = sum
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		if err := st.WriteJSON(store.SourcesFile, sources); err != nil {
+			return nil, err
+		}
+	}
+
+	imp := &Imported{Run: b.run}
+	if b.manifest != nil {
+		open := func(rel string) (io.ReadCloser, error) { return st.Open(rel) }
+		n, err := im.derive(b.run, b.manifest, sources, open, st.WriteJSON)
+		if err != nil {
+			return nil, err
+		}
+		imp.Benchmarks = n
+	}
+	if err := st.Commit(); err != nil {
+		return nil, err
+	}
+	return imp, nil
+}
+
+// Reindex rebuilds results.json and functions.json of run id from the files
+// the runner wrote and the stored sources. A run without a manifest is left
+// as it is.
+func (im *Importer) Reindex(id string) (*Imported, error) {
+	run, err := im.Store.Run(id)
+	if err != nil {
+		return nil, fmt.Errorf("reindex: %w", err)
+	}
+	imp := &Imported{Run: run}
+	manifest, err := im.Store.Manifest(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return imp, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reindex: %w", err)
+	}
+	sources, err := im.Store.Sources(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		sources = nil
+	} else if err != nil {
+		return nil, fmt.Errorf("reindex: %w", err)
+	}
+	open := func(rel string) (io.ReadCloser, error) { return im.Store.OpenFile(id, rel) }
+	write := func(name string, v any) error { return im.Store.WriteRunJSON(id, name, v) }
+	imp.Benchmarks, err = im.derive(run, manifest, sources, open, write)
+	if err != nil {
+		return nil, fmt.Errorf("reindex run %s: %w", id, err)
+	}
+	return imp, nil
+}
+
+// derive writes results.json and, with im.Functions set, functions.json.
+// It returns the number of benchmarks.
+func (im *Importer) derive(run *model.Run, manifest *model.Manifest, sources *model.Sources,
+	open func(string) (io.ReadCloser, error), write func(string, any) error) (int, error) {
+	readSource := func(p string) ([]byte, error) {
+		if sources == nil {
+			return nil, fmt.Errorf("source %s: %w", p, fs.ErrNotExist)
+		}
+		sum, ok := sources.Files[p]
+		if !ok {
+			return nil, fmt.Errorf("source %s: %w", p, fs.ErrNotExist)
+		}
+		return im.Store.Blob(sum)
+	}
+	results, err := buildResults(run, manifest, sources, open, readSource)
+	if err != nil {
+		return 0, err
+	}
+	if err := write(store.ResultsFile, results); err != nil {
+		return 0, err
+	}
+	if im.Functions != nil {
+		fi, err := im.Functions(run, results, open, readSource)
+		if err != nil {
+			return 0, fmt.Errorf("build %s: %w", store.FunctionsFile, err)
+		}
+		if err := write(store.FunctionsFile, fi); err != nil {
+			return 0, err
+		}
+	}
+	return len(results.Benchmarks), nil
+}
+
+// buildResults parses the output of every manifest entry with status ok.
+// Benchmarks are sorted by package, then in manifest order.
+func buildResults(run *model.Run, manifest *model.Manifest, sources *model.Sources,
+	open func(string) (io.ReadCloser, error), readSource func(string) ([]byte, error)) (*model.Results, error) {
+	results := &model.Results{Schema: model.SchemaVersion, Benchmarks: []model.Benchmark{}}
+	tests := map[string]map[string]model.Location{} // package → Benchmark function → declaration
+	for _, e := range manifest.Benchmarks {
+		if e.Status != model.EntryOK {
+			continue
+		}
+		f, err := open(e.Output)
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", e.Package, e.Name, err)
+		}
+		bs, err := bench.Parse(f)
+		f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", e.Package, e.Name, err)
+		}
+		funcs, ok := tests[e.Package]
+		if !ok {
+			funcs, err = benchmarkFuncs(run.Repo.Module, e.Package, sources, readSource)
+			if err != nil {
+				return nil, err
+			}
+			tests[e.Package] = funcs
+		}
+		for _, b := range bs {
+			b.Package = e.Package
+			b.Output = e.Output
+			b.Profiles = e.Profiles
+			parent, _ := bench.SplitName(b.Name)
+			if loc, ok := funcs[parent]; ok {
+				b.Test = &loc
+			}
+			results.Benchmarks = append(results.Benchmarks, b)
+		}
+	}
+	slices.SortStableFunc(results.Benchmarks, func(a, b model.Benchmark) int {
+		return strings.Compare(a.Package, b.Package)
+	})
+	return results, nil
+}
+
+// benchmarkFuncs finds the Benchmark functions in the captured _test.go
+// files of package pkg of module.
+func benchmarkFuncs(module, pkg string, sources *model.Sources, readSource func(string) ([]byte, error)) (map[string]model.Location, error) {
+	funcs := map[string]model.Location{}
+	if module == "" || sources == nil {
+		return funcs, nil
+	}
+	dir := module
+	if pkg != "." {
+		dir = module + "/" + pkg
+	}
+	var files []string
+	for p := range sources.Files {
+		if path.Dir(p) == dir && strings.HasSuffix(p, "_test.go") {
+			files = append(files, p)
+		}
+	}
+	slices.Sort(files)
+	for _, p := range files {
+		src, err := readSource(p)
+		if err != nil {
+			return nil, err
+		}
+		decls, err := bench.Funcs(p, src)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range decls {
+			if _, dup := funcs[f.Name]; !dup {
+				funcs[f.Name] = f.Loc
+			}
+		}
+	}
+	return funcs, nil
+}
+
+// copyFile copies regular file rel of root to the same path in st.
+func copyFile(root *os.Root, rel string, st *store.Stage) error {
+	fi, err := root.Lstat(rel)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s: not a regular file", rel)
+	}
+	f, err := root.Open(rel)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return st.WriteFile(rel, f)
+}
+
+// walkFiles calls fn with the slash-separated path of every regular file
+// below dir of root. A missing dir has no files; links and other special
+// files are an error.
+func walkFiles(root *os.Root, dir string, fn func(rel string) error) error {
+	err := fs.WalkDir(root.FS(), dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
+			return nil
+		case !d.Type().IsRegular():
+			return fmt.Errorf("%s: not a regular file", p)
+		}
+		return fn(p)
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, serr := root.Stat(dir); errors.Is(serr, fs.ErrNotExist) {
+			return nil
+		}
+	}
+	return err
+}

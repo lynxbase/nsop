@@ -1,0 +1,127 @@
+package importer
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+
+	"github.com/lynxbase/nsop/internal/store"
+)
+
+// Limits of an archive given to ImportArchive.
+const (
+	MaxArchiveBytes = 1 << 30 // extracted file content
+	MaxArchiveFiles = 100_000
+)
+
+// ImportArchive imports a bundle sent as a gzip-compressed tar stream. The
+// archive holds the files of the bundle directory, either at its top level
+// or inside one top-level directory. Absolute paths, paths with "..", links
+// and special files are refused, and so are archives over MaxArchiveBytes
+// or MaxArchiveFiles. A refused archive returns an *InvalidBundleError.
+func (im *Importer) ImportArchive(r io.Reader) (*Imported, error) {
+	dir, err := os.MkdirTemp(im.Store.Dir(), ".upload-")
+	if err != nil {
+		return nil, fmt.Errorf("import archive: %w", err)
+	}
+	defer os.RemoveAll(dir)
+	if err := extract(r, dir); err != nil {
+		return nil, fmt.Errorf("import archive: %w", err)
+	}
+	bundle, err := bundleDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("import archive: %w", err)
+	}
+	imp, err := im.Import(bundle)
+	if err != nil {
+		return nil, fmt.Errorf("import archive: %w", err)
+	}
+	return imp, nil
+}
+
+func extract(r io.Reader, dir string) error {
+	invalid := func(format string, args ...any) error {
+		return &InvalidBundleError{[]string{fmt.Sprintf(format, args...)}}
+	}
+	zr, err := gzip.NewReader(r)
+	if err != nil {
+		return invalid("archive: %v", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	tr := tar.NewReader(zr)
+	var size int64
+	for files := 0; ; files++ {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return invalid("archive: %v", err)
+		}
+		if files >= MaxArchiveFiles {
+			return invalid("archive: more than %d entries", MaxArchiveFiles)
+		}
+		name := path.Clean(hdr.Name)
+		if !filepath.IsLocal(filepath.FromSlash(name)) && name != "." {
+			return invalid("archive entry %q: path leaves the bundle", hdr.Name)
+		}
+		switch hdr.Typeflag {
+		case tar.TypeXGlobalHeader:
+		case tar.TypeDir:
+			if err := root.MkdirAll(name, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeReg:
+			if size += hdr.Size; hdr.Size < 0 || size > MaxArchiveBytes {
+				return invalid("archive: content exceeds %d bytes", MaxArchiveBytes)
+			}
+			if err := extractFile(root, name, tr, hdr.Size); err != nil {
+				return fmt.Errorf("archive entry %q: %w", hdr.Name, err)
+			}
+		default:
+			return invalid("archive entry %q: links and special files are not allowed", hdr.Name)
+		}
+	}
+}
+
+func extractFile(root *os.Root, name string, r io.Reader, size int64) error {
+	if dir := path.Dir(name); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.CopyN(f, r, size)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// bundleDir returns dir when it holds run.json, or its only entry when that
+// is a directory.
+func bundleDir(dir string) (string, error) {
+	if _, err := os.Stat(filepath.Join(dir, store.RunFile)); err == nil {
+		return dir, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) == 1 && entries[0].IsDir() {
+		return filepath.Join(dir, entries[0].Name()), nil
+	}
+	return "", &InvalidBundleError{[]string{fmt.Sprintf("archive: no %s at the top level or in a single top-level directory", store.RunFile)}}
+}
