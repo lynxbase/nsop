@@ -1,6 +1,7 @@
 <!--
 	A change against base: "-1.8%" on green when it is an improvement, "+0.6%"
-	on red when it is a regression, a grey "~" when it is not significant.
+	on red when it is a regression, a grey "~" when it is not significant,
+	"?" when the base is zero and no percentage exists.
 -->
 <script lang="ts">
 	import type { Delta } from '#lib/api/types.ts';
@@ -17,13 +18,21 @@
 
 	let { delta, higherIsBetter = false, empty = 'n/a' }: Props = $props();
 
-	const better = $derived(delta !== null && (higherIsBetter ? delta.pct > 0 : delta.pct < 0));
+	const pct = $derived(delta?.pct ?? null);
+	const better = $derived(pct !== null && (higherIsBetter ? pct > 0 : pct < 0));
 </script>
 
 {#if delta === null}
 	<span class="muted">{empty}</span>
 {:else if !delta.significant}
-	<span class="muted" title="No significant change ({formatDelta(delta.pct)})">~</span>
+	<span
+		class="muted"
+		title={pct === null ? 'No significant change' : `No significant change (${formatDelta(pct)})`}
+	>
+		~
+	</span>
+{:else if pct === null}
+	<span class="muted" title="Significant change from a base of zero">?</span>
 {:else}
-	<Chip tone={better ? 'good' : 'bad'}>{formatDelta(delta.pct)}</Chip>
+	<Chip tone={better ? 'good' : 'bad'}>{formatDelta(pct)}</Chip>
 {/if}

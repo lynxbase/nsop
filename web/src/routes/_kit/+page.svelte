@@ -399,7 +399,11 @@
 							<td>
 								<Sparkline
 									values={r.history}
-									tone={r.delta?.significant ? (r.delta.pct < 0 ? 'good' : 'bad') : 'neutral'}
+									tone={r.delta?.significant
+										? (r.delta.pct ?? 0) < 0
+											? 'good'
+											: 'bad'
+										: 'neutral'}
 								/>
 							</td>
 							<td class="l" style="font-family: Geist, Arial, sans-serif">
