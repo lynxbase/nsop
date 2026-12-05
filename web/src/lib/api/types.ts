@@ -229,7 +229,7 @@ export interface BenchmarkDetail {
 export interface FunctionLink {
 	/** Full symbol. */
 	name: string;
-	/** "Pattern.AppendMatches", "(*phrase).appendMatches". */
+	/** "tokenfilter.Pattern.AppendMatches", "tokenfilter.(*phrase).appendMatches". */
 	short: string;
 	link: SourceLink | null;
 }
