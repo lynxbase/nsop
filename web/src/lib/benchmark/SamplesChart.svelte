@@ -47,7 +47,9 @@
 	});
 	/** Samples that are all equal get one tick, at their value. */
 	const xTicks = $derived(hi > lo ? ticksWithin(domain[0], domain[1]) : [lo]);
-	const xLabels = $derived(tickLabels(xTicks, scaleOf(xTicks, metric.unit), metric.suffix));
+	const xLabels = $derived(
+		tickLabels(xTicks, scaleOf(xTicks, metric.unit), metric.suffix, metric.spaced ? ' ' : '')
+	);
 
 	const left = $derived(Math.max(...rows.map((r) => r.label.length)) * charWidth + 32);
 	const right = $derived(width - 16);

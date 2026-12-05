@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import type { RunRef } from '#lib/api/types.ts';
-	import { formatValue, scaleOf, shownLabels, tickLabels, ticks, type Metric } from './scale.ts';
+	import { axisLabels, formatValue, scaleOf, shownLabels, ticks, type Metric } from './scale.ts';
 
 	interface Point {
 		run: RunRef;
@@ -50,7 +50,7 @@
 	const values = $derived(points.flatMap((p) => (p.value ? [p.value.hi, p.value.median] : [])));
 	const yTicks = $derived(ticks(0, Math.max(0, ...values), 5));
 	const yMax = $derived(yTicks[yTicks.length - 1] || 1);
-	const yLabels = $derived(tickLabels(yTicks, scaleOf(yTicks, metric.unit)));
+	const yLabels = $derived(axisLabels(yTicks, metric));
 	const left = $derived(Math.max(32, ...yLabels.map((l) => l.length * charWidth)) + 12);
 	const right = $derived(width - 8);
 	const lastX = $derived(width - 16);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	axisLabels,
 	formatThroughput,
 	formatValue,
 	metricOf,
@@ -31,7 +32,7 @@ describe('axis ticks', () => {
 	});
 
 	it('uses decimal prefixes for throughput and binary ones for bytes per op', () => {
-		expect(tickLabels([0, 2e9, 4e9], scaleOf([4e9], 'B/s'))).toEqual(['0G', '2G', '4G']);
+		expect(axisLabels([0, 2e9, 4e9], metricOf('B/s'))).toEqual(['0 GB/s', '2 GB/s', '4 GB/s']);
 		expect(tickLabels([0, 2048, 4096], scaleOf([4096], 'B/op'))).toEqual(['0Ki', '2Ki', '4Ki']);
 		expect(tickLabels([0, 1, 2], scaleOf([2], 'allocs/op'))).toEqual(['0', '1', '2']);
 	});
@@ -57,7 +58,7 @@ describe('metric values', () => {
 
 	it('prints a value with its unit', () => {
 		expect(formatValue(0.000288477, metricOf('sec/op'))).toBe('288.5µs');
-		expect(formatValue(3949800000, metricOf('B/s'))).toBe('3.950GB/s');
+		expect(formatValue(3949800000, metricOf('B/s'))).toBe('3.95 GB/s');
 		expect(formatValue(136, metricOf('B/op'))).toBe('136B');
 		expect(formatValue(4.7636e-9, metricOf('sec/token'))).toBe('4.764ns');
 		expect(formatValue(312, metricOf('values'))).toBe('312');

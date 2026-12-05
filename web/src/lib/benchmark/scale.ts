@@ -10,6 +10,11 @@ export interface Metric {
 	label: string;
 	/** Text after a scaled number on an axis or in a tooltip: "s" in "58µs". */
 	suffix: string;
+	/**
+	 * Throughput prints as the headline does, with a space and the unit on
+	 * every axis label: "4.07 GB/s", "2 GB/s".
+	 */
+	spaced: boolean;
 	/** True for B/s: a larger value is the better one. */
 	higherIsBetter: boolean;
 }
@@ -22,18 +27,19 @@ const order = ['sec/op', 'B/s', 'B/op', 'allocs/op'];
 export function metricOf(unit: string): Metric {
 	switch (unit) {
 		case 'sec/op':
-			return { unit, label: 'sec/op', suffix: 's', higherIsBetter: false };
+			return { unit, label: 'sec/op', suffix: 's', spaced: false, higherIsBetter: false };
 		case 'B/s':
-			return { unit, label: 'MB/s', suffix: 'B/s', higherIsBetter: true };
+			return { unit, label: 'MB/s', suffix: 'B/s', spaced: true, higherIsBetter: true };
 		case 'B/op':
-			return { unit, label: 'B/op', suffix: 'B', higherIsBetter: false };
+			return { unit, label: 'B/op', suffix: 'B', spaced: false, higherIsBetter: false };
 		case 'allocs/op':
-			return { unit, label: 'allocs/op', suffix: '', higherIsBetter: false };
+			return { unit, label: 'allocs/op', suffix: '', spaced: false, higherIsBetter: false };
 		default:
 			return {
 				unit,
 				label: unit,
 				suffix: unit.startsWith('sec/') ? 's' : '',
+				spaced: false,
 				higherIsBetter: false
 			};
 	}
@@ -95,13 +101,19 @@ function round(v: number, step: number): number {
  * Labels of axis ticks in one scale with as few decimals as the step needs:
  * 0µ, 40µ, 80µ; 0.5m, 1.0m, 1.5m.
  */
-export function tickLabels(values: number[], s: Scaler, suffix = ''): string[] {
+export function tickLabels(values: number[], s: Scaler, suffix = '', sep = ''): string[] {
 	const scaled = values.map((v) => v / s.factor);
 	let decimals = 0;
 	while (decimals < 6 && scaled.some((v) => Math.abs(v - Number(v.toFixed(decimals))) > 1e-6)) {
 		decimals++;
 	}
-	return scaled.map((v) => (v === 0 ? '0' : v.toFixed(decimals)) + s.prefix + suffix);
+	return scaled.map((v) => (v === 0 ? '0' : v.toFixed(decimals)) + sep + s.prefix + suffix);
+}
+
+/** Labels of a chart's value axis: "40µ" as the mockup, "2 GB/s" for throughput. */
+export function axisLabels(values: number[], m: Metric): string[] {
+	const s = scaleOf(values, m.unit);
+	return m.spaced ? tickLabels(values, s, m.suffix, ' ') : tickLabels(values, s);
 }
 
 /**
@@ -114,8 +126,9 @@ export function shownLabels(count: number, step: number, labelWidth: number): bo
 	return Array.from({ length: count }, (_, i) => (count - 1 - i) % every === 0);
 }
 
-/** A value with its unit, for tooltips: "288.5µs", "3.950GB/s", "136B", "312". */
+/** A value with its unit, for tooltips: "288.5µs", "3.95 GB/s", "136B", "312". */
 export function formatValue(v: number, m: Metric, s: Scaler = scaleOf([v], m.unit)): string {
+	if (m.spaced) return (v / s.factor).toFixed(2) + ' ' + s.prefix + m.suffix;
 	if (s === plain || s.factor === 1) return formatPlain(v) + m.suffix;
 	return (v / s.factor).toFixed(s.prec) + s.prefix + m.suffix;
 }

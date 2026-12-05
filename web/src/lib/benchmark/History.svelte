@@ -88,7 +88,7 @@
 <div class="history">
 	<div>
 		<div class="bar">
-			<span class="muted">{metric.label} by release, 95% CI</span>
+			<span class="muted">{metric.unit} by release, 95% CI</span>
 			<div class="spacer"></div>
 			<ToggleGroup
 				label="Metric"
@@ -103,7 +103,7 @@
 			{points}
 			{steps}
 			{metric}
-			label="{metric.label} of {detail.name} over {points.length} runs"
+			label="{metric.unit} of {detail.name} over {points.length} runs"
 		/>
 	</div>
 	<div>
@@ -114,7 +114,7 @@
 			<SamplesChart
 				{rows}
 				{metric}
-				label="{metric.label} samples of {detail.name} in {rows.map((r) => r.label).join(' and ')}"
+				label="{metric.unit} samples of {detail.name} in {rows.map((r) => r.label).join(' and ')}"
 			/>
 		{/if}
 	</div>

@@ -7,11 +7,12 @@
 	import { goto } from '$app/navigation';
 	import type { BenchmarkDetail, SiblingRow } from '#lib/api/types.ts';
 	import {
-		formatBenchstat,
+		commonScale,
 		formatCiPct,
 		formatMBPerSec,
 		formatNsPerOp,
-		formatPlain
+		formatPlain,
+		formatScaled
 	} from '#lib/format.ts';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
 	import Sparkline from '#lib/ui/Sparkline.svelte';
@@ -33,11 +34,24 @@
 		return n === 1 ? `Last ${what}` : `Last ${n} ${what}s`;
 	});
 
-	function customValue(r: SiblingRow, unit: string): string {
-		const c = r.custom.find((c) => c.unit === unit);
-		if (!c) return '';
-		return Number.isInteger(c.value) ? formatPlain(c.value) : formatBenchstat(c.value, unit);
-	}
+	/**
+	 * The cells of each custom column in one form: plain integers when every
+	 * value is an integer below ten million, otherwise all in the benchstat
+	 * scale of the column ("734.6k" next to "1397.8k").
+	 */
+	const customCells = $derived(
+		new Map(
+			customUnits.map((unit) => {
+				const values = rows.map((r) => r.custom.find((c) => c.unit === unit)?.value ?? null);
+				const present = values.filter((v) => v !== null);
+				const plain = present.every((v) => Number.isInteger(v) && Math.abs(v) < 1e7);
+				const s = plain ? null : commonScale(present, unit);
+				const text = (v: number | null) =>
+					v === null ? '' : s ? formatScaled(v, s) : formatPlain(v);
+				return [unit, values.map(text)];
+			})
+		)
+	);
 
 	function tone(r: SiblingRow): 'good' | 'bad' | 'neutral' {
 		if (!r.delta?.significant || r.delta.pct === null) return 'neutral';
@@ -68,7 +82,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each rows as r (r.name)}
+			{#each rows as r, i (r.name)}
 				{@const current = r.name === detail.name}
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 				<tr class:current onclick={(e) => open(e, r.name)}>
@@ -87,7 +101,7 @@
 					{#if hasThroughput}
 						<td>{r.bytesPerSec === null ? '' : formatMBPerSec(r.bytesPerSec)}</td>
 					{/if}
-					{#each customUnits as u (u)}<td>{customValue(r, u)}</td>{/each}
+					{#each customUnits as u (u)}<td>{customCells.get(u)?.[i]}</td>{/each}
 					<td>{r.bytesPerOp === null ? '' : formatPlain(r.bytesPerOp)}</td>
 					<td>{r.allocsPerOp === null ? '' : formatPlain(r.allocsPerOp)}</td>
 					{#if detail.previous}
