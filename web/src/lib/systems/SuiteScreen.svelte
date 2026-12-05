@@ -665,7 +665,7 @@
 			inset -1px 0 #9aa0a6;
 	}
 	.rt {
-		color: #3c4043;
+		color: #202124;
 	}
 	.ratios {
 		display: flex;
