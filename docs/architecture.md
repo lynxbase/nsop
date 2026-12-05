@@ -133,8 +133,8 @@ the `pkg` and `name` query parameters (`pkg/colstore/tokenfilter`,
 | `GET /api/v1/runs/{ref}/source?path=&start=&end=` | `SourceResponse` |
 | `GET /api/v1/compare?base=&head=&metric=` | `CompareResponse` |
 | `GET /api/v1/search?q=&in=&scope=&limit=` | `SearchResponse` |
-| `GET /api/v1/runs/{ref}/raw` | `text/plain`: all go test output of the run |
-| `GET /api/v1/runs/{ref}/log` | `text/plain`: runner log |
+| `GET /api/v1/runs/{ref}/raw[?inline=1]` | `text/plain`: all go test output of the run, as the download `nsop-{ref}-raw.txt`; with `inline=1`, shown in the browser |
+| `GET /api/v1/runs/{ref}/log[?inline=1]` | `text/plain`: runner log, as the download `nsop-{ref}-log.txt`; with `inline=1`, shown in the browser |
 | `GET /api/v1/runs/{ref}/csv` | `text/csv`: the benchmark table |
 | `GET /api/v1/runs/{ref}/profiles.zip` | every profile of the run |
 | `GET /api/v1/runs/{ref}/pprof?pkg=&name=&type=` | the `.pprof` file (`type` is `cpu`, `mem` or `mutex`) |

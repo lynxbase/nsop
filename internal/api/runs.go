@@ -327,8 +327,17 @@ func (s *Server) runLog(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	textDownload(w, r, "nsop-"+run.Ref+"-log.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", b)
 	return nil
+}
+
+// textDownload names the file a text download is saved as, unless the
+// request asks with inline=1 to show the text in the browser.
+func textDownload(w http.ResponseWriter, r *http.Request, name string) {
+	if r.URL.Query().Get("inline") != "1" {
+		attachment(w, name)
+	}
 }
 
 func readRunFile(run *catalog.Run, rel string) ([]byte, error) {
@@ -372,6 +381,7 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 			buf.WriteByte('\n')
 		}
 	}
+	textDownload(w, r, "nsop-"+run.Ref+"-raw.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", buf.Bytes())
 	return nil
 }
