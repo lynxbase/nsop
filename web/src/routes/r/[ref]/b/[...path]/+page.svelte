@@ -1,48 +1,308 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { ApiError, getBenchmark, getRuns } from '#lib/api/client.ts';
+	import type { BenchmarkDetail, RunSummary } from '#lib/api/types.ts';
+	import History from '#lib/benchmark/History.svelte';
+	import OutputSource from '#lib/benchmark/OutputSource.svelte';
+	import Overview from '#lib/benchmark/Overview.svelte';
+	import SiblingTable from '#lib/benchmark/SiblingTable.svelte';
+	import ProfilePanel from '#lib/profile/ProfilePanel.svelte';
 	import { benchmarkUrl, compareUrl, param, releasesUrl, releaseUrl } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import RunPicker from '#lib/ui/RunPicker.svelte';
+	import SectionHeading from '#lib/ui/SectionHeading.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const tab = $derived(
-		param.oneOf(page.url, 'tab', ['overview', 'profile', 'output'] as const, 'overview')
+	type Tab = 'overview' | 'profile' | 'output';
+	const tabKeys = ['overview', 'profile', 'output'] as const;
+	const tab = $derived(param.oneOf(page.url, 'tab', tabKeys, 'overview'));
+	const unit = $derived(param.string(page.url, 'metric', 'sec/op'));
+
+	// --- data ---
+
+	const keyOf = (ref: string, pkg: string, name: string) => `${ref}\n${pkg}\n${name}`;
+	const key = $derived(keyOf(data.ref, data.pkg, data.name));
+
+	interface Loaded {
+		key: string;
+		detail: BenchmarkDetail | null;
+		error: unknown;
+	}
+
+	/** The last answer; it stays on screen while the next benchmark loads. */
+	let loaded = $state<Loaded | null>(null);
+	let attempt = $state(0);
+
+	// The effects read only the key and the retry count; the API client
+	// counts requests in a state of its own, which untrack keeps out.
+	$effect(() => {
+		const k = key;
+		const fresh = attempt > 0;
+		const [ref, pkg, name] = k.split('\n');
+		const controller = new AbortController();
+		untrack(() => getBenchmark(ref, pkg, name, { signal: controller.signal, fresh })).then(
+			(detail) => (loaded = { key: k, detail, error: null }),
+			(error) => {
+				if (!controller.signal.aborted) loaded = { key: k, detail: null, error };
+			}
+		);
+		return () => controller.abort();
+	});
+
+	let runs: RunSummary[] = $state([]);
+	$effect(() => {
+		const controller = new AbortController();
+		untrack(() => getRuns({ signal: controller.signal })).then(
+			(r) => (runs = r.runs),
+			() => {}
+		);
+		return () => controller.abort();
+	});
+
+	/** The server's message as a sentence: "Run 26.11.1.896 has no benchmark ...". */
+	function sentence(message: string): string {
+		const s = message.charAt(0).toUpperCase() + message.slice(1);
+		return /[.!?]$/.test(s) ? s : s + '.';
+	}
+
+	const detail = $derived(loaded?.detail ?? null);
+	const failure = $derived(loaded && loaded.key === key && !loaded.detail ? loaded.error : null);
+	const notFound = $derived(failure instanceof ApiError && failure.status === 404);
+
+	/** The run of the URL in the runs list, when the list knows it. */
+	const runOfUrl = $derived(
+		runs.find(
+			(r) =>
+				r.ref === data.ref || r.id === data.ref || r.version === data.ref || r.commit === data.ref
+		) ?? null
 	);
-	const parts = $derived(data.name.split('/'));
-</script>
+	const runSummary = $derived(
+		detail ? (runs.find((r) => r.id === detail.run.id) ?? null) : runOfUrl
+	);
 
-<svelte:head><title>{data.name} · {data.ref} · nsop</title></svelte:head>
+	// --- links ---
 
-<TitleRow kind="Benchmark" subject={data.ref} title={data.name} mono suffix={data.pkg}>
-	{#snippet actions()}
-		<a class="btn" href={compareUrl({ head: data.ref })}>Compare versions</a>
-	{/snippet}
-</TitleRow>
-<Breadcrumbs
-	padding="10px 16px 0"
-	items={[
-		{ label: 'Releases', href: releasesUrl() },
-		{ label: data.ref, href: releaseUrl(data.ref) },
-		{ label: data.pkg, href: releaseUrl(data.ref, { pkg: data.pkg }), mono: true },
-		...parts.map((p, i) => ({
-			label: p,
-			href: benchmarkUrl(data.ref, data.pkg, parts.slice(0, i + 1).join('/')),
-			mono: true
-		}))
-	]}
-/>
-<Tabs
-	active={tab}
-	tabs={[
+	/** A benchmark's page with the tab, metric and profile parameters of this one. */
+	function benchHref(ref: string, name: string): string {
+		return benchmarkUrl(ref, data.pkg, name) + page.url.search;
+	}
+
+	function pickRun(ref: string) {
+		goto(benchHref(ref, data.name), { reset: false });
+	}
+
+	/**
+	 * Releases › version › package › parent › sub-benchmark. The parent opens
+	 * its first sub-benchmark. Before the benchmark loads, the URL gives them.
+	 */
+	const crumbs = $derived.by(() => {
+		const ref = detail?.run.ref ?? data.ref;
+		const pkg = detail?.pkg ?? data.pkg;
+		const name = detail?.name ?? data.name;
+		const cut = name.indexOf('/');
+		const parent = detail?.parent ?? (cut < 0 ? name : name.slice(0, cut));
+		const sub = detail ? detail.sub : cut < 0 ? null : name.slice(cut + 1);
+		const first = detail?.siblings[0]?.name ?? name;
+		return [
+			{ label: 'Releases', href: releasesUrl() },
+			{ label: detail?.run.label ?? data.ref, href: releaseUrl(ref) },
+			{ label: pkg, href: releaseUrl(ref, { pkg }), mono: true },
+			{ label: parent, href: sub ? benchHref(ref, first) : undefined, mono: true },
+			...(sub ? [{ label: sub, mono: true }] : [])
+		];
+	});
+
+	const tabs = [
 		{ key: 'overview', label: 'Overview' },
 		{ key: 'profile', label: 'CPU profile' },
 		{ key: 'output', label: 'Output and source' }
-	]}
-/>
-<EmptyState title="The benchmark page is not built yet">
-	It will show the history, the CPU profile, the go test output and the source of this benchmark.
-</EmptyState>
+	];
+
+	// --- tabs and sections ---
+
+	let tabBar: HTMLElement | undefined = $state();
+	const sections: Partial<Record<Tab, HTMLElement>> = $state({});
+	/** The section in view after the reader scrolls; null until then. */
+	let inView: Tab | null = $state(null);
+	const activeTab = $derived(inView ?? tab);
+
+	function scrollToSection(t: Tab, behavior: ScrollBehavior) {
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const how = reduce ? 'instant' : behavior;
+		if (t === 'overview') window.scrollTo({ top: 0, behavior: how });
+		else sections[t]?.scrollIntoView({ block: 'start', behavior: how });
+	}
+
+	let frame = 0;
+	function onScroll() {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			inView = sectionInView();
+		});
+	}
+
+	function sectionInView(): Tab {
+		const line = (tabBar?.getBoundingClientRect().bottom ?? 0) + 48;
+		const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+		if (atEnd) {
+			// The last sections cannot reach the top: the tab of the URL wins
+			// while its section is on screen.
+			const own = sections[tab]?.getBoundingClientRect().top;
+			return tab !== 'overview' && own !== undefined && own < window.innerHeight ? tab : 'output';
+		}
+		let current: Tab = 'overview';
+		for (const t of ['profile', 'output'] as const) {
+			const top = sections[t]?.getBoundingClientRect().top;
+			if (top !== undefined && top <= line) current = t;
+		}
+		return current;
+	}
+
+	/** A click on the tab already in the URL scrolls back to its section. */
+	function onTabClick(e: MouseEvent) {
+		const a = (e.target as Element).closest('a');
+		if (!a) return;
+		const t = param.oneOf(new URL(a.href), 'tab', tabKeys, 'overview');
+		if (t === tab) scrollToSection(t, 'smooth');
+	}
+
+	// Lands on the section of the tab when the tab changes, and when a
+	// benchmark opens with a tab other than the overview.
+	let landed = { key: '', tab: '' };
+	$effect(() => {
+		if (!detail) return;
+		const k = keyOf(detail.run.ref, detail.pkg, detail.name);
+		const t = tab;
+		const first = landed.key === '';
+		const tabChanged = !first && landed.tab !== t;
+		if (landed.key === k && !tabChanged) return;
+		landed = { key: k, tab: t };
+		inView = null;
+		if (t === 'overview' && !tabChanged) return;
+		tick().then(() => scrollToSection(t, first ? 'instant' : 'smooth'));
+	});
+</script>
+
+<svelte:head>
+	<title>{data.name} · {detail?.run.label ?? data.ref} · nsop</title>
+</svelte:head>
+<svelte:window onscroll={onScroll} />
+
+<TitleRow
+	kind="Benchmark"
+	title={detail?.name ?? data.name}
+	mono
+	suffix={detail?.pkg ?? data.pkg}
+	copyText={detail?.name ?? data.name}
+	copyLabel="Copy benchmark name"
+>
+	{#snippet picker()}
+		<RunPicker size="title" {runs} value={runSummary?.ref ?? data.ref} onselect={pickRun} />
+		{#if runSummary && runSummary.status !== 'ok'}
+			<Chip status={runSummary.status}>
+				{runSummary.status === 'partial'
+					? `partial: ${runSummary.benchmarks} of ${runSummary.benchmarksExpected}`
+					: runSummary.status}
+			</Chip>
+		{/if}
+	{/snippet}
+	{#snippet actions()}
+		{#if detail}
+			{#if detail.test?.url}<a class="btn" href={detail.test.url}>Open on GitHub</a>{/if}
+			{#if detail.githubSearchUrl}
+				<a class="btn" href={detail.githubSearchUrl}>Search on GitHub</a>
+			{/if}
+			<a class="btn" href={compareUrl({ base: detail.previous?.ref, head: detail.run.ref })}>
+				Compare versions
+			</a>
+		{/if}
+	{/snippet}
+</TitleRow>
+
+{#if failure}
+	{#if notFound}
+		<EmptyState
+			title={runOfUrl
+				? `${data.name} is not in ${runOfUrl.label}`
+				: `Could not find ${data.name} in ${data.ref}`}
+		>
+			{sentence((failure as ApiError).message)} Open
+			{#if runOfUrl}the <a href={releaseUrl(runOfUrl.ref)}>release {runOfUrl.label}</a>, pick
+				another version above, or go to the{:else}the{/if}
+			<a href={releasesUrl()}>list of releases</a>.
+		</EmptyState>
+	{:else}
+		<ErrorState error={failure} what="this benchmark" onretry={() => attempt++} />
+	{/if}
+{:else}
+	<Breadcrumbs padding="10px 16px 0" items={crumbs} />
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="tabs" bind:this={tabBar} onclick={onTabClick}>
+		<Tabs active={activeTab} {tabs} />
+	</div>
+{/if}
+
+{#if detail}
+	{@const run = detail.run}
+	<div class="stale" class:loading={loaded?.key !== key}>
+		<Overview {detail} />
+		{#if detail.siblings.length > 0}
+			<SectionHeading
+				title="Sub-benchmarks"
+				note={`${detail.siblings.length} of ${detail.parent}. ` +
+					'Click one to switch the history and profile below to it.'}
+			/>
+			<SiblingTable {detail} href={(name) => benchHref(run.ref, name)} />
+		{/if}
+		<History {detail} {unit} href={(ref) => benchHref(ref, detail.name)} />
+
+		<section class="anchor" bind:this={sections.profile}>
+			<ProfilePanel
+				{run}
+				previous={detail.previous}
+				pkg={detail.pkg}
+				name={detail.name}
+				types={detail.profiles}
+				count={detail.samples}
+			/>
+		</section>
+
+		<section class="anchor" bind:this={sections.output}>
+			<SectionHeading title="Output and source" />
+			<OutputSource {detail} />
+		</section>
+	</div>
+{:else if !failure}
+	<div class="skeleton" aria-busy="true"></div>
+{/if}
+
+<style>
+	.tabs {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+	}
+	.anchor {
+		scroll-margin-top: 40px;
+	}
+	.stale {
+		padding-bottom: 24px;
+	}
+	.stale.loading {
+		opacity: 0.6;
+		transition: opacity 0.2s 0.15s;
+	}
+	.skeleton {
+		height: 100vh;
+	}
+</style>
