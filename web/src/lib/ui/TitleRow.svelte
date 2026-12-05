@@ -26,6 +26,8 @@
 		suffix?: string;
 		/** Sets the suffix in 12 px monospace, for a command. */
 		suffixMono?: boolean;
+		/** Title of the suffix: the whole command when the suffix is cut short. */
+		suffixTitle?: string;
 		/** Text the copy button copies; the page URL when left out. */
 		copyText?: string;
 		/** Name of the copy button when it copies copyText: "Copy command". */
@@ -42,6 +44,7 @@
 		mono = false,
 		suffix,
 		suffixMono = false,
+		suffixTitle,
 		copyText,
 		copyLabel,
 		actions
@@ -55,9 +58,12 @@
 	<h1>
 		{#if mono}<span class="m title-m">
 				{title}
-			</span>{:else}{title}{/if}{#if suffix && suffixMono}{' · '}<span class="m suffix-m">
+			</span>{:else}{title}{/if}{#if suffix && suffixMono}{' · '}<span
+				class="m suffix-m"
+				title={suffixTitle}
+			>
 				{suffix}
-			</span>{:else if suffix}{' '}<span class="suffix">· {suffix}</span>{/if}
+			</span>{:else if suffix}{' '}<span class="suffix" title={suffixTitle}>· {suffix}</span>{/if}
 	</h1>
 	<CopyButton text={copyText} label={copyLabel} />
 	<div class="spacer"></div>
