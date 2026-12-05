@@ -208,6 +208,12 @@ type Sources struct {
 type FunctionIndex struct {
 	Schema    int             `json:"schema"`
 	Functions []FunctionEntry `json:"functions"`
+	// Measures holds, for each entry of Results.Benchmarks, the functions
+	// under test as indexes into Functions, outermost first: the call
+	// chain below the Benchmark function in the CPU profile, followed
+	// through the heaviest callee while it stays in the benchmarked module.
+	// Empty for a benchmark without a CPU profile.
+	Measures [][]int `json:"measures"`
 }
 
 type FunctionEntry struct {

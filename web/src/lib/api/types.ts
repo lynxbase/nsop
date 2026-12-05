@@ -165,7 +165,7 @@ export interface BenchmarkRow {
 	delta: Delta | null;
 	/** Median sec/op in each of RunDetail.historyRuns; null where the benchmark did not exist. */
 	history: (number | null)[];
-	/** Hottest function of the benchmarked module in the CPU profile. */
+	/** The function under test: the first of BenchmarkDetail.measures. */
 	src: SourceLink | null;
 	/** The Benchmark function. */
 	test: SourceLink | null;
