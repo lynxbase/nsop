@@ -3,7 +3,7 @@
 	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, getBenchmark, getRun, getRuns } from '#lib/api/client.ts';
-	import type { BenchmarkDetail, RunSummary } from '#lib/api/types.ts';
+	import type { BenchmarkDetail, RunRef, RunSummary } from '#lib/api/types.ts';
 	import History from '#lib/benchmark/History.svelte';
 	import OutputSource from '#lib/benchmark/OutputSource.svelte';
 	import Overview from '#lib/benchmark/Overview.svelte';
@@ -82,11 +82,18 @@
 	}
 
 	let runs: RunSummary[] = $state([]);
+	/** The runs list has answered, or failed to. */
+	let runsKnown = $state(false);
 	$effect(() => {
 		const controller = new AbortController();
 		getRuns({ signal: controller.signal }).then(
-			(r) => (runs = r.runs),
-			() => {}
+			(r) => {
+				runs = r.runs;
+				runsKnown = true;
+			},
+			() => {
+				if (!controller.signal.aborted) runsKnown = true;
+			}
 		);
 		return () => controller.abort();
 	});
@@ -125,10 +132,12 @@
 	 * The run the profile diff compares with: the run of the base parameter
 	 * when it is another run with results, otherwise the previous run when it
 	 * has this benchmark. The rest of the page compares with the previous run.
+	 * undefined while the base parameter waits for the runs list.
 	 */
-	const profileBase = $derived.by(() => {
+	const profileBase = $derived.by((): RunRef | null | undefined => {
 		if (!detail) return null;
 		const ref = page.url.searchParams.get('base');
+		if (ref && !runsKnown) return undefined;
 		const base = ref ? findRun(ref) : null;
 		if (base && base.id !== detail.run.id && base.benchmarks > 0) return base;
 		return detail.vsPrevious ? detail.previous : null;

@@ -31,8 +31,11 @@
 
 	interface Props {
 		run: RunRef;
-		/** The run the diff view compares with; null when there is none. */
-		previous: RunRef | null;
+		/**
+		 * The run the diff view compares with; null when there is none,
+		 * undefined while it is not known yet.
+		 */
+		previous: RunRef | null | undefined;
 		pkg: string;
 		/** Benchmark name without the -procs suffix. */
 		name: string;
@@ -112,11 +115,13 @@
 	);
 	/** The base has no such profile: the diff view falls back to the flame graph. */
 	const diffMissing = $derived(diffError instanceof ApiError && diffError.status === 404);
-	const view = $derived(viewParam === 'diff' && (!previous || diffMissing) ? 'flame' : viewParam);
+	/** The diff cannot be shown: there is no base, or the base lacks the profile. */
+	const noDiff = $derived(previous === null || diffMissing);
+	const view = $derived(viewParam === 'diff' && noDiff ? 'flame' : viewParam);
 
 	const diffDisabled = $derived.by(() => {
-		if (!previous) return 'There is no earlier run of this benchmark to compare with.';
-		if (diffMissing) {
+		if (previous === null) return 'There is no earlier run of this benchmark to compare with.';
+		if (previous && diffMissing) {
 			return `${previous.label} has no ${type === 'cpu' ? '' : type + ' '}profile of this benchmark.`;
 		}
 		if (diffError) {
@@ -126,7 +131,7 @@
 	});
 
 	$effect(() => {
-		if (viewParam === 'diff' && (!previous || diffMissing)) {
+		if (viewParam === 'diff' && noDiff) {
 			setParams({ view: null }, { replace: true });
 		}
 	});
