@@ -358,36 +358,52 @@ export function tableUnit(total: number, unit: string): string | undefined {
 /** The root frame. */
 export const rootColor = '#d2d6dc';
 
-// Tints of the mockups. A package of the benchmarked module takes one of the
-// red-pink shades, a standard library package one of the greens, a
-// dependency one of the violets, each by a hash of its name, so the same
-// package has the same colour on every page.
+// Tints of the mockups. Runtime, testing and sort have their own colour. The
+// other packages take the shades of their origin's palette (benchmarked
+// module, standard library, dependency) in the order of their widest frame,
+// so the heaviest package of the benchmarked module has the mockup's
+// #f6c9c4 and no two packages of a profile share a shade while the palette
+// lasts. The shades of a palette keep about the lightness of its first, so
+// the text on them reads the same.
 const fixedColors: Record<string, string> = {
 	runtime: '#e6e1d8',
 	testing: '#c6dafc',
 	sort: '#fde2a0',
 	slices: '#fde2a0'
 };
-const repoColors = ['#f6c9c4', '#f9d3c0', '#f4c0cf', '#fadad5', '#f2b8b0', '#f7cfe0'];
-const stdColors = ['#c8e6c9', '#a8dab5', '#d4edda', '#b9e0c0', '#cde8d0', '#9fd4ac'];
-const depColors = ['#e1d5f5', '#d7cdf0', '#ebe0f7', '#d0c4ec'];
+const palettes: Record<ProfileFunction['origin'], string[]> = {
+	repo: ['#f6c9c4', '#f7d6bf', '#f5c7d3', '#f0cce3', '#f8dfd8', '#f6dae6'],
+	std: ['#c8e6c9', '#a8dab5', '#b8e0d6', '#cee4be', '#d3eede', '#c2e0e0'],
+	dep: ['#e1d5f5', '#d7cdf0', '#ebe0f7', '#d0c4ec']
+};
 
-function nameHash(s: string): number {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-	return h;
+function fixedColor(f: ProfileFunction): string | undefined {
+	if (f.origin !== 'std') return undefined;
+	if (f.pkg.split('/')[0] === 'runtime' || f.pkg.startsWith('internal/runtime')) {
+		return fixedColors.runtime;
+	}
+	return fixedColors[f.pkg];
 }
 
-export function packageColor(f: Pick<ProfileFunction, 'pkg' | 'origin'>): string {
-	if (f.origin === 'std') {
-		const top = f.pkg.split('/')[0];
-		const fixed = fixedColors[f.pkg] ?? (top === 'runtime' ? fixedColors.runtime : undefined);
-		if (fixed) return fixed;
-		if (f.pkg.startsWith('internal/runtime')) return fixedColors.runtime;
-		return stdColors[nameHash(f.pkg) % stdColors.length];
+/** The colour of each function of the tree, by its package. */
+export function packageColors(t: FlameTree): string[] {
+	const widest = new Map<string, { f: ProfileFunction; value: number }>();
+	for (let i = 1; i < t.size; i++) {
+		const f = t.functions[t.fn[i]];
+		const w = widest.get(f.pkg);
+		if (!w || w.value < t.value[i]) widest.set(f.pkg, { f, value: t.value[i] });
 	}
-	const palette = f.origin === 'repo' ? repoColors : depColors;
-	return palette[nameHash(f.pkg) % palette.length];
+	const color = new Map<string, string>();
+	const used = { repo: 0, std: 0, dep: 0 };
+	const order = [...widest.values()].sort(
+		(a, b) => b.value - a.value || (a.f.pkg < b.f.pkg ? -1 : 1)
+	);
+	for (const { f } of order) {
+		const palette = palettes[f.origin];
+		color.set(f.pkg, fixedColor(f) ?? palette[used[f.origin]++ % palette.length]);
+	}
+	// Functions on no stack of the tree are not drawn.
+	return t.functions.map((f) => color.get(f.pkg) ?? palettes[f.origin][0]);
 }
 
 // --- diff ---------------------------------------------------------------------------

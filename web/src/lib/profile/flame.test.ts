@@ -5,6 +5,7 @@ import {
 	layout,
 	matchedValue,
 	matchFunctions,
+	packageColors,
 	parseSearch,
 	resolveZoom,
 	zoomPath
@@ -77,5 +78,22 @@ describe('flame graph model', () => {
 			tree.parent[b]
 		]);
 		expect(zoomed.frames.filter((f) => f.kind === 'node')).toHaveLength(2);
+	});
+
+	it('colours the heaviest package of each origin as the mockup and the next ones apart', () => {
+		const fs = ['part.g', 'tokenfilter.f', 'bytes.Index', 'runtime.mallocgc'].map(fn);
+		fs[2].origin = 'std';
+		fs[3].origin = 'std';
+		const t = buildTree(fs, {
+			f: -1,
+			v: 100,
+			s: 0,
+			c: [
+				{ f: 1, v: 70, s: 40, c: [{ f: 2, v: 30, s: 30 }] },
+				{ f: 0, v: 20, s: 20 },
+				{ f: 3, v: 10, s: 10 }
+			]
+		});
+		expect(packageColors(t)).toEqual(['#f7d6bf', '#f6c9c4', '#c8e6c9', '#e6e1d8']);
 	});
 });

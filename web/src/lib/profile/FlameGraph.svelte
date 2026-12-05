@@ -20,7 +20,7 @@
 		layout,
 		lessColors,
 		moreColors,
-		packageColor,
+		packageColors,
 		rootColor,
 		sameColor,
 		type FlameTree,
@@ -70,7 +70,7 @@
 
 	const lay = $derived(width > 0 ? layout(tree, zoom, width) : null);
 	const byKey = $derived(new Map(lay?.frames.map((f) => [f.key, f]) ?? []));
-	const colors = $derived(tree.functions.map(packageColor));
+	const colors = $derived(packageColors(tree));
 	const pxPerValue = $derived(width / (tree.value[zoom] || 1));
 	const x0 = $derived(tree.start[zoom] / (tree.total || 1));
 	const x1 = $derived((tree.start[zoom] + tree.value[zoom]) / (tree.total || 1));
