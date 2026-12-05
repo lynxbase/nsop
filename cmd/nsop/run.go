@@ -38,7 +38,7 @@ without --out it is then written to a temporary directory and removed.
 		kind, packages, bench, tag string
 		data                       string
 	)
-	fs.StringVar(&opts.Repo, "repo", "", "path or URL of the git repository to benchmark; it is cloned, never modified")
+	fs.StringVar(&opts.Repo, "repo", "", "git repository to benchmark: a local path, an HTTPS URL or an SSH address (git@host:owner/name.git); it is cloned, never modified")
 	fs.StringVar(&opts.Ref, "ref", "", "tag, branch or commit to run")
 	fs.StringVar(&opts.Out, "out", "", "bundle directory to write; must not exist or be empty")
 	fs.StringVar(&data, "data", "", "results store directory to import the bundle into")

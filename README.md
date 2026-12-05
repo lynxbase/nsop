@@ -40,7 +40,9 @@ The machine needs `git` and the Go toolchain the repository builds with.
 bin/nsop run --repo <path or URL> --ref <tag, branch or commit> --data ./data
 ```
 
-The repository at `--repo` is cloned and never modified. Useful flags:
+`--repo` takes whatever `git clone` takes: a local path, an HTTPS URL or an SSH
+address such as `git@github.com:owner/name.git`. The repository is cloned and never
+modified. Useful flags:
 
 | Flag | Meaning | Default |
 |---|---|---|
