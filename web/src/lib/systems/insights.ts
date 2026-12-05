@@ -98,7 +98,11 @@ function link(f: FunctionDef): ProfileFunction['link'] {
 /** A frame of a call tree: function key, percent of the total with callees, callees. */
 type Frame = [string, number, Frame[]?];
 
-/** Builds the functions and the FlameNode tree of a profile from frames in percent of total. */
+/**
+ * Builds the functions and the FlameNode tree of a profile from frames in
+ * percent of total, with the children of each node sorted by value, largest
+ * first, as the API sends them.
+ */
 export function buildProfile(
 	frames: Frame[],
 	wallSec: number,
@@ -128,14 +132,14 @@ export function buildProfile(
 			});
 		}
 		const v = (pct / 100) * total;
-		const c = children.map(node);
+		const c = children.map(node).sort((a, b) => b.v - a.v);
 		const s = v - c.reduce((sum, n) => sum + n.v, 0);
 		list[f].flat += s;
 		list[f].cum += v;
 		return c.length > 0 ? { f, v, s, c } : { f, v, s };
 	}
 
-	const c = frames.map(node);
+	const c = frames.map(node).sort((a, b) => b.v - a.v);
 	const root: FlameNode = { f: -1, v: total, s: total - c.reduce((sum, n) => sum + n.v, 0), c };
 	return { wallSec, total, functions: list, root, file };
 }
