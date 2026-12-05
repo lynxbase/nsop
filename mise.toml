@@ -76,12 +76,16 @@ description = "Format the Go sources and the web app"
 depends = ["web:install"]
 run = ["golangci-lint fmt", "npm --prefix web run format"]
 
+# The Go tools walk web/node_modules for packages, and web:install replaces
+# that directory, so they wait for it when lint runs both.
 [tasks."lint:go"]
 description = "Lint the Go sources and check their formatting"
+wait_for = ["web:install"]
 run = "golangci-lint run ./..."
 
 [tasks."lint:mod"]
 description = "Check that go.mod and go.sum are tidy"
+wait_for = ["web:install"]
 run = "go mod tidy -diff"
 
 [tasks."lint:web"]
