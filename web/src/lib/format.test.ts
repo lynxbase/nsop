@@ -68,7 +68,9 @@ describe('changes, profiles, sizes', () => {
 	it('prints deltas with a sign and one decimal', () => {
 		expect(formatDelta(-1.84)).toBe('-1.8%');
 		expect(formatDelta(0.6)).toBe('+0.6%');
-		expect(formatDelta(0)).toBe('+0.0%');
+		expect(formatDelta(0)).toBe('0.0%');
+		expect(formatDelta(-0.04, '−')).toBe('0.0%');
+		expect(formatDelta(0.049)).toBe('0.0%');
 		expect(formatDelta(-1.8, '−')).toBe('−1.8%');
 	});
 

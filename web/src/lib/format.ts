@@ -142,12 +142,14 @@ export function formatPlain(n: number): string {
 // --- changes and intervals -----------------------------------------------------
 
 /**
- * A change in percent with its sign and one decimal: "+0.6%", "-1.8%".
- * minus replaces the hyphen, for the headline figures that print "−1.8%".
+ * A change in percent with its sign and one decimal: "+0.6%", "-1.8%", and
+ * "0.0%" without a sign for a change that rounds to zero. minus replaces the
+ * hyphen, for the headline figures that print "−1.8%".
  */
 export function formatDelta(pct: number, minus = '-'): string {
-	const sign = pct < 0 ? minus : '+';
-	return sign + Math.abs(pct).toFixed(1) + '%';
+	const abs = Math.abs(pct).toFixed(1);
+	if (abs === '0.0') return '0.0%';
+	return (pct < 0 ? minus : '+') + abs + '%';
 }
 
 /** The confidence interval column: "1%"; "∞" with too few samples. */
