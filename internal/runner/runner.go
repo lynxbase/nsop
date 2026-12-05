@@ -203,12 +203,6 @@ func (r *run) prepare(ctx context.Context) (*release.Info, error) {
 // writeBundle runs the benchmarks and writes everything the bundle holds.
 func (r *run) writeBundle(ctx context.Context, info *release.Info) error {
 	id := r.startedAt.Format("20060102T150405Z") + "-" + info.Commit[:7]
-	r.log.printf("runner", "run %s of %s into %s", id, r.opts.Ref, r.opts.Out)
-	for _, dir := range []string{"raw", "profiles", "sources"} {
-		if err := os.MkdirAll(filepath.Join(r.opts.Out, dir), 0o755); err != nil {
-			return err
-		}
-	}
 	r.result = model.Run{
 		Schema:      model.SchemaVersion,
 		ID:          id,
@@ -245,6 +239,12 @@ func (r *run) writeBundle(ctx context.Context, info *release.Info) error {
 		r.result.ReleaseDate = info.ReleaseDate
 	}
 
+	r.log.printf("runner", "run %s of %s into %s", id, r.opts.Ref, r.opts.Out)
+	for _, dir := range []string{"raw", "profiles", "sources"} {
+		if err := os.MkdirAll(filepath.Join(r.opts.Out, dir), 0o755); err != nil {
+			return err
+		}
+	}
 	failure := r.benchmark(ctx)
 	r.captureSources()
 	r.finish(failure)
