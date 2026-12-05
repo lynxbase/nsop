@@ -1,0 +1,77 @@
+/*
+ * The shared stylesheet of the mockups (docs/design/*.dc.html, <helmet>),
+ * value for value, followed by classes for the inline styles the mockups
+ * repeat across screens. Component-specific styles live in the components
+ * under src/lib/ui and src/lib/shell.
+ */
+
+/* Mockup stylesheet */
+body{margin:0;background:#fff}
+body{font-variant-numeric:tabular-nums}
+h1,h2{letter-spacing:-0.01em}
+a{color:#1967d2;text-decoration:none;background-image:linear-gradient(currentColor,currentColor);background-size:0 1px;background-repeat:no-repeat;background-position:0 100%;transition:background-size .18s ease-out,color .12s}
+a:hover{color:#174ea6;background-size:100% 1px}
+header a,nav a,a.blk,a.sel,a.tg,a.btn,a.cta{background-image:none}
+.btn:hover{background:#e8f0fe;border-radius:4px}.btn:active,.tg:active,.sel:active,.cta:active{transform:translateY(1px)}
+.tg:hover,.sel:hover{border-color:#9aa0a6}
+.cta{transition:background-color .12s}.cta:hover{background:#174ea6 !important}
+.t tr td{transition:background-color .1s}
+@media (prefers-reduced-motion: reduce){*{transition:none !important}}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #1967d2;outline-offset:2px}
+.m{font-family:'Geist Mono',ui-monospace,monospace;font-variant-ligatures:none}
+.t{border-collapse:collapse;width:100%;font-size:12px}
+.t th{font-weight:500;color:#5f6368;text-align:right;padding:6px 8px;background:#f8f9fa;border-bottom:1px solid #dadce0;white-space:nowrap}
+.t td{padding:4px 8px;border-bottom:1px solid #f1f3f4;text-align:right;white-space:nowrap;font-family:'Geist Mono',ui-monospace,monospace;font-variant-ligatures:none;font-variant-numeric:tabular-nums}
+.t th.l,.t td.l{text-align:left}
+.t tr.g td{background:#f1f3f4;font-family:Geist,Arial,sans-serif;font-size:12px;border-bottom:1px solid #dadce0;padding:6px 8px}
+.t tr:hover td{background:#f8f9fa}
+.t tr.g:hover td{background:#f1f3f4}
+.chip{display:inline-block;border-radius:4px;padding:1px 6px;font-size:12px;line-height:16px;font-family:'Geist Mono',ui-monospace,monospace}
+.btn{font:500 12px Geist,Arial,sans-serif;color:#1967d2;background:none;border:0;padding:4px 6px;cursor:pointer}
+.sel{font:12px Geist,Arial,sans-serif;color:#202124;background:#fff;border:1px solid #dadce0;border-radius:4px;padding:3px 8px;display:inline-flex;align-items:center;gap:4px}
+.tg{font:12px Geist,Arial,sans-serif;border:1px solid #dadce0;border-radius:4px;padding:3px 8px;color:#202124;background:#fff;display:inline-block}
+.tg.on{background:#e8f0fe;border-color:#1967d2;color:#174ea6;font-weight:500}
+
+/* The root element of every mockup. overflow-x: clip keeps the page from
+   scrolling sideways; wide content scrolls inside its own box (.tbox). */
+.app{width:100%;min-width:0;box-sizing:border-box;font-family:Geist,Arial,sans-serif;font-size:13px;color:#202124;background:#ffffff;overflow-x:clip}
+
+/* Controls rendered as buttons or links keep the look of the mockup spans. */
+button.tg,button.sel{cursor:pointer;margin:0}
+a.tg,a.sel{text-decoration:none}
+
+/* The primary action ("Compare selected releases"). */
+.cta{font:500 13px Geist,Arial,sans-serif;color:#ffffff;background:#1967d2;border-radius:4px;padding:6px 14px;text-decoration:none;border:0;cursor:pointer;display:inline-block}
+a.cta:hover{color:#ffffff}
+
+.muted{color:#5f6368}
+.good{color:#137333}
+.bad{color:#b3261e}
+.spacer{flex:1}
+
+/* A row of filters and actions above a table. */
+.toolbar{display:flex;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}
+
+/* The muted note under a table or section. */
+.foot{padding:10px 16px;font-size:12px;color:#5f6368}
+
+/* Meta blocks under a title row: columns that wrap as the page narrows. */
+.blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:24px;padding:16px;border-bottom:1px solid #dadce0}
+
+/* Two columns side by side (Benchmark, Query); stacked below 900 px. */
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.cols>*{min-width:0}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+/* A table box that scrolls sideways when the table is wider than the page. */
+.tbox{overflow-x:auto;border-top:1px solid #dadce0}
+/* A bounded box that scrolls both ways with the header row kept in view. */
+.tscroll{overflow:auto;max-height:520px;border:1px solid #dadce0;border-radius:4px}
+.tscroll .t th{position:sticky;top:0;z-index:1}
+
+/* Comfortable touch targets on phones and tablets; the desktop look is unchanged. */
+@media (pointer:coarse){
+	.btn{padding:8px 8px}
+	.tg,.sel{padding-top:7px;padding-bottom:7px}
+	.cta{padding-top:10px;padding-bottom:10px}
+}
