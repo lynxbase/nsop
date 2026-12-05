@@ -15,7 +15,8 @@ export default defineConfig({
 		})
 	],
 	server: {
-		proxy: { '/api': 'http://localhost:8080' }
+		// NSOP_API points the dev server at another API server.
+		proxy: { '/api': process.env.NSOP_API ?? 'http://localhost:8080' }
 	},
 	test: {
 		expect: { requireAssertions: true },
