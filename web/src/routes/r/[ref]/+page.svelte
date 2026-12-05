@@ -280,7 +280,15 @@
 					{hidden}
 					onchange={(h) => setParams({ cols: h }, { replace: true })}
 				/>
-				<a class="btn" href={csvUrl(run.ref)} download>Download CSV</a>
+				<!-- The file is the run's table: the tab, package and name filters do not apply. -->
+				<a
+					class="btn"
+					href={csvUrl(run.ref)}
+					download
+					title="All {totalBenchmarks} benchmarks of this run, without the filters"
+				>
+					Download CSV
+				</a>
 				<button
 					type="button"
 					class="btn"
