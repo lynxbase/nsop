@@ -101,14 +101,19 @@
 		{#if summary && bar}
 			<div class="muted">Against {summary.base.label} · benchstat, p &lt; {summary.alpha}</div>
 			<div class="figures">
-				<span class="m big {tone(summary.geomean.secPerOp)}">
-					{change(summary.geomean.secPerOp)}
-				</span><span class="muted">geomean sec/op</span>
-				<span class="m small">{change(summary.geomean.bytesPerOp)}</span><span class="muted">
-					B/op
+				<span class="pair">
+					<span class="m big {tone(summary.geomean.secPerOp)}">
+						{change(summary.geomean.secPerOp)}
+					</span>
+					<span class="muted">geomean sec/op</span>
 				</span>
-				<span class="m small">{change(summary.geomean.allocsPerOp)}</span><span class="muted">
-					allocs/op
+				<span class="pair small">
+					<span class="m">{change(summary.geomean.bytesPerOp)}</span>
+					<span class="muted">B/op</span>
+				</span>
+				<span class="pair small">
+					<span class="m">{change(summary.geomean.allocsPerOp)}</span>
+					<span class="muted">allocs/op</span>
 				</span>
 			</div>
 			<div
@@ -156,9 +161,17 @@
 	.big {
 		font-size: 22px;
 	}
+	.pair {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		white-space: nowrap;
+	}
 	.small {
-		font-size: 14px;
 		margin-left: 12px;
+	}
+	.small .m {
+		font-size: 14px;
 	}
 	.bar {
 		display: flex;
