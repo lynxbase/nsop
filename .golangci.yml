@@ -1,0 +1,55 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*os.File).Close
+        - (io.Closer).Close
+        - os.Remove
+        - os.RemoveAll
+        # A failed write of a response means the client has gone; there is
+        # no one left to tell.
+        - (net/http.ResponseWriter).Write
+        # The error of a record comes back from Error after Flush, which every
+        # caller checks.
+        - (*encoding/csv.Writer).Write
+        # The one gzip writer compresses into a bytes.Buffer, which never fails.
+        - (*compress/gzip.Writer).Write
+        # Removes what a failed import staged, as os.RemoveAll does above.
+        - (*github.com/lynxbase/nsop/internal/store.Stage).Discard
+    staticcheck:
+      # The first six are off by default. ST1023 and the QF checks propose
+      # rewrites that are a matter of taste, not defects.
+      checks:
+        - all
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -ST1023
+        - -QF*
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+      - text: "Error return value of `.*\\.Close` is not checked"
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt
