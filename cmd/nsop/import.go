@@ -1,7 +1,74 @@
 package main
 
-import "errors"
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/lynxbase/nsop/internal/importer"
+	"github.com/lynxbase/nsop/internal/store"
+)
 
 func cmdImport(args []string) error {
-	return errors.New("import: not implemented")
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), `Usage:
+  nsop import [--data dir] <bundle dir>...
+  nsop import [--data dir] --reindex [run id...]
+
+Import run bundles into the results store, or rebuild results.json and
+functions.json of stored runs (all runs when no id is given).
+
+`)
+		fs.PrintDefaults()
+	}
+	data := fs.String("data", "./data", "results store `directory`")
+	reindex := fs.Bool("reindex", false, "rebuild the derived files of stored runs")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+
+	st, err := store.Open(*data)
+	if err != nil {
+		return err
+	}
+	im := &importer.Importer{Store: st}
+
+	if !*reindex {
+		if fs.NArg() == 0 {
+			fs.Usage()
+			return errors.New("import: no bundle given")
+		}
+		for _, dir := range fs.Args() {
+			imp, err := im.Import(dir)
+			if err != nil {
+				return err
+			}
+			printImported(imp)
+		}
+		return nil
+	}
+
+	ids := fs.Args()
+	if len(ids) == 0 {
+		if ids, err = st.RunIDs(); err != nil {
+			return err
+		}
+	}
+	for _, id := range ids {
+		imp, err := im.Reindex(id)
+		if err != nil {
+			return err
+		}
+		printImported(imp)
+	}
+	return nil
+}
+
+func printImported(imp *importer.Imported) {
+	fmt.Fprintf(os.Stdout, "%s\t%d benchmarks\t%s\n", imp.Run.ID, imp.Benchmarks, imp.Run.Status)
 }
