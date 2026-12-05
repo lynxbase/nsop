@@ -164,8 +164,7 @@
 	title="Micro benchmarks"
 	suffix={run ? shortCommand(run.command) : undefined}
 	suffixMono
-	copyText={run?.command}
-	copyLabel={run ? 'Copy command' : undefined}
+	suffixTitle={run?.command}
 >
 	{#snippet picker()}
 		<RunPicker size="title" {runs} value={run?.ref ?? ref} onselect={(r) => pickRun(r)} />

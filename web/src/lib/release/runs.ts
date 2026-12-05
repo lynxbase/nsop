@@ -114,7 +114,7 @@ export function comparePair(
 /**
  * The run's command as the title row shows it: cut at a word before max
  * characters and marked with "…", so a long package list keeps the row on
- * one line. The copy button copies the whole command.
+ * one line. Its title holds the whole command.
  */
 export function shortCommand(command: string, max = 72): string {
 	if (command.length <= max) return command;
