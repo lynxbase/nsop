@@ -22,8 +22,11 @@
 		title: string;
 		/** Sets the title in monospace, for a benchmark name. */
 		mono?: boolean;
-		/** Muted text after the title: a package, a command. */
-		suffix?: string;
+		/**
+		 * Muted text after the title: a package, a command. As a list, pieces
+		 * that each stay on one line, such as a flag and its value.
+		 */
+		suffix?: string | string[];
 		/** Sets the suffix in 12 px monospace, for a command. */
 		suffixMono?: boolean;
 		/** Title of the suffix: the whole command when the suffix is cut short. */
@@ -55,17 +58,9 @@
 	<span class="chip kind">{kind}</span>
 	{@render picker?.()}
 	{#if subject}<span class="subject">{subject}</span>{/if}
-	<h1>
-		{#if mono}<span class="m title-m">
-				{title}
-			</span>{:else}{title}{/if}{#if suffix && suffixMono}{' · '}<span
-				class="m suffix-m"
-				title={suffixTitle}
-			>
-				{suffix}
-			</span>{:else if suffix}{' '}<span class="suffix" title={suffixTitle}>· {suffix}</span>{/if}
-	</h1>
-	<CopyButton text={copyText} label={copyLabel} />
+	<!-- The h1 and the copy button touch, so the button stays on the line of the last word. -->
+	<!-- prettier-ignore -->
+	<div class="head"><h1>{#if mono}<span class="m title-m">{title}</span>{:else}{title}{/if}{#if suffix}{suffixMono ? ' · ' : ' '}<span class={suffixMono ? 'm suffix-m' : 'suffix'} title={suffixTitle}>{suffixMono ? '' : '· '}{#if typeof suffix === 'string'}{suffix}{:else}{#each suffix as part, i (i)}{i > 0 ? ' ' : ''}<span class={i < suffix.length - 1 ? 'part' : 'last'}>{part}</span>{/each}{/if}</span>{/if}</h1><CopyButton text={copyText} label={copyLabel} /></div>
 	<div class="spacer"></div>
 	{@render actions?.()}
 </div>
@@ -90,12 +85,32 @@
 		font-size: 14px;
 		font-weight: 500;
 	}
+	.head {
+		min-width: 0;
+		white-space: nowrap;
+	}
 	h1 {
+		display: inline;
 		margin: 0;
 		font-size: 14px;
 		font-weight: 400;
-		min-width: 0;
+		white-space: normal;
 		overflow-wrap: anywhere;
+	}
+	/* Takes the height of a line of the title and centres on it. */
+	.head > :global(.btn) {
+		margin: -3px 0 -3px 12px;
+		vertical-align: top;
+	}
+	/* A piece moves to the next line whole; only one wider than the line
+	   breaks. The last is text that does not break, as an inline block would
+	   let the copy button wrap alone. */
+	.part {
+		display: inline-block;
+		max-width: 100%;
+	}
+	.last {
+		white-space: nowrap;
 	}
 	.title-m {
 		font-size: 14px;
