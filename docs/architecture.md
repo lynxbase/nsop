@@ -1,0 +1,187 @@
+# Architecture
+
+nsop is one Go binary and one directory of files. The binary runs benchmarks
+(`nsop run`), imports their output (`nsop import`) and serves the site
+(`nsop serve`): a JSON API under `/api/v1` and the Svelte app embedded in the
+binary. [product.md](product.md) describes what the site shows;
+[design/](design/) holds the mockups.
+
+```
+LynxDB repo at a commit
+        │  nsop run        go test per benchmark, profiles, source capture
+        ▼
+   run bundle (a directory)
+        │  nsop import     parse output, index profiles, store sources
+        ▼
+   results store (a directory)
+        │  nsop serve      statistics, profile views, search
+        ▼
+   /api/v1 (JSON)  ──►  Svelte app
+```
+
+Micro benchmarks are served from the store. The Systems and Query screens are
+drawn from fixture data in the web app until their runner exists.
+
+## Results store
+
+The store is a directory tree with no database. Every file is written once,
+through a temporary name and a rename, and keys never depend on directory
+listing order, so the same layout can move to an object store.
+
+```
+<data>/
+  runs/<id>/
+    run.json          what was run, where and how; commits since the parent release   (runner)
+    benchmarks.json   one entry per go test call: output file, profiles, status       (runner)
+    log.txt           runner log, one "RFC3339 source message" line per event         (runner)
+    raw/NNNN.txt      go test output of one call                                      (runner)
+    profiles/NNNN.cpu.pprof, NNNN.mem.pprof                                           (runner)
+    results.json      benchmark × metric × sample rows                                (importer)
+    functions.json    functions of the run's profiles and captured files, for search  (importer)
+    sources.json      source path → blob hash                                         (importer)
+  blobs/<aa>/<sha256> source files, shared by all runs
+```
+
+`internal/model` defines every JSON file. A run id is the UTC start time and the
+short commit, `20261205T174702Z-e394d3a`, so ids sort by time and a commit can be
+run again. Everything the importer writes can be rebuilt from what the runner
+wrote (`nsop import --reindex`).
+
+### Bundle
+
+`nsop run` writes a bundle: the run directory as the runner leaves it, with the
+captured source files under `sources/<path>` instead of in `blobs/`. `nsop
+import <bundle>` copies it into the store, moves the sources into blobs and
+writes the derived files. `nsop run --data <dir>` does both.
+
+### Source capture
+
+Source shown on the site (benchmark code, profile source view, function
+locations) comes from the store, never from the network, so it is always the
+code of the run's commit.
+
+The runner builds test binaries with `-trimpath`. Profiles then name files by
+import path, which is also the key in `sources.json`:
+
+| Path | Origin | Read from on the runner | Link |
+|---|---|---|---|
+| `github.com/lynxbase/lynxdb/pkg/vec/hash.go` | the benchmarked module | the checkout | `github.com/lynxbase/lynxdb/blob/<commit>/pkg/vec/hash.go#L10` |
+| `github.com/klauspost/compress@v1.20.5/zstd/enc.go` | a dependency | the module cache | `github.com/klauspost/compress/blob/v1.20.5/zstd/enc.go#L10` for GitHub modules, else pkg.go.dev |
+| `runtime/proc.go` | the standard library | `GOROOT/src` | `github.com/golang/go/blob/go1.27.0/src/runtime/proc.go#L10` |
+
+The runner captures every file a profile names and every `_test.go` file of a
+package with benchmarks.
+
+### Runs, refs and "previous"
+
+- A **release** run has a version: the tag without `v` and `-stable`/`-lts`
+  (`v26.12.2.9-stable` → `26.12.2.9`, `v0.2.5` → `0.2.5`). A **nightly** is a
+  scheduled run on a branch. A **commit** run is anything else.
+- A **ref** in a URL or API call resolves to one run: a version or tag, a full
+  or short commit hash, a run id, or `latest` (the newest release with results).
+  When several runs match, the newest by start time with results wins.
+- Releases are ordered by release date. The **previous** run of a release is the
+  release before it; of a nightly, the nightly before it on the same branch; of a
+  commit run, the newest release among its ancestors (its `parent`).
+- Runs with status `queued`, `running` or `failed` have no results; they are
+  listed but are never a previous run or a point in a history.
+
+### Commit ranges
+
+`run.json` stores the commits between the run's commit and its parent release
+tag. The commits between two releases are the union of those lists along the
+parent chain, so Compare needs no git access. When head does not descend from
+base in the stored chain, the range is unknown and only the GitHub compare link
+is shown.
+
+A commit's type comes from its subject, by the rules of LynxDB's changelog:
+`type!:` is a backward incompatible change, `feat` a new feature, `perf` a
+performance improvement, `fix` a bug fix, anything else `other`. Lists show the
+first four; `other` commits are counted.
+
+## Statistics
+
+`internal/stats` follows benchstat (`golang.org/x/perf/benchmath`): the center
+of a sample is its median, the interval is the 95% confidence interval of the
+median, two samples differ when the Mann-Whitney U test gives p < 0.05, and a
+summary over benchmarks is the geometric mean of the medians. Units are tidied
+as benchstat does (`ns/op` → `sec/op`, `MB/s` → `B/s`) when rows are imported.
+
+A benchmark counts as faster or slower by its `sec/op` delta when that delta is
+significant. `ciPct` is the larger distance from the median to an interval
+bound, in percent of the median, as benchstat prints after `±`.
+
+## API
+
+All responses are JSON unless noted; [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts)
+is the contract and `internal/api` mirrors it. Errors are `{"error": "..."}`
+with a 4xx or 5xx status. `{ref}` is a run ref as above. Benchmarks are named by
+the `pkg` and `name` query parameters (`pkg/colstore/tokenfilter`,
+`BenchmarkPhrase/phrase`).
+
+| Method and path | Returns |
+|---|---|
+| `GET /api/v1/runs` | `RunsResponse`: every run, newest first |
+| `GET /api/v1/runs/{ref}` | `RunDetail`: metadata, summary against previous, benchmark table |
+| `GET /api/v1/runs/{ref}/benchmark?pkg=&name=` | `BenchmarkDetail` |
+| `GET /api/v1/runs/{ref}/profile?pkg=&name=&type=[&base=]` | `ProfileResponse`: call tree and functions; with `base`, both runs merged |
+| `GET /api/v1/runs/{ref}/profile/source?pkg=&name=&type=&func=` | `ProfileSourceResponse`: lines of one function with flat and cum |
+| `GET /api/v1/runs/{ref}/source?path=&start=&end=` | `SourceResponse` |
+| `GET /api/v1/compare?base=&head=&metric=` | `CompareResponse` |
+| `GET /api/v1/search?q=&in=&scope=&limit=` | `SearchResponse` |
+| `GET /api/v1/runs/{ref}/raw` | `text/plain`: all go test output of the run |
+| `GET /api/v1/runs/{ref}/log` | `text/plain`: runner log |
+| `GET /api/v1/runs/{ref}/csv` | `text/csv`: the benchmark table |
+| `GET /api/v1/runs/{ref}/profiles.zip` | every profile of the run |
+| `GET /api/v1/runs/{ref}/pprof?pkg=&name=&type=` | the `.pprof` file (`type` is `cpu`, `mem` or `mutex`) |
+| `GET /api/v1/compare/benchstat?base=&head=` | `text/plain`: the comparison in benchstat's format, all units |
+| `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
+| `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
+
+`type` of a profile view is a sample type: `cpu` reads the CPU profile,
+`alloc_space`, `alloc_objects` and `inuse_space` read the heap profile, `mutex`
+the mutex profile. `BenchmarkRow.profiles` lists the types a benchmark has.
+
+Search matches: `BenchmarkHit.matches` are ranges in `name`,
+`FunctionHit.matches` in `short`, `CommitHit.matches` in `commit.subject`.
+
+The server caches parsed runs, comparisons and profile trees in memory and
+rereads the list of runs when the store changes.
+
+## Routes
+
+The web app is a SvelteKit single-page app (static adapter, no server
+rendering). Every view state that the product description lists lives in the
+URL.
+
+| Route | Screen | Query parameters |
+|---|---|---|
+| `/` | Releases | `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
+| `/r/{ref}` | Release | `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
+| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view |
+| `/compare` | Compare | `base`, `head`, `metric`, `show` = all, changed, faster, slower |
+| `/systems/{suite}` | Systems | `scale`, `system`, `type`, `machine`, `metric`, `lynxdb`, `second` |
+| `/systems/{suite}/{query}` | Query | `scale`, `machine`, `lang` |
+| `/search` | Full search results | `q`, `scope`, `in` |
+
+In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
+path segment that begins with `Benchmark`:
+`/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkPhrase/phrase`. Each segment
+is percent-encoded.
+
+## Code layout
+
+```
+cmd/nsop            the binary: run, import, serve
+internal/model      types of the store's JSON files
+internal/store      the results store: layout, atomic writes, blobs, listing
+internal/bench      go test output → model.Results; benchmark functions in test files
+internal/stats      medians, intervals, comparisons, geomeans, benchstat text
+internal/profile    .pprof → call tree, functions, per-line source, diff, function index
+internal/source     source paths → files, snippets and links
+internal/release    git metadata for a run: tags, parent release, commits; commit types
+internal/runner     the micro runner
+internal/search     query syntax, matching and ranking
+internal/api        HTTP handlers and the Go side of the API types
+web                 SvelteKit app; web/embed.go embeds web/build
+```
