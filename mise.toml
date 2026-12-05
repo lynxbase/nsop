@@ -133,3 +133,6 @@ run = "tools/dist/image.sh"
 description = "Print the version this tree builds as"
 run = "tools/release/version.sh"
 
+[tasks.changelog]
+description = "Preview the notes of a release tagged at this commit"
+run = "tools/release/notes.sh"
