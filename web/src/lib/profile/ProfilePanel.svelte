@@ -271,9 +271,17 @@
 			mutex: 'contention time'
 		}[type]
 	);
+	/** The server scales the base side to the iterations of head; said when it is not about 1. */
+	const scaleNote = $derived.by(() => {
+		const s = diffProfile?.baseScale;
+		return s != null && Math.abs(s - 1) > 0.01
+			? ` Per operation: base scaled ×${s.toFixed(2)} to the iterations of head.`
+			: '';
+	});
 	const legendNote = $derived(
 		view === 'diff' && previous
-			? `Width is ${widthNote} in ${run.label}; colour is the change against ${previous.label}.`
+			? `Width is ${widthNote} in ${run.label}; colour is the change against ${previous.label}.` +
+					scaleNote
 			: `Width is ${widthNote}. Click a frame to zoom; the outlined frame matches the search.`
 	);
 
