@@ -20,8 +20,12 @@ LynxDB repo at a commit
    /api/v1 (JSON)  ──►  Svelte app
 ```
 
-Micro benchmarks are served from the store. The Systems and Query screens are
-drawn from fixture data in the web app until their runner exists.
+Micro benchmarks are served from the store. Suites have no runner yet, so no
+store has suite results: the Releases page and search show none, and
+`/systems` says that the store has no suite results. The dev server started
+with `VITE_SUITES_FIXTURE=1` draws the Systems and Query screens, the suite
+columns of the Releases page and the Systems group of search from fixture
+data in the web app; a build leaves the fixture out.
 
 ## Results store
 

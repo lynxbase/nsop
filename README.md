@@ -193,7 +193,9 @@ mise run web:dev       # web app with hot reload, proxies /api to :8080
 mise run ci            # what continuous integration runs
 ```
 
-Set `NSOP_API` to point the dev server at an API on another address. `mise tasks`
+Set `NSOP_API` to point the dev server at an API on another address.
+`VITE_SUITES_FIXTURE=1 mise run web:dev` shows suite results from fixture data in
+the web app, so that the Systems and Query screens can be seen. `mise tasks`
 lists every task, and [CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
 
 ```
@@ -214,6 +216,6 @@ nsop was written for [LynxDB](https://github.com/lynxbase/lynxdb), a log analyti
 database, to follow its releases and nightly builds. The benchmark names in this
 README come from LynxDB.
 
-One part of the web app is still specific to LynxDB: the Systems and Query screens
-compare it with other databases on JSONBench and ClickBench. They are drawn from
-fixture data in the web app and have no runner yet.
+Suites, which compare a project with other systems on one set of queries such as
+JSONBench or ClickBench, have no runner yet, so no store has suite results and the
+Systems section says so.
