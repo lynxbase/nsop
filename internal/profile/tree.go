@@ -60,7 +60,7 @@ func (p *Profile) Tree(t SampleType) (*Tree, error) {
 		return nil, err
 	}
 	b := newBuilder(p.module)
-	b.add(p, idx, false)
+	b.add(p, idx, false, nil)
 	return b.finish(p, t), nil
 }
 
@@ -91,8 +91,8 @@ func Diff(head, base *Profile, t SampleType, baseScale float64) (*Tree, error) {
 		return nil, err
 	}
 	b := newBuilder(head.module)
-	b.add(head, hidx, false)
-	b.add(base, bidx, true)
+	b.add(head, hidx, false, nil)
+	b.add(base, bidx, true, nil)
 	if baseScale != 1 {
 		b.scaleBase(baseScale)
 	}
@@ -171,7 +171,10 @@ func (b *builder) child(parent *Node, f int) *Node {
 	return n
 }
 
-func (b *builder) add(p *Profile, idx int, base bool) {
+// add aggregates the samples of p's value idx into the head or base values.
+// cut, when not nil, chooses the frames a sample counts with, or drops the
+// sample.
+func (b *builder) add(p *Profile, idx int, base bool, cut func([]frame) ([]frame, bool)) {
 	addTo := func(n *Node, v, s int64) {
 		if base {
 			n.BV += v
@@ -187,6 +190,12 @@ func (b *builder) add(p *Profile, idx int, base bool) {
 			continue
 		}
 		frames := stack(s)
+		if cut != nil {
+			var ok bool
+			if frames, ok = cut(frames); !ok {
+				continue
+			}
+		}
 		if len(frames) == 0 {
 			addTo(b.root, v, v)
 			continue

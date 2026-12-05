@@ -193,7 +193,7 @@ export interface BenchmarkDetail {
 	/** Sub-benchmark path after the parent, "phrase"; null for a benchmark without sub-benchmarks. */
 	sub: string | null;
 	test: SourceLink | null;
-	/** Functions under test, outermost first: the call chain below the benchmark in the CPU profile. */
+	/** Functions under test, outermost first: the call chain below the benchmark's timed loop in the CPU profile. */
 	measures: FunctionLink[];
 	/** The line of the test table that declares this sub-benchmark, when one is found. */
 	caseLine: { text: string; link: SourceLink } | null;

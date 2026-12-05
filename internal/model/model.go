@@ -210,9 +210,10 @@ type FunctionIndex struct {
 	Functions []FunctionEntry `json:"functions"`
 	// Measures holds, for each entry of Results.Benchmarks, the functions
 	// under test as indexes into Functions, outermost first: the call
-	// chain below the Benchmark function in the CPU profile, followed
-	// through the heaviest callee while it stays in the benchmarked module.
-	// Empty for a benchmark without a CPU profile.
+	// chain below the timed loop of the Benchmark function in the CPU
+	// profile (below the function itself when the loop is not found),
+	// followed through the heaviest callee while it stays in the
+	// benchmarked module. Empty for a benchmark without a CPU profile.
 	Measures [][]int `json:"measures"`
 }
 

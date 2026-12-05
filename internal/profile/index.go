@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lynxbase/nsop/internal/bench"
 	"github.com/lynxbase/nsop/internal/model"
 )
 
@@ -42,7 +43,11 @@ func IndexFunctions(run *model.Run, results *model.Results, open func(path strin
 		if file == "" {
 			continue
 		}
-		tree, err := cpuTree(open, file, module)
+		prof, err := openProfile(open, file, module)
+		if err != nil {
+			continue
+		}
+		tree, err := prof.Tree(CPU)
 		if err != nil {
 			continue
 		}
@@ -60,10 +65,7 @@ func IndexFunctions(run *model.Run, results *model.Results, open func(path strin
 				e.Uses = append(e.Uses, model.FunctionUse{Benchmark: i, FlatPct: percent(f.Flat, tree.Total), CumPct: cumPct})
 			}
 		}
-		parent, _, _ := strings.Cut(b.Name, "/")
-		for _, f := range tree.Measures(parent, path.Join(module, b.Package)) {
-			measures[i] = append(measures[i], tree.Functions[f].Name)
-		}
+		measures[i] = measuresOf(prof, tree, &b, module, source)
 	}
 
 	// Profiles name instantiations of a generic function by their type
@@ -105,17 +107,68 @@ func IndexFunctions(run *model.Run, results *model.Results, open func(path strin
 	return index, nil
 }
 
-func cpuTree(open func(path string) (io.ReadCloser, error), file, module string) (*Tree, error) {
+func openProfile(open func(path string) (io.ReadCloser, error), file, module string) (*Profile, error) {
 	r, err := open(file)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	p, err := Parse(r, module)
-	if err != nil {
-		return nil, err
+	return Parse(r, module)
+}
+
+// measuresOf returns the names of the functions under test of benchmark b
+// whose cpu profile is p, tree its call tree. They are the chain below the
+// timed loops of the Benchmark function when the sources show them and the
+// profile has samples in them, and Tree.Measures otherwise.
+func measuresOf(p *Profile, tree *Tree, b *model.Benchmark, module string, source func(path string) ([]byte, error)) []string {
+	parent, sub, _ := strings.Cut(b.Name, "/")
+	var chain []int
+	if timed := timedTree(p, b, parent, sub, source); timed != nil {
+		tree, chain = timed, timed.Chain()
+	} else {
+		chain = tree.Measures(parent, path.Join(module, b.Package))
 	}
-	return p.Tree(CPU)
+	names := make([]string, len(chain))
+	for i, f := range chain {
+		names[i] = tree.Functions[f].Name
+	}
+	return names
+}
+
+// timedTree returns p.TimedTree of the timed loops of benchmark b, or nil
+// when they are not found or hold no sample.
+func timedTree(p *Profile, b *model.Benchmark, parent, sub string, source func(path string) ([]byte, error)) *Tree {
+	if b.Test == nil {
+		return nil
+	}
+	files := make(map[string][]byte)
+	for _, name := range p.testFiles(path.Dir(b.Test.File), b.Test.File) {
+		if src, err := source(name); err == nil {
+			files[name] = src
+		}
+	}
+	loops, err := bench.TimedLoops(files, parent, sub)
+	if err != nil || len(loops) == 0 {
+		return nil
+	}
+	t, err := p.TimedTree(loops)
+	if err != nil {
+		return nil
+	}
+	return t
+}
+
+// testFiles returns file and the _test.go files in directory dir that
+// functions of the profile are declared in: the files that can hold the
+// helpers a benchmark runs its loop in.
+func (p *Profile) testFiles(dir, file string) []string {
+	files := []string{file}
+	for _, f := range p.p.Function {
+		if path.Dir(f.Filename) == dir && strings.HasSuffix(f.Filename, "_test.go") && !slices.Contains(files, f.Filename) {
+			files = append(files, f.Filename)
+		}
+	}
+	return files
 }
 
 func percent(v, total int64) float64 {
