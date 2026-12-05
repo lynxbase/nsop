@@ -172,9 +172,9 @@ func importPath(sym string) string {
 // with suite:, or with neither words nor filters matches nothing; in: is
 // ignored.
 //
-// Hits are ranked by how their words matched: whole parts before prefixes
-// before pieces, the displayed name before other fields, fewer skipped parts
-// first. Ties go to benchmarks whose name has more parts equal to a word, then
+// Hits are ranked by how their words matched: the displayed name before other
+// fields, then whole parts before prefixes before pieces, then fewer skipped
+// parts. Ties go to benchmarks whose name has more parts equal to a word, then
 // to shorter names; to functions with samples and the higher cum
 // percentage; to newer commits.
 func (c *Corpus) Search(q Query, scope Scope, limit int) Result {
@@ -202,17 +202,17 @@ func (c *Corpus) Search(q Query, scope Scope, limit int) Result {
 
 // score sums how the words of a query matched one document; smaller is better.
 type score struct {
-	kind  int // sum of the match kinds
 	other int // words matched outside the displayed name
+	kind  int // sum of the match kinds
 	skips int
 }
 
 func (s score) add(t score) score {
-	return score{s.kind + t.kind, s.other + t.other, s.skips + t.skips}
+	return score{other: s.other + t.other, kind: s.kind + t.kind, skips: s.skips + t.skips}
 }
 
 func compareScores(a, b score) int {
-	return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.other, b.other), cmp.Compare(a.skips, b.skips))
+	return cmp.Or(cmp.Compare(a.other, b.other), cmp.Compare(a.kind, b.kind), cmp.Compare(a.skips, b.skips))
 }
 
 type candidate struct {
@@ -223,17 +223,14 @@ type candidate struct {
 
 // word returns the best match of w in the fields of d.
 func (m *matcher) word(d *doc, w *word) (score, bool) {
+	if kind, skips, ok := m.match(&d.shown, w, false); ok {
+		return score{kind: kind, skips: skips}, true
+	}
 	var best score
 	found := false
-	if kind, skips, ok := m.match(&d.shown, w, false); ok {
-		best, found = score{kind: kind, skips: skips}, true
-		if kind == kindWhole && skips == 0 {
-			return best, true
-		}
-	}
 	for i := range d.others {
 		if kind, skips, ok := m.match(&d.others[i], w, false); ok {
-			s := score{kind: kind, other: 1, skips: skips}
+			s := score{other: 1, kind: kind, skips: skips}
 			if !found || compareScores(s, best) < 0 {
 				best, found = s, true
 			}

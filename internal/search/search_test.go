@@ -189,11 +189,11 @@ func TestSearchPhrase(t *testing.T) {
 	}
 
 	all := c.Search(Parse("phrase"), ScopeBenchmarks, 10)
-	// A whole part in a file name ranks before a prefix in the name.
-	if got, want := ids(all.Benchmarks), []int{bPhrase, bSlop, bPrefix, bSpan, bPhrasesIndex}; !reflect.DeepEqual(got, want) {
+	// A prefix in the name ranks before a whole part in a file name.
+	if got, want := ids(all.Benchmarks), []int{bPhrase, bSlop, bPrefix, bPhrasesIndex, bSpan}; !reflect.DeepEqual(got, want) {
 		t.Errorf("all benchmarks = %v, want %v", got, want)
 	}
-	if m := all.Benchmarks[3].Matches; len(m) != 0 {
+	if m := all.Benchmarks[4].Matches; len(m) != 0 {
 		t.Errorf("BenchmarkSpan matched through its file, matches = %v, want none", m)
 	}
 	if all.Counts != r.Counts || len(all.Functions) != 0 || len(all.Commits) != 0 {
@@ -216,7 +216,7 @@ func TestSearch(t *testing.T) {
 		{"tokenfilter span", []int{bSpan}, []int{fSpan}, []int{}},
 		{"lynxdb vec", []int{}, []int{fHashSetAdd}, []int{}},
 		{"pkg:tokenfilter", []int{bSpan, bSlop, bPhrasesIndex, bPhrase, bPrefix}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
-		{"pkg:colstore phrase", []int{bPhrase, bSlop, bPrefix, bSpan, bPhrasesIndex}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
+		{"pkg:colstore phrase", []int{bPhrase, bSlop, bPrefix, bPhrasesIndex, bSpan}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
 		{"pkg:vec", []int{bHashSet}, []int{fHashSetAdd}, []int{}},
 		{"func:span", []int{bSlop, bPhrase, bPrefix}, []int{fSpan}, []int{}},
 		{"func:indexbyte", []int{bPhrase, bHashSet}, []int{fIndexByte}, []int{}},
@@ -303,7 +303,7 @@ func TestRanking(t *testing.T) {
 		{ID: 2, SHA: "cccc", Subject: "Set add in c", Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)},
 	})
 	r := c.Search(Parse("setadd"), ScopeAll, 10)
-	if got, want := ids(r.Benchmarks), []int{5, 4, 3, 2, 1, 0}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(r.Benchmarks), []int{5, 4, 2, 1, 0, 3}; !reflect.DeepEqual(got, want) {
 		t.Errorf("benchmarks = %v, want %v", got, want)
 	}
 	if got, want := ids(r.Functions), []int{2, 1, 0}; !reflect.DeepEqual(got, want) {
