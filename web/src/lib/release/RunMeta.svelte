@@ -164,10 +164,11 @@
 		margin-bottom: 8px;
 		overflow-wrap: anywhere;
 	}
+	/* The figures wrap as whole items, each line starting at the left edge. */
 	.figures {
 		display: flex;
 		align-items: baseline;
-		gap: 8px;
+		gap: 8px 20px;
 		margin-top: 4px;
 		flex-wrap: wrap;
 	}
@@ -179,9 +180,6 @@
 		align-items: baseline;
 		gap: 8px;
 		white-space: nowrap;
-	}
-	.small {
-		margin-left: 12px;
 	}
 	.small .m {
 		font-size: 14px;
