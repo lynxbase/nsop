@@ -1,0 +1,175 @@
+<!--
+	The meta block of the Release screen: what was run and where, and the
+	summary against the previous run. A run that is not ok shows its status
+	and failure text in place of (or, when partial, above) the summary.
+-->
+<script lang="ts">
+	import type { RunDetail } from '#lib/api/types.ts';
+	import { formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
+	import { compareUrl } from '#lib/url.ts';
+	import Chip from '#lib/ui/Chip.svelte';
+	import MetaItem from '#lib/ui/MetaItem.svelte';
+	import MetaList from '#lib/ui/MetaList.svelte';
+
+	let { detail }: { detail: RunDetail } = $props();
+
+	const run = $derived(detail.run);
+	const previous = $derived(detail.previous);
+	const summary = $derived(detail.summary);
+	const tagUrl = $derived(
+		run.tag && detail.repo.url ? `${detail.repo.url}/releases/tag/${run.tag}` : null
+	);
+	const compareWithPrevious = $derived(
+		compareUrl(previous ? { base: previous.ref, head: run.ref } : { head: run.ref })
+	);
+
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+	const duration = $derived(
+		[
+			run.durationSec === null ? null : formatDuration(run.durationSec),
+			run.packages > 0 ? plural(run.packages, 'package') : null,
+			run.benchmarksExpected > run.benchmarks
+				? `${run.benchmarks} of ${plural(run.benchmarksExpected, 'benchmark')}`
+				: run.benchmarks > 0
+					? plural(run.benchmarks, 'benchmark')
+					: null
+		]
+			.filter((s) => s !== null)
+			.join(' · ') || '–'
+	);
+	const trigger = $derived([run.trigger, run.triggeredBy].filter((s) => s).join(' · ') || '–');
+	const cpu = $derived([run.machine.cpu, run.machine.type].filter((s) => s).join(' · '));
+
+	function tone(pct: number | null): string {
+		if (pct === null || Math.abs(pct) < 0.05) return '';
+		return pct < 0 ? 'good' : 'bad';
+	}
+
+	const change = (pct: number | null) => (pct === null ? 'n/a' : formatDelta(pct, '−'));
+
+	/** Shares of the faster, unchanged and slower benchmarks, in percent. */
+	const bar = $derived.by(() => {
+		if (!summary) return null;
+		const total = summary.faster + summary.unchanged + summary.slower;
+		if (total === 0) return null;
+		return [summary.faster, summary.unchanged, summary.slower].map((n) => (n / total) * 100);
+	});
+</script>
+
+<div class="blocks">
+	<MetaList>
+		<MetaItem label={run.kind === 'release' ? 'Release' : 'Run'}>
+			{#if tagUrl}<a href={tagUrl}>{run.label}</a>{:else}{run.label}{/if}
+			{#if previous}
+				<span class="muted">· previous <a href={compareWithPrevious}>{previous.label}</a></span>
+			{/if}
+		</MetaItem>
+		<MetaItem label="Commit">
+			{#if run.commitUrl}
+				<a class="m" href={run.commitUrl}>{run.commit.slice(0, 12)}</a>
+			{:else}
+				<span class="m">{run.commit.slice(0, 12)}</span>
+			{/if}
+		</MetaItem>
+		{#if run.kind === 'release'}
+			<MetaItem label="Released">{formatTimestamp(run.date)}</MetaItem>
+		{:else}
+			<MetaItem label="Started">{formatTimestamp(run.startedAt)}</MetaItem>
+		{/if}
+		<MetaItem label="Triggered by">{trigger}</MetaItem>
+		<MetaItem label="Runner">
+			<span class="m">{run.runner.name}</span>
+			{#if run.runner.note}<span class="muted">· {run.runner.note}</span>{/if}
+		</MetaItem>
+	</MetaList>
+	<MetaList>
+		<MetaItem label="Go">
+			<span class="m">{run.go.version} {run.go.goos}/{run.go.goarch}</span>
+		</MetaItem>
+		<MetaItem label="CPU">{cpu}</MetaItem>
+		<MetaItem label="GOMAXPROCS"><span class="m">{run.gomaxprocs}</span></MetaItem>
+		<MetaItem label="Flags"><span class="m">{run.flags}</span></MetaItem>
+		<MetaItem label="Duration">{duration}</MetaItem>
+	</MetaList>
+	<div class="summary">
+		{#if run.status !== 'ok'}
+			<div class="status">
+				<Chip status={run.status} />
+				{#if run.failure}<span>{run.failure}</span>{/if}
+			</div>
+		{/if}
+		{#if summary && bar}
+			<div class="muted">Against {summary.base.label} · benchstat, p &lt; {summary.alpha}</div>
+			<div class="figures">
+				<span class="m big {tone(summary.geomean.secPerOp)}">
+					{change(summary.geomean.secPerOp)}
+				</span><span class="muted">geomean sec/op</span>
+				<span class="m small">{change(summary.geomean.bytesPerOp)}</span><span class="muted">
+					B/op
+				</span>
+				<span class="m small">{change(summary.geomean.allocsPerOp)}</span><span class="muted">
+					allocs/op
+				</span>
+			</div>
+			<div
+				class="bar"
+				role="img"
+				aria-label="{summary.faster} faster, {summary.unchanged} no change, {summary.slower} slower"
+			>
+				<div style:width="{bar[0]}%" style:background="#137333"></div>
+				<div style:width="{bar[1]}%" style:background="#dadce0"></div>
+				<div style:width="{bar[2]}%" style:background="#b3261e"></div>
+			</div>
+			<div class="counts">
+				<span><span class="m good">{summary.faster}</span> faster</span>
+				<span><span class="m">{summary.unchanged}</span> no change</span>
+				<span><span class="m bad">{summary.slower}</span> slower</span>
+				<a class="other" href={compareUrl({ head: run.ref })}>Compare with another release</a>
+			</div>
+		{:else if run.status === 'ok' || run.status === 'partial'}
+			<div class="muted">No previous run to compare with.</div>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.summary {
+		font-size: 12px;
+	}
+	.status {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-bottom: 8px;
+		overflow-wrap: anywhere;
+	}
+	.figures {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-top: 4px;
+		flex-wrap: wrap;
+	}
+	.big {
+		font-size: 22px;
+	}
+	.small {
+		font-size: 14px;
+		margin-left: 12px;
+	}
+	.bar {
+		display: flex;
+		height: 8px;
+		border-radius: 2px;
+		overflow: hidden;
+		margin: 6px 0 8px;
+	}
+	.counts {
+		display: flex;
+		gap: 16px;
+		flex-wrap: wrap;
+	}
+	.other {
+		margin-left: auto;
+	}
+</style>
