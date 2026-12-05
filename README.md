@@ -218,4 +218,5 @@ README come from LynxDB.
 
 Suites, which compare a project with other systems on one set of queries such as
 JSONBench or ClickBench, have no runner yet, so no store has suite results and the
-Systems section says so.
+Systems section says so. [docs/suites.md](docs/suites.md) specifies how a
+repository will declare and run them.

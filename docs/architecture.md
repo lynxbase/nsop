@@ -26,6 +26,7 @@ store has suite results: the Releases page and search show none, and
 with `VITE_SUITES_FIXTURE=1` draws the Systems and Query screens, the suite
 columns of the Releases page and the Systems group of search from fixture
 data in the web app; a build leaves the fixture out.
+[suites.md](suites.md) specifies suites.
 
 ## Results store
 
@@ -330,6 +331,7 @@ internal/stats      medians, intervals, comparisons, geomeans, benchstat text
 internal/profile    .pprof → call tree, functions, per-line source, diff, function index
 internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
+internal/suite      suite formats: nsop.toml, result.json, suite.json; environment identity, matching, imports
 internal/runner     the micro runner
 internal/importer   bundle → store: validation, source blobs, derived files, reindex
 internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, caches
