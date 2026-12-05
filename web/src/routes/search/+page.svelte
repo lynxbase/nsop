@@ -12,7 +12,6 @@
 	import RunPicker from '#lib/ui/RunPicker.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
-	import { untrack } from 'svelte';
 
 	/** Results per group, the most the page lists. */
 	const limit = 200;
@@ -45,8 +44,7 @@
 			return;
 		}
 		const controller = new AbortController();
-		// Untracked: the client counts requests in flight in state of its own.
-		untrack(() => search({ q: text, in: ref, limit }, { signal: controller.signal })).then(
+		search({ q: text, in: ref, limit }, { signal: controller.signal }).then(
 			(res) => {
 				answer = { q: text, res, groups: searchGroups(res, searchSystems(res.parsed, limit)) };
 			},
@@ -59,7 +57,7 @@
 
 	$effect(() => {
 		const controller = new AbortController();
-		untrack(() => getRuns({ signal: controller.signal })).then(
+		getRuns({ signal: controller.signal }).then(
 			(r) => (runs = r.runs),
 			() => {}
 		);
