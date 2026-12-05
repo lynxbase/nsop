@@ -1,0 +1,102 @@
+package profile
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// shape renders a tree as "name v/s" lines indented by depth.
+func shape(tr *Tree) string {
+	var b strings.Builder
+	var walk func(n *Node, depth int)
+	walk = func(n *Node, depth int) {
+		name := "root"
+		if n.F >= 0 {
+			name = tr.Functions[n.F].Short
+		}
+		b.WriteString(strings.Repeat("  ", depth) + name + " " + itoa(n.V) + "/" + itoa(n.S))
+		if n.BV != 0 || n.BS != 0 {
+			b.WriteString(" base " + itoa(n.BV) + "/" + itoa(n.BS))
+		}
+		b.WriteString("\n")
+		for _, c := range n.C {
+			walk(c, depth+1)
+		}
+	}
+	walk(tr.Root, 0)
+	return b.String()
+}
+
+func itoa(v int64) string { return strconv.FormatInt(v, 10) }
+
+func function(t *testing.T, tr *Tree, name string) Function {
+	t.Helper()
+	for _, f := range tr.Functions {
+		if f.Name == name {
+			return f
+		}
+	}
+	t.Fatalf("no function %s", name)
+	return Function{}
+}
+
+// callTree is a cpu profile with an inlined call and recursion:
+//
+//	tRunner -> Run -> inlined     10
+//	tRunner -> Run -> walk -> walk 5
+//	tRunner -> Run                 3
+func callTree() *fakeProfile {
+	f := newFakeProfile("cpu", "nanoseconds")
+	f.fn("testing.tRunner", "testing/testing.go", 1)
+	f.fn(module+"/a.Run", module+"/a/a.go", 3)
+	f.fn(module+"/a.inlined", module+"/a/a.go", 20)
+	f.fn(module+"/a.walk", module+"/a/a.go", 30)
+	main := f.loc("testing.tRunner:5")
+	inl := f.loc(module+"/a.inlined:21", module+"/a.Run:4")
+	run := f.loc(module + "/a.Run:5")
+	walkOuter := f.loc(module + "/a.walk:32")
+	walkInner := f.loc(module + "/a.walk:31")
+	runSelf := f.loc(module + "/a.Run:6")
+	f.sample(10, inl, main)
+	f.sample(5, walkInner, walkOuter, run, main)
+	f.sample(3, runSelf, main)
+	return f
+}
+
+func TestTreeInlinedAndRecursive(t *testing.T) {
+	tr, err := callTree().parse(t).Tree(CPU)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `root 18/0
+  testing.tRunner 18/0
+    a.Run 18/3
+      a.inlined 10/10
+      a.walk 5/0
+        a.walk 5/5
+`
+	if got := shape(tr); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
+	}
+	if tr.Total != 18 || tr.DurationNs != 2e9 || tr.SampleHz != 100 {
+		t.Errorf("total %d, duration %d, hz %d", tr.Total, tr.DurationNs, tr.SampleHz)
+	}
+	for _, c := range []struct {
+		name      string
+		flat, cum int64
+	}{
+		{"testing.tRunner", 0, 18},
+		{module + "/a.Run", 3, 18},
+		{module + "/a.inlined", 10, 10},
+		{module + "/a.walk", 5, 5},
+	} {
+		f := function(t, tr, c.name)
+		if f.Flat != c.flat || f.Cum != c.cum {
+			t.Errorf("%s: flat %d cum %d, want %d %d", c.name, f.Flat, f.Cum, c.flat, c.cum)
+		}
+	}
+	if tr.Functions[0].Name != module+"/a.inlined" {
+		t.Errorf("first function %s, want the largest flat", tr.Functions[0].Name)
+	}
+}
