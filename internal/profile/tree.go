@@ -64,6 +64,26 @@ func (p *Profile) Tree(t SampleType) (*Tree, error) {
 	return b.finish(p, t), nil
 }
 
+// Diff merges two profiles of the same type into one tree. Values of head
+// fill V, S, Flat and Cum; values of base fill BV, BS, BaseFlat and BaseCum.
+// A node or function one side lacks has 0 there. Values are not normalised.
+func Diff(head, base *Profile, t SampleType) (*Tree, error) {
+	hidx, err := head.mustValueIndex(t)
+	if err != nil {
+		return nil, err
+	}
+	bidx, err := base.mustValueIndex(t)
+	if err != nil {
+		return nil, err
+	}
+	b := newBuilder(head.module)
+	b.add(head, hidx, false)
+	b.add(base, bidx, true)
+	tree := b.finish(head, t)
+	tree.BaseTotal = b.root.BV
+	return tree, nil
+}
+
 type childKey struct {
 	parent *Node
 	f      int

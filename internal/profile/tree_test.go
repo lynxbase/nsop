@@ -100,3 +100,40 @@ func TestTreeInlinedAndRecursive(t *testing.T) {
 		t.Errorf("first function %s, want the largest flat", tr.Functions[0].Name)
 	}
 }
+
+func TestDiff(t *testing.T) {
+	head := callTree()
+	base := newFakeProfile("cpu", "nanoseconds")
+	base.fn("testing.tRunner", "testing/testing.go", 1)
+	base.fn(module+"/a.Run", module+"/a/a.go", 3)
+	base.fn(module+"/a.gone", module+"/a/a.go", 40)
+	main := base.loc("testing.tRunner:5")
+	base.sample(20, base.loc(module+"/a.gone:41"), base.loc(module+"/a.Run:7"), main)
+	base.sample(4, base.loc(module+"/a.Run:6"), main)
+
+	tr, err := Diff(head.parse(t), base.parse(t), CPU)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `root 18/0 base 24/0
+  testing.tRunner 18/0 base 24/0
+    a.Run 18/3 base 24/4
+      a.gone 0/0 base 20/20
+      a.inlined 10/10
+      a.walk 5/0
+        a.walk 5/5
+`
+	if got := shape(tr); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
+	}
+	if tr.Total != 18 || tr.BaseTotal != 24 {
+		t.Errorf("totals %d %d", tr.Total, tr.BaseTotal)
+	}
+	run := function(t, tr, module+"/a.Run")
+	if run.Flat != 3 || run.Cum != 18 || run.BaseFlat != 4 || run.BaseCum != 24 {
+		t.Errorf("a.Run %+v", run)
+	}
+	if f := function(t, tr, module+"/a.gone"); f.Flat != 0 || f.BaseFlat != 20 {
+		t.Errorf("a.gone %+v", f)
+	}
+}
