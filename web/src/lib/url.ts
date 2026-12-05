@@ -10,10 +10,12 @@ export type ParamUpdates = Record<string, ParamValue>;
 
 // --- reading parameters ---------------------------------------------------------
 
-type Search = URL | URLSearchParams;
+/** A URL, such as page.url, or its search parameters. */
+type Search = { readonly searchParams: Params } | Params;
+type Params = { get(key: string): string | null };
 
-function params(from: Search): URLSearchParams {
-	return from instanceof URL ? from.searchParams : from;
+function params(from: Search): Params {
+	return 'searchParams' in from ? from.searchParams : from;
 }
 
 /** Typed readers of query parameters, each with a default for a missing or invalid value. */
@@ -71,7 +73,10 @@ function setAll(search: URLSearchParams, updates: ParamUpdates) {
  * kept, for links such as tabs. Pass null for a parameter at its default so
  * the URL stays short.
  */
-export function withParams(url: URL, updates: ParamUpdates): string {
+export function withParams(
+	url: { readonly pathname: string; readonly search: string; readonly hash: string },
+	updates: ParamUpdates
+): string {
 	const search = new URLSearchParams(url.search);
 	setAll(search, updates);
 	return url.pathname + query(search) + url.hash;
