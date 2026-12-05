@@ -368,7 +368,7 @@ func (r *run) discover(ctx context.Context, p *testPackage) {
 		stdout.Reset()
 		stderr, err := r.test(p, &stdout,
 			"-test.run", "^$", "-test.bench", leafPattern(top), "-test.benchtime", "1x",
-			"-test.timeout", r.opts.Timeout.String())
+			"-test.timeout", r.opts.Timeout.String(), "-test.v")
 		d := parseDiscovery(stdout.Bytes(), r.env.gomaxprocs)
 		for _, name := range d.leaves {
 			r.leaves = append(r.leaves, leaf{pkg: p, name: name})
@@ -439,6 +439,9 @@ func (r *run) measureLeaf(l leaf) model.ManifestEntry {
 	if r.opts.MutexProfile {
 		e.Profiles["mutex"] = "profiles/" + n + ".mutex.pprof"
 	}
+	// With -test.v go test prints a result line whole once the benchmark
+	// has run; without it a benchmark that writes to stdout splits the
+	// line between the name and the numbers.
 	args := []string{
 		"-test.run", "^$",
 		"-test.bench", leafPattern(l.name),
@@ -448,6 +451,7 @@ func (r *run) measureLeaf(l leaf) model.ManifestEntry {
 		"-test.timeout", r.opts.Timeout.String(),
 		"-test.cpuprofile", r.bundlePath(e.Profiles["cpu"]),
 		"-test.memprofile", r.bundlePath(e.Profiles["mem"]),
+		"-test.v",
 	}
 	if r.opts.MutexProfile {
 		args = append(args, "-test.mutexprofile", r.bundlePath(e.Profiles["mutex"]))

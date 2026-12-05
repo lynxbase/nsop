@@ -80,6 +80,26 @@ FAIL
 	if d := parseDiscovery([]byte("BenchmarkHash-1 \t 1\t 1250 ns/op\n"), 1); !slices.Equal(d.leaves, []string{"BenchmarkHash-1"}) {
 		t.Errorf("with GOMAXPROCS 1 leaves %q, want the name as printed", d.leaves)
 	}
+
+	// -test.v prints a bare name before each benchmark runs and the
+	// messages of a failed one before its --- FAIL line.
+	verbose := `BenchmarkHash
+BenchmarkHash/good
+report printed by the benchmark
+BenchmarkHash/good-12         	       1	       167.0 ns/op
+BenchmarkHash/bad
+    hash_test.go:40: boom
+--- FAIL: BenchmarkHash/bad
+--- FAIL: BenchmarkHash
+FAIL
+`
+	d = parseDiscovery([]byte(verbose), 12)
+	if !slices.Equal(d.leaves, []string{"BenchmarkHash/good"}) || !slices.Equal(d.failed, []string{"BenchmarkHash/bad"}) {
+		t.Errorf("verbose: leaves %q failed %q", d.leaves, d.failed)
+	}
+	if got := failureLine([]byte(verbose), nil, nil); got != "hash_test.go:40: boom" {
+		t.Errorf("verbose: failureLine = %q", got)
+	}
 }
 
 func TestDiskPath(t *testing.T) {

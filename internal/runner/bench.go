@@ -185,8 +185,9 @@ func countResults(stdout []byte, name string, procs int) int {
 var errTimedOut = errors.New("timed out")
 
 // failureLine returns one line saying why a go test call failed: the
-// timeout, else the panic, else the message under the first --- FAIL line,
-// else the exit status.
+// timeout, else the panic, else the message of the first failed benchmark,
+// else the exit status. With -test.v the message lines come before the
+// --- FAIL line, without it after.
 func failureLine(stdout, stderr []byte, err error) string {
 	if errors.Is(err, errTimedOut) {
 		return err.Error()
@@ -198,25 +199,35 @@ func failureLine(stdout, stderr []byte, err error) string {
 			}
 		}
 	}
-	var failLine string
-	for line := range strings.Lines(string(stdout)) {
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(trimmed, "--- FAIL: "):
-			if failLine == "" {
-				failLine = trimmed
-			}
-		case failLine != "" && trimmed != "" && trimmed != "FAIL":
-			return trimmed
+	lines := strings.Split(string(stdout), "\n")
+	for i, line := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--- FAIL: ") {
+			continue
 		}
-	}
-	if failLine != "" {
-		return failLine
+		j := i
+		for j > 0 && isMessage(lines[j-1]) {
+			j--
+		}
+		if j < i {
+			return strings.TrimSpace(lines[j])
+		}
+		for _, next := range lines[i+1:] {
+			if isMessage(next) {
+				return strings.TrimSpace(next)
+			}
+		}
+		return strings.TrimSpace(line)
 	}
 	if err != nil {
 		return err.Error()
 	}
 	return ""
+}
+
+// isMessage reports whether a line of go test output is an indented
+// b.Log or b.Error message.
+func isMessage(line string) bool {
+	return strings.HasPrefix(line, "    ") && !strings.Contains(line, "--- ")
 }
 
 // firstLine returns the first line of compiler output that is not a
