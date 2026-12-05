@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-	import { formatPct, formatProfileValue } from '#lib/format.ts';
+	import { formatDelta, formatPct, formatProfileValue } from '#lib/format.ts';
 	import {
 		changeColor,
 		changeLevel,
@@ -380,7 +380,7 @@
 			rows.push([
 				'change',
 				`${d >= 0 ? '+' : '-'}${fmt(Math.abs(d))}` +
-					(bv > 0 ? ` (${d >= 0 ? '+' : '-'}${formatPct(Math.abs(d / bv) * 100)})` : ', new')
+					(bv > 0 ? ` (${formatDelta((d / bv) * 100)})` : ', new')
 			]);
 		} else {
 			rows.push(['total', `${fmt(v)} · ${share(v)}`]);
