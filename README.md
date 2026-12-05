@@ -7,6 +7,8 @@ every version, comparisons between versions, branches and commits, flame graphs 
 the source code of each benchmark. The name is `ns/op`, the unit `go test -bench`
 prints for the time of one operation.
 
+![A release with its benchmarks, one benchmark with its history, flame graph and source, a profile diff, a comparison of two versions and the search panel](docs/assets/nsop-demo.gif)
+
 ## Quick start
 
 ```sh
