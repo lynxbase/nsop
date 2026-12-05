@@ -182,6 +182,15 @@ export function customText(c: { unit: string; value: number }): { value: string;
 	return { value: formatPlain(c.value), unit: c.unit };
 }
 
+/** Custom metrics the table cell shows before "+N"; the Benchmark page shows all. */
+export const customShown = 2;
+
+/** A custom metric as one string: "312 values". */
+export function customLabel(c: { unit: string; value: number }): string {
+	const t = customText(c);
+	return `${t.value} ${t.unit}`;
+}
+
 /** Number of releases the sparkline covers. */
 export const historyLength = 6;
 

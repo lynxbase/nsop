@@ -16,6 +16,8 @@
 	import GroupRow from '#lib/ui/GroupRow.svelte';
 	import Sparkline from '#lib/ui/Sparkline.svelte';
 	import {
+		customLabel,
+		customShown,
 		customText,
 		filesText,
 		nameParts,
@@ -111,9 +113,11 @@
 					{#each rows as b (b.name)}
 						{@const name = nameParts(b)}
 						<tr>
-							<td class="l">
+							<td class="l wrap">
 								<a href={benchmarkUrl(ref, group.pkg, b.name)}>
-									{name.parent}<span class="rest">{name.rest}</span>
+									{name.parent}<span class="rest">
+										{#each name.rest.split(/(?=\/)/) as s, i (i)}<wbr />{s}{/each}
+									</span>
 								</a>
 							</td>
 							{#if visible.has('n')}<td class="muted">{b.n}</td>{/if}
@@ -129,12 +133,23 @@
 								<td>{b.allocsPerOp === null ? '' : formatPlain(b.allocsPerOp)}</td>
 							{/if}
 							{#if visible.has('custom')}
-								<td class="l">
-									{#each b.custom as c, i (c.unit)}
+								{@const more = b.custom.slice(customShown)}
+								{@const shown = b.custom.slice(0, customShown)}
+								<td class="l wrap">
+									{#each shown as c, i (c.unit)}
 										{@const t = customText(c)}
-										{#if i > 0}<span class="muted">·</span>{/if}
-										{t.value} <span class="muted">{t.unit}</span>
+										{@const sep = i < shown.length - 1 ? ' ·' : ''}
+										{#if i > 0}{' '}{/if}<span class="metric">
+											{t.value} <span class="muted">{t.unit}{sep}</span>
+										</span>
 									{/each}
+									{#if more.length > 0}
+										{' '}<span class="muted metric" title={b.custom.map(customLabel).join('\n')}>
+											<span aria-hidden="true">+{more.length}</span><span class="sr">
+												and {more.map(customLabel).join(', ')}
+											</span>
+										</span>
+									{/if}
 								</td>
 							{/if}
 							{#if visible.has('delta')}
@@ -196,5 +211,30 @@
 	}
 	.arrow {
 		margin-left: 3px;
+	}
+	/* Long names break at their slashes and custom metrics between metrics,
+	   so the table fits 1440 px on runs with long names and many metrics.
+	   Narrower screens scroll the table in its box instead. */
+	@media (min-width: 1200px) {
+		.t td.wrap {
+			white-space: normal;
+		}
+	}
+	/* Chrome breaks at <wbr> even in nowrap text, so the breaks go too. */
+	@media (max-width: 1199.98px) {
+		wbr {
+			display: none;
+		}
+	}
+	.metric {
+		white-space: nowrap;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>
