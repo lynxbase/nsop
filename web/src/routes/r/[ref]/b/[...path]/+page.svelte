@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, getBenchmark, getRun, getRuns } from '#lib/api/client.ts';
 	import type { BenchmarkDetail, RunSummary } from '#lib/api/types.ts';
@@ -213,29 +213,61 @@
 		return current;
 	}
 
-	/** A click on the tab already in the URL scrolls back to its section. */
+	/**
+	 * The section to scroll to once the URL and the benchmark are there: the
+	 * tab of a click on the tab bar, or the tab the page opened with. Back,
+	 * Forward and other parameters never set it.
+	 */
+	let landOn: { tab: Tab; behavior: ScrollBehavior } | null = null;
+
+	afterNavigate((nav) => {
+		if (nav.type !== 'enter' && nav.type !== 'link' && nav.type !== 'goto') return;
+		// Only the navigation that mounts the page; later ones keep the scroll.
+		if (nav.from?.route.id === nav.to?.route.id) return;
+		if (tab !== 'overview') landOn = { tab, behavior: 'instant' };
+	});
+
 	function onTabClick(e: MouseEvent) {
 		const a = (e.target as Element).closest('a');
 		if (!a) return;
 		const t = param.oneOf(new URL(a.href), 'tab', tabKeys, 'overview');
+		inView = null;
 		if (t === tab) scrollToSection(t, 'smooth');
+		else landOn = { tab: t, behavior: 'smooth' };
 	}
 
-	// Lands on the section of the tab when the tab changes, and when a
-	// benchmark opens with a tab other than the overview.
-	let landed = { key: '', tab: '' };
 	$effect(() => {
-		if (!detail) return;
-		const k = keyOf(detail.run.ref, detail.pkg, detail.name);
-		const t = tab;
-		const first = landed.key === '';
-		const tabChanged = !first && landed.tab !== t;
-		if (landed.key === k && !tabChanged) return;
-		landed = { key: k, tab: t };
-		inView = null;
-		if (t === 'overview' && !tabChanged) return;
-		tick().then(() => scrollToSection(t, first ? 'instant' : 'smooth'));
+		if (!detail || !landOn || landOn.tab !== tab) return;
+		const { tab: t, behavior } = landOn;
+		landOn = null;
+		tick().then(() => scrollToSection(t, behavior));
 	});
+
+	// Toggles, pickers and tabs navigate with reset: false, between which
+	// SvelteKit restores no scroll position on Back and Forward. The page
+	// does: each history entry keeps the position it was left at.
+	snapshot<number>({
+		capture: () => window.scrollY,
+		restore: (y) => restoreScroll(y)
+	});
+
+	/**
+	 * Scrolls to y; while the restored view is still shorter than that (a
+	 * profile or benchmark arriving), tries again on the next frames for up
+	 * to a second.
+	 */
+	function restoreScroll(y: number) {
+		landOn = null;
+		inView = null;
+		const until = performance.now() + 1000;
+		const step = () => {
+			window.scrollTo({ top: y, behavior: 'instant' });
+			if (Math.abs(window.scrollY - y) > 1 && performance.now() < until) {
+				requestAnimationFrame(step);
+			}
+		};
+		step();
+	}
 </script>
 
 <svelte:head>
