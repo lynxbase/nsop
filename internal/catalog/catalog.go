@@ -193,6 +193,7 @@ type diffKey struct {
 	head, base         *runData
 	headFile, baseFile string
 	typ                profile.SampleType
+	baseScale          float64
 }
 
 // Profile returns the parsed profile file of r at path file in the run
@@ -229,9 +230,10 @@ func (c *Catalog) Tree(r *Run, file string, t profile.SampleType) (*profile.Tree
 }
 
 // Diff returns the tree of type t that merges profile headFile of head with
-// profile baseFile of base. The tree is shared: callers must not modify it.
-func (c *Catalog) Diff(head *Run, headFile string, base *Run, baseFile string, t profile.SampleType) (*profile.Tree, error) {
-	v, err := c.profiles.get(diffKey{head.data, base.data, headFile, baseFile, t}, func() (any, error) {
+// profile baseFile of base, the base values multiplied by baseScale (see
+// profile.Diff). The tree is shared: callers must not modify it.
+func (c *Catalog) Diff(head *Run, headFile string, base *Run, baseFile string, t profile.SampleType, baseScale float64) (*profile.Tree, error) {
+	v, err := c.profiles.get(diffKey{head.data, base.data, headFile, baseFile, t, baseScale}, func() (any, error) {
 		hp, err := c.Profile(head, headFile)
 		if err != nil {
 			return nil, err
@@ -240,7 +242,7 @@ func (c *Catalog) Diff(head *Run, headFile string, base *Run, baseFile string, t
 		if err != nil {
 			return nil, err
 		}
-		return profile.Diff(hp, bp, t)
+		return profile.Diff(hp, bp, t, baseScale)
 	})
 	if err != nil {
 		return nil, err

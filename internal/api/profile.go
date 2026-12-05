@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/lynxbase/nsop/internal/catalog"
+	"github.com/lynxbase/nsop/internal/model"
 	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/source"
 )
@@ -37,18 +38,29 @@ func profileFunction(run *catalog.Run, f *profile.Function, diff bool) ProfileFu
 	return pf
 }
 
-// profileFile returns the profile file of benchmark pkg name in run that
+// profileFile returns the benchmark pkg name of run and its profile file that
 // sample type t reads.
-func profileFile(r *http.Request, run *catalog.Run, t profile.SampleType) (string, error) {
+func profileFile(r *http.Request, run *catalog.Run, t profile.SampleType) (*model.Benchmark, string, error) {
 	_, b, err := benchmarkParam(r, run)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	file, ok := b.Profiles[t.File()]
 	if !ok {
-		return "", notFound("benchmark %s %s has no %s profile in run %s", b.Package, b.Name, t.File(), run.Ref)
+		return nil, "", notFound("benchmark %s %s has no %s profile in run %s", b.Package, b.Name, t.File(), run.Ref)
 	}
-	return file, nil
+	return b, file, nil
+}
+
+// iterations is the number of benchmark iterations a profile of b covers:
+// the sum of b.N over its samples, since the profile spans every -count
+// repetition of the benchmark's one go test call.
+func iterations(b *model.Benchmark) int64 {
+	var n int64
+	for _, it := range b.Iterations {
+		n += it
+	}
+	return n
 }
 
 // loadProfile parses profile file of run and checks that it has samples of
@@ -77,7 +89,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	file, err := profileFile(r, run, t)
+	head, file, err := profileFile(r, run, t)
 	if err != nil {
 		return err
 	}
@@ -101,7 +113,7 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		baseFile, err := profileFile(r, base, t)
+		baseBench, baseFile, err := profileFile(r, base, t)
 		if err != nil {
 			return err
 		}
@@ -111,11 +123,15 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 		if _, err := s.loadProfile(base, baseFile, t); err != nil {
 			return err
 		}
-		if tree, err = s.cat.Diff(run, file, base, baseFile, t); err != nil {
+		headIters, baseIters := iterations(head), iterations(baseBench)
+		scale := profile.BaseScale(t, headIters, baseIters)
+		if tree, err = s.cat.Diff(run, file, base, baseFile, t, scale); err != nil {
 			return err
 		}
 		resp.Base = ptr(runRef(base))
 		resp.BaseTotal = ptr(tree.BaseTotal)
+		resp.Iterations, resp.BaseIterations = ptr(headIters), ptr(baseIters)
+		resp.BaseScale = ptr(scale)
 	} else {
 		if _, err := s.loadProfile(run, file, t); err != nil {
 			return err
@@ -152,7 +168,7 @@ func (s *Server) profileSource(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	file, err := profileFile(r, run, t)
+	_, file, err := profileFile(r, run, t)
 	if err != nil {
 		return err
 	}

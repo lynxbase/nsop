@@ -288,20 +288,26 @@ type SourceResponse struct {
 // GET /api/v1/runs/{ref}/profile?pkg=&name=&type=[&base=ref]
 
 type ProfileResponse struct {
-	Run         RunRef            `json:"run"`
-	Base        *RunRef           `json:"base"`
-	Pkg         string            `json:"pkg"`
-	Name        string            `json:"name"`
-	Type        string            `json:"type"`
-	Unit        string            `json:"unit"`
-	Total       int64             `json:"total"`
-	BaseTotal   *int64            `json:"baseTotal"`
-	DurationNs  *int64            `json:"durationNs"`
-	SampleHz    *int              `json:"sampleHz"`
-	Runs        int               `json:"runs"`
-	File        string            `json:"file"`
-	DownloadURL string            `json:"downloadUrl"`
-	Functions   []ProfileFunction `json:"functions"`
+	Run       RunRef  `json:"run"`
+	Base      *RunRef `json:"base"`
+	Pkg       string  `json:"pkg"`
+	Name      string  `json:"name"`
+	Type      string  `json:"type"`
+	Unit      string  `json:"unit"`
+	Total     int64   `json:"total"`
+	BaseTotal *int64  `json:"baseTotal"`
+	// Iterations and BaseIterations are the sums of b.N the two profiles
+	// of a diff cover, 0 when unknown; base values are multiplied by
+	// BaseScale (profile.BaseScale).
+	Iterations     *int64            `json:"iterations"`
+	BaseIterations *int64            `json:"baseIterations"`
+	BaseScale      *float64          `json:"baseScale"`
+	DurationNs     *int64            `json:"durationNs"`
+	SampleHz       *int              `json:"sampleHz"`
+	Runs           int               `json:"runs"`
+	File           string            `json:"file"`
+	DownloadURL    string            `json:"downloadUrl"`
+	Functions      []ProfileFunction `json:"functions"`
 	// Root is the FlameNode tree; profile.Node carries its JSON names.
 	Root *profile.Node `json:"root"`
 }

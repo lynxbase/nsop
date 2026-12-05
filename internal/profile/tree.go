@@ -64,10 +64,24 @@ func (p *Profile) Tree(t SampleType) (*Tree, error) {
 	return b.finish(p, t), nil
 }
 
+// BaseScale is the factor Diff multiplies the base profile's values by so
+// that both sides stand for the same number of benchmark iterations:
+// headIters / baseIters, where the iterations of a run are the sum of b.N
+// over its samples of the benchmark. It is 1 when either count is not
+// positive, and for inuse_space, which is the heap live at one moment and
+// does not grow with the iterations.
+func BaseScale(t SampleType, headIters, baseIters int64) float64 {
+	if t == InuseSpace || headIters <= 0 || baseIters <= 0 {
+		return 1
+	}
+	return float64(headIters) / float64(baseIters)
+}
+
 // Diff merges two profiles of the same type into one tree. Values of head
-// fill V, S, Flat and Cum; values of base fill BV, BS, BaseFlat and BaseCum.
-// A node or function one side lacks has 0 there. Values are not normalised.
-func Diff(head, base *Profile, t SampleType) (*Tree, error) {
+// fill V, S, Flat and Cum; values of base, multiplied by baseScale and
+// rounded, fill BV, BS, BaseFlat and BaseCum and BaseTotal. A node or
+// function one side lacks has 0 there.
+func Diff(head, base *Profile, t SampleType, baseScale float64) (*Tree, error) {
 	hidx, err := head.mustValueIndex(t)
 	if err != nil {
 		return nil, err
@@ -79,9 +93,30 @@ func Diff(head, base *Profile, t SampleType) (*Tree, error) {
 	b := newBuilder(head.module)
 	b.add(head, hidx, false)
 	b.add(base, bidx, true)
+	if baseScale != 1 {
+		b.scaleBase(baseScale)
+	}
 	tree := b.finish(head, t)
 	tree.BaseTotal = b.root.BV
 	return tree, nil
+}
+
+// scaleBase multiplies every base value by f. It runs before finish, which
+// sorts by the larger of the head and base values.
+func (b *builder) scaleBase(f float64) {
+	scale := func(v int64) int64 { return int64(math.Round(float64(v) * f)) }
+	for i := range b.funcs {
+		fn := &b.funcs[i]
+		fn.BaseFlat, fn.BaseCum = scale(fn.BaseFlat), scale(fn.BaseCum)
+	}
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		n.BV, n.BS = scale(n.BV), scale(n.BS)
+		for _, c := range n.C {
+			walk(c)
+		}
+	}
+	walk(b.root)
 }
 
 type childKey struct {

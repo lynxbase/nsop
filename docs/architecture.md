@@ -146,6 +146,16 @@ the `pkg` and `name` query parameters (`pkg/colstore/tokenfilter`,
 `alloc_space`, `alloc_objects` and `inuse_space` read the heap profile, `mutex`
 the mutex profile. `BenchmarkRow.profiles` lists the types a benchmark has.
 
+A profile diff (`base` given) compares cost per benchmark iteration. A
+benchmark's profile covers every `-count` repetition of its go test call, so
+its iterations are the sum of `b.N` over the benchmark's samples. The server
+multiplies every base value by `baseScale` = `iterations` / `baseIterations`,
+so both sides stand for the head's number of iterations: a base run with
+`-benchtime 30ms` against a head with `100ms`, or a slower base that ran fewer
+iterations in the same time, is not shown as more work in the head.
+`inuse_space` is the heap live at one moment and is not scaled; neither is a
+diff where either count is 0.
+
 Search matches: `BenchmarkHit.matches` are ranges in `name`,
 `FunctionHit.matches` in `short`, `CommitHit.matches` in `commit.subject`.
 

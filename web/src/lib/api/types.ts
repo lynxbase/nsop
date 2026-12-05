@@ -307,6 +307,18 @@ export interface ProfileResponse {
 	/** Sum of all samples. */
 	total: number;
 	baseTotal: number | null;
+	/**
+	 * Iterations the profiles of a diff cover: the sum of b.N over the benchmark's samples in head
+	 * and in base; 0 when the run's results do not say. Null without a base.
+	 */
+	iterations: number | null;
+	baseIterations: number | null;
+	/**
+	 * Factor every base value (baseTotal, baseFlat, baseCum, bv, bs) was multiplied by so that both
+	 * sides stand for the same number of iterations: iterations / baseIterations. 1 when either
+	 * count is 0 and for inuse_space. Null without a base.
+	 */
+	baseScale: number | null;
 	/** Wall time the profile covers, in nanoseconds; null when the file does not say. */
 	durationNs: number | null;
 	/** Sampling rate in Hz for cpu; null otherwise. */

@@ -111,7 +111,7 @@ func TestDiff(t *testing.T) {
 	base.sample(20, base.loc(module+"/a.gone:41"), base.loc(module+"/a.Run:7"), main)
 	base.sample(4, base.loc(module+"/a.Run:6"), main)
 
-	tr, err := Diff(head.parse(t), base.parse(t), CPU)
+	tr, err := Diff(head.parse(t), base.parse(t), CPU, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,5 +135,51 @@ func TestDiff(t *testing.T) {
 	}
 	if f := function(t, tr, module+"/a.gone"); f.Flat != 0 || f.BaseFlat != 20 {
 		t.Errorf("a.gone %+v", f)
+	}
+}
+
+func TestDiffScalesBase(t *testing.T) {
+	// The head ran 3000 iterations, the base 1200: base values grow by 2.5.
+	scale := BaseScale(CPU, 3000, 1200)
+	if scale != 2.5 {
+		t.Fatalf("scale %v, want 2.5", scale)
+	}
+	tr, err := Diff(callTree().parse(t), callTree().parse(t), CPU, scale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `root 18/0 base 45/0
+  testing.tRunner 18/0 base 45/0
+    a.Run 18/3 base 45/8
+      a.inlined 10/10 base 25/25
+      a.walk 5/0 base 13/0
+        a.walk 5/5 base 13/13
+`
+	if got := shape(tr); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
+	}
+	if tr.Total != 18 || tr.BaseTotal != 45 {
+		t.Errorf("totals %d %d, want 18 45", tr.Total, tr.BaseTotal)
+	}
+	if run := function(t, tr, module+"/a.Run"); run.BaseFlat != 8 || run.BaseCum != 45 {
+		t.Errorf("a.Run base flat %d cum %d, want 8 45", run.BaseFlat, run.BaseCum)
+	}
+}
+
+func TestBaseScaleUnscaled(t *testing.T) {
+	for _, c := range []struct {
+		typ        SampleType
+		head, base int64
+	}{
+		{InuseSpace, 3000, 1200},
+		{CPU, 0, 1200},
+		{AllocSpace, 3000, 0},
+	} {
+		if got := BaseScale(c.typ, c.head, c.base); got != 1 {
+			t.Errorf("BaseScale(%s, %d, %d) = %v, want 1", c.typ, c.head, c.base, got)
+		}
+	}
+	if got := BaseScale(AllocObjects, 100, 400); got != 0.25 {
+		t.Errorf("alloc_objects scale %v, want 0.25", got)
 	}
 }
