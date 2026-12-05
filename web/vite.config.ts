@@ -12,7 +12,10 @@ export default defineConfig(({ mode }) => ({
 			},
 			// A single-page app: every unknown path gets index.html, which
 			// web/embed.go also serves for client routes.
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// NSOP_COMMIT names the build after its commit, so that two builds
+			// of one commit are identical; without it the name is the time.
+			version: { name: loadEnv(mode, '.', 'NSOP_').NSOP_COMMIT }
 		})
 	],
 	server: {

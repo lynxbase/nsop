@@ -28,7 +28,7 @@ run = "npm --prefix web ci"
 [tasks."web:build"]
 description = "Build the web app into web/build, where the binary embeds it from"
 depends = ["web:install"]
-run = "npm --prefix web run build"
+run = 'NSOP_COMMIT=${NSOP_COMMIT:-$(git rev-parse --short=12 HEAD)} npm --prefix web run build'
 
 [tasks."web:dev"]
 description = "Serve the web app with hot reload; it proxies /api to the server of dev"
