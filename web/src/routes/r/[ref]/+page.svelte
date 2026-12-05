@@ -11,6 +11,7 @@
 		rawUrl
 	} from '#lib/api/client.ts';
 	import type { RunDetail, RunSummary } from '#lib/api/types.ts';
+	import type { Attachment } from 'svelte/attachments';
 	import BenchTable from '#lib/release/BenchTable.svelte';
 	import ColumnsMenu from '#lib/release/ColumnsMenu.svelte';
 	import RunLog from '#lib/release/RunLog.svelte';
@@ -133,6 +134,15 @@
 		goto(releaseUrl(r) + page.url.search);
 	}
 
+	/** Ties the filter field inside the wrapper to the element with the given id. */
+	function describeFilter(id: string | null): Attachment<HTMLElement> {
+		return (wrapper) => {
+			const input = wrapper.querySelector('input');
+			if (id) input?.setAttribute('aria-describedby', id);
+			else input?.removeAttribute('aria-describedby');
+		};
+	}
+
 	const pkgItems = $derived(['', ...packages.map((p) => p.pkg)]);
 	const log = $derived(detail?.log ?? []);
 </script>
@@ -236,25 +246,32 @@
 					{#snippet button()}{pkg || 'All packages'}{/snippet}
 					{#snippet row(p)}<span class:m={p !== ''}>{p || 'All packages'}</span>{/snippet}
 				</Select>
-				<FilterInput
-					value={q}
-					placeholder="Filter this table (regexp)"
-					label="Filter benchmarks on this page"
-					invalid={filter.invalid}
-					oninput={(v) => {
-						q = v;
-						setParams({ q: v }, { replace: true });
-					}}
-				/>
-				<span class="note">
-					{#if previous}
-						Δ column: against the previous {previous.kind === 'release' ? 'release' : 'run'},
-						{previous.label}.
-					{:else}
-						Δ column: there is no previous run to compare with.
-					{/if}
-					Any two versions: <a href={compareHref}>Compare</a>.
+				<span class="field" {@attach describeFilter(filter.error ? 'filter-error' : null)}>
+					<FilterInput
+						value={q}
+						placeholder="Filter this table (regexp)"
+						label="Filter benchmarks on this page"
+						invalid={filter.error !== null}
+						oninput={(v) => {
+							q = v;
+							setParams({ q: v }, { replace: true });
+						}}
+					/>
 				</span>
+				<!-- The error takes the note's place, so the toolbar does not grow a line while typing. -->
+				{#if filter.error}
+					<span class="note err" id="filter-error">Not a valid regexp: {filter.error}</span>
+				{:else}
+					<span class="note">
+						{#if previous}
+							Δ column: against the previous {previous.kind === 'release' ? 'release' : 'run'},
+							{previous.label}.
+						{:else}
+							Δ column: there is no previous run to compare with.
+						{/if}
+						Any two versions: <a href={compareHref}>Compare</a>.
+					</span>
+				{/if}
 				<div class="spacer"></div>
 				<ColumnsMenu
 					{columns}
@@ -317,6 +334,14 @@
 	.note {
 		font-size: 12px;
 		color: #5f6368;
+	}
+	.note.err {
+		color: #b3261e;
+	}
+	/* FilterInput has no aria-describedby of its own; the wrapper sets it on
+	   the input and stays out of the toolbar's layout. */
+	.field {
+		display: contents;
 	}
 	.pending {
 		min-height: 104px;

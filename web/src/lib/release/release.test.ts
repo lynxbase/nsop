@@ -83,7 +83,7 @@ test('groups keep releases first, newest release date first, and drop empty grou
 });
 
 test('an invalid regexp is reported and filters nothing', () => {
-	expect(nameFilter('Hash(')).toEqual({ re: null, invalid: true });
+	expect(nameFilter('Hash[')).toEqual({ re: null, error: 'unterminated character class' });
 	expect(nameFilter('hash')?.re?.test('BenchmarkHash128')).toBe(true);
 });
 

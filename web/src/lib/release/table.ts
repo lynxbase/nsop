@@ -12,14 +12,18 @@ export type TableTab = Exclude<Tab, 'log'>;
 
 /**
  * The name filter as a regular expression, ignoring case. An invalid
- * expression filters nothing and is reported so the field can be marked.
+ * expression filters nothing; error is the engine's reason without the
+ * expression it repeats ("unterminated character class").
  */
-export function nameFilter(q: string): { re: RegExp | null; invalid: boolean } {
-	if (q === '') return { re: null, invalid: false };
+export function nameFilter(q: string): { re: RegExp | null; error: string | null } {
+	if (q === '') return { re: null, error: null };
 	try {
-		return { re: new RegExp(q, 'i'), invalid: false };
-	} catch {
-		return { re: null, invalid: true };
+		return { re: new RegExp(q, 'i'), error: null };
+	} catch (e) {
+		const reason = (e instanceof Error ? e.message : String(e))
+			.replace(/^Invalid regular expression:\s*(\/.*\/[a-z]*:\s*)?/, '')
+			.trim();
+		return { re: null, error: reason.charAt(0).toLowerCase() + reason.slice(1) };
 	}
 }
 
