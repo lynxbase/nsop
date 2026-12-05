@@ -76,20 +76,41 @@
 	const failure = $derived(loaded && loaded.key === key && !loaded.detail ? loaded.error : null);
 	const notFound = $derived(failure instanceof ApiError && failure.status === 404);
 
-	/** The run of the URL in the runs list, when the list knows it. */
-	const runOfUrl = $derived(
-		runs.find(
-			(r) =>
-				r.ref === data.ref || r.id === data.ref || r.version === data.ref || r.commit === data.ref
-		) ?? null
-	);
+	/** The run a ref names in the runs list: its ref, version, commit or id. */
+	function findRun(ref: string): RunSummary | null {
+		return (
+			runs.find(
+				(r) =>
+					r.ref === ref ||
+					r.id === ref ||
+					r.version === ref ||
+					r.shortCommit === ref ||
+					r.commit === ref
+			) ?? null
+		);
+	}
+
+	/** The run of the URL, when the runs list knows it. */
+	const runOfUrl = $derived(findRun(data.ref));
 	const runSummary = $derived(
 		detail ? (runs.find((r) => r.id === detail.run.id) ?? null) : runOfUrl
 	);
 
+	/**
+	 * The run the profile diff compares with: the run of the base parameter
+	 * when it is another run with results, otherwise the previous run. The
+	 * rest of the page compares with the previous run.
+	 */
+	const profileBase = $derived.by(() => {
+		if (!detail) return null;
+		const ref = page.url.searchParams.get('base');
+		const base = ref ? findRun(ref) : null;
+		return base && base.id !== detail.run.id && base.benchmarks > 0 ? base : detail.previous;
+	});
+
 	// --- links ---
 
-	/** A benchmark's page with the tab, metric and profile parameters of this one. */
+	/** A benchmark's page with the tab, metric, base and profile parameters of this one. */
 	function benchHref(ref: string, name: string): string {
 		return benchmarkUrl(ref, data.pkg, name) + page.url.search;
 	}
@@ -267,7 +288,7 @@
 		<section class="anchor" bind:this={sections.profile}>
 			<ProfilePanel
 				{run}
-				previous={detail.previous}
+				previous={profileBase}
 				pkg={detail.pkg}
 				name={detail.name}
 				types={detail.profiles}
