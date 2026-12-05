@@ -128,9 +128,9 @@ func TestPreviousAndHistory(t *testing.T) {
 		{"r2", "r1", "r1 r2"},
 		{"r2b", "r1", "r1 r2b"},
 		{"r3", "r2", "r1 r2 r3"},
-		{"n1", "", "r1 r2 r3 n1"},
+		{"n1", "r3", "r1 r2 r3 n1"},
 		{"n2", "n1", "r1 r2 r3 n2"},
-		{"n0", "", "r1 r2 r3 n0"},
+		{"n0", "r3", "r1 r2 r3 n0"},
 		{"c1", "r3", "r1 r2 r3 c1"},
 		{"q1", "", "r1 r2 r3 q1"},
 	}

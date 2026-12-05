@@ -162,8 +162,9 @@ func better(r, q *Run) bool {
 }
 
 // Previous returns the run r compares with, or nil: for a release the
-// release before it, for a nightly the nightly before it on the same branch,
-// for a commit run its parent release. Only runs with results count.
+// release before it, for a nightly the nightly of the newest earlier commit
+// on the same branch, or its parent release when there is none, for a commit
+// run its parent release. Only runs with results count.
 func (s *Snapshot) Previous(r *Run) *Run {
 	switch r.Kind {
 	case model.KindRelease:
@@ -182,14 +183,26 @@ func (s *Snapshot) Previous(r *Run) *Run {
 		var prev *Run
 		for _, q := range s.runs {
 			if q.Kind == model.KindNightly && q.Branch == r.Branch && q.HasResults() &&
-				q.StartedAt.Before(r.StartedAt) && (prev == nil || q.StartedAt.After(prev.StartedAt)) {
+				q.Commit != r.Commit && commitBefore(q, r) && (prev == nil || commitBefore(prev, q)) {
 				prev = q
 			}
+		}
+		if prev == nil {
+			return s.ParentRelease(r)
 		}
 		return prev
 	default:
 		return s.ParentRelease(r)
 	}
+}
+
+// commitBefore reports whether q's commit is older than r's; runs of
+// commits with one date order by start time.
+func commitBefore(q, r *Run) bool {
+	if !q.CommitDate.Equal(r.CommitDate) {
+		return q.CommitDate.Before(r.CommitDate)
+	}
+	return q.StartedAt.Before(r.StartedAt)
 }
 
 // ParentRelease returns the run of r's parent release, the newest release

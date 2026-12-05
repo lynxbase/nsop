@@ -81,8 +81,9 @@ package with benchmarks.
   or short commit hash, a run id, or `latest` (the newest release with results).
   When several runs match, the newest by start time with results wins.
 - Releases are ordered by release date. The **previous** run of a release is the
-  release before it; of a nightly, the nightly before it on the same branch; of a
-  commit run, the newest release among its ancestors (its `parent`).
+  release before it; of a nightly, the nightly of the newest earlier commit on
+  the same branch, or its parent release when there is none; of a commit run,
+  the newest release among its ancestors (its `parent`).
 - Runs with status `queued`, `running` or `failed` have no results; they are
   listed but are never a previous run or a point in a history.
 
