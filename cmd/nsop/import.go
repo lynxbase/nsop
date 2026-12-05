@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/lynxbase/nsop/internal/importer"
+	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/store"
 )
 
@@ -36,7 +37,7 @@ functions.json of stored runs (all runs when no id is given).
 	if err != nil {
 		return err
 	}
-	im := &importer.Importer{Store: st}
+	im := &importer.Importer{Store: st, Functions: profile.IndexFunctions}
 
 	if !*reindex {
 		if fs.NArg() == 0 {
