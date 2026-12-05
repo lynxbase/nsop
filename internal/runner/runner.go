@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -130,6 +131,7 @@ type run struct {
 	startedAt time.Time
 
 	repo     string // Repo as git accepts it: an absolute path or a URL
+	origin   string // model.Repo.Origin
 	checkout string
 	binDir   string
 	outAbs   string // opts.Out as an absolute path
@@ -161,12 +163,15 @@ func (r *run) prepare(ctx context.Context) (*release.Info, error) {
 		}
 		r.repo = abs
 	}
-	if r.opts.GitHub == "" {
-		url := r.repo
-		if filepath.IsAbs(r.repo) {
-			url, _ = command(r.repo, "git", "remote", "get-url", "origin")
+	origin := r.repo
+	if filepath.IsAbs(r.repo) {
+		if remote, err := command(r.repo, "git", "remote", "get-url", "origin"); err == nil && remote != "" {
+			origin = remote
 		}
-		r.opts.GitHub = release.GitHubRepo(url)
+	}
+	r.origin = withoutCredentials(origin)
+	if r.opts.GitHub == "" {
+		r.opts.GitHub = release.GitHubRepo(origin)
 	}
 
 	if _, err := os.Stat(filepath.Join(r.checkout, ".git")); err == nil {
@@ -208,6 +213,17 @@ func (r *run) prepare(ctx context.Context) (*release.Info, error) {
 	return info, nil
 }
 
+// withoutCredentials drops the user and password of a URL, which can carry
+// an access token.
+func withoutCredentials(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil || u.Host == "" {
+		return s
+	}
+	u.User = nil
+	return u.String()
+}
+
 // writeBundle runs the benchmarks and writes everything the bundle holds.
 func (r *run) writeBundle(ctx context.Context, info *release.Info) error {
 	id := r.startedAt.Format("20060102T150405Z") + "-" + info.Commit[:7]
@@ -215,6 +231,7 @@ func (r *run) writeBundle(ctx context.Context, info *release.Info) error {
 		Schema:      model.SchemaVersion,
 		ID:          id,
 		Kind:        r.opts.Kind,
+		Repo:        model.Repo{GitHub: r.opts.GitHub, Origin: r.origin},
 		Commit:      info.Commit,
 		Branch:      r.opts.Branch,
 		CommitDate:  info.CommitDate,
@@ -278,7 +295,7 @@ func (r *run) benchmark(ctx context.Context) string {
 		r.log.printf("runner", "%v", err)
 		return firstLine(err.Error())
 	}
-	r.result.Repo = model.Repo{Module: r.env.module, GitHub: r.opts.GitHub}
+	r.result.Repo.Module = r.env.module
 	r.result.Machine.CPU = r.env.cpu
 	r.result.Machine.Cores = r.env.cores
 	r.result.Machine.MemoryBytes = r.env.memoryBytes

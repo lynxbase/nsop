@@ -80,6 +80,10 @@ type Run struct {
 type Repo struct {
 	Module string `json:"module"` // Go module path, "github.com/lynxbase/lynxdb"
 	GitHub string `json:"github"` // "lynxbase/lynxdb"
+	// Origin is where the runner cloned from: the origin remote of a local
+	// checkout that has one, else the path or URL it was given, without
+	// credentials. "git@github.com:lynxbase/lynxdb.git", "/src/lynxdb".
+	Origin string `json:"origin,omitempty"`
 }
 
 type ReleaseRef struct {
