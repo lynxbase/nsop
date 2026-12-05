@@ -185,6 +185,27 @@ func TestSteps(t *testing.T) {
 	}
 }
 
+func TestHigherIsBetter(t *testing.T) {
+	for unit, want := range map[string]bool{
+		"sec/op":      false,
+		"B/op":        false,
+		"allocs/op":   false,
+		"ratio":       false,
+		"ns/row":      false,
+		"rows/cpu-op": false,
+		"B/s":         true,
+		"rows/sec":    true,
+		"events/ms":   true,
+		"ops/µs":      true,
+		"Mrows/cpu-s": true,
+		"B/wall-min":  true,
+	} {
+		if got := HigherIsBetter(unit); got != want {
+			t.Errorf("HigherIsBetter(%q) = %v, want %v", unit, got, want)
+		}
+	}
+}
+
 func BenchmarkCompare(b *testing.B) {
 	base, head := releases(b)
 	// 150 benchmarks, as a LynxDB release has.

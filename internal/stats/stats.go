@@ -114,11 +114,28 @@ func compare(base, head *benchmath.Sample, baseMedian, headMedian float64) Delta
 	return d
 }
 
-// HigherIsBetter reports whether a larger value of unit is the better one:
-// true for throughput units ("B/s" and any other "/s"), false for costs
-// such as "sec/op", "B/op" and "allocs/op".
+// HigherIsBetter reports whether a larger value of unit is the better one.
+// It is true for rates, units whose denominator (the part after the last
+// "/") is a unit of time, alone or after a hyphenated qualifier: "B/s",
+// "rows/ms", "Mrows/cpu-s", "ops/wall-min". Every other unit, such as
+// "sec/op", "B/op", "allocs/op" or one without a "/", is a cost.
 func HigherIsBetter(unit string) bool {
-	return strings.HasSuffix(unit, "/s")
+	i := strings.LastIndexByte(unit, '/')
+	if i < 0 {
+		return false
+	}
+	denom := unit[i+1:]
+	if j := strings.LastIndexByte(denom, '-'); j >= 0 {
+		denom = denom[j+1:]
+	}
+	return timeUnits[denom]
+}
+
+// timeUnits are the units of time a rate may be per. Both the micro sign
+// and the Greek mu spell microseconds.
+var timeUnits = map[string]bool{
+	"s": true, "sec": true, "ms": true, "us": true, "\u00b5s": true, "\u03bcs": true,
+	"ns": true, "min": true, "h": true,
 }
 
 // standardUnits come first in tab order, before custom units.
