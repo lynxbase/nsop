@@ -1,4 +1,4 @@
-// Package search finds benchmarks, profile functions and commits of one run
+// Package search finds benchmarks, profile functions and commits of runs
 // for a search query.
 //
 // Names are split into parts at separators, camel case and between letters
@@ -89,7 +89,10 @@ type Counts struct {
 
 // Hit is one matching document.
 type Hit struct {
-	ID int
+	// Corpus is the position of the document's corpus in the corpora
+	// given to Search.
+	Corpus int
+	ID     int
 	// Matches are the matched ranges of the displayed string: the name of a
 	// benchmark, the short name of a function, the subject of a commit.
 	// Empty when the document matched through another field only.
@@ -190,35 +193,39 @@ func importPath(sym string) string {
 	return sym[:end]
 }
 
-// Search returns the documents that match q: the count of every group and the
-// best limit hits of each group in scope, best first. A query with an error,
-// with suite:, or with neither words nor filters matches nothing; in: is
-// ignored.
+// Search returns the documents of the corpora that match q: the count of
+// every group and the best limit hits of each group in scope, best first. A
+// query with an error, with suite:, or with neither words nor filters matches
+// nothing; in: and repo: are ignored, the caller picks the corpora.
 //
-// Hits are ranked by how their words matched: the displayed name before other
-// fields, then whole parts before prefixes before pieces, then fewer skipped
-// parts. Ties go to benchmarks whose name has more parts equal to a word, then
-// to shorter names; to functions with samples and the higher cum
-// percentage; to newer commits.
-func (c *Corpus) Search(q Query, scope Scope, limit int) Result {
+// Hits of all corpora are ranked together by how their words matched: the
+// displayed name before other fields, then whole parts before prefixes before
+// pieces, then fewer skipped parts. Ties go to benchmarks whose name has more
+// parts equal to a word, then to shorter names; to functions with samples and
+// the higher cum percentage; to newer commits; then to the earlier corpus.
+func Search(corpora []*Corpus, q Query, scope Scope, limit int) Result {
 	r := Result{Benchmarks: []Hit{}, Functions: []Hit{}, Commits: []Hit{}}
 	if q.Error != "" || q.suite || (len(q.words) == 0 && len(q.Filters) == 0) {
 		return r
 	}
 	m := &matcher{}
-	funcs, holds := c.matchFunctions(m, &q)
-	benches := c.matchBenchmarks(m, &q, holds)
-	commits := c.matchCommits(m, &q)
+	var funcs, benches, commits []candidate
+	for src, c := range corpora {
+		f, holds := c.matchFunctions(m, &q, src)
+		funcs = append(funcs, f...)
+		benches = append(benches, c.matchBenchmarks(m, &q, holds, src)...)
+		commits = append(commits, c.matchCommits(m, &q, src)...)
+	}
 	r.Counts = Counts{Benchmarks: len(benches), Functions: len(funcs), Commits: len(commits)}
 	limit = max(limit, 0)
 	if scope == ScopeAll || scope == ScopeBenchmarks {
-		r.Benchmarks = c.benchmarkHits(m, &q, benches, limit)
+		r.Benchmarks = benchmarkHits(corpora, m, &q, benches, limit)
 	}
 	if scope == ScopeAll || scope == ScopeFunctions {
-		r.Functions = c.functionHits(m, &q, funcs, limit)
+		r.Functions = functionHits(corpora, m, &q, funcs, limit)
 	}
 	if scope == ScopeAll || scope == ScopeCommits {
-		r.Commits = c.commitHits(m, &q, commits, limit)
+		r.Commits = commitHits(corpora, m, &q, commits, limit)
 	}
 	return r
 }
@@ -239,6 +246,7 @@ func compareScores(a, b score) int {
 }
 
 type candidate struct {
+	src   int // position of the corpus in the corpora searched
 	i     int // position in the corpus group
 	score score
 	occ   int // parts of a benchmark name equal to a word
@@ -314,7 +322,7 @@ func (d *doc) find(re *regexp.Regexp) []int {
 
 // matchFunctions returns the functions that match q and, when q has func:
 // filters, which benchmarks hold a function that matches them.
-func (c *Corpus) matchFunctions(m *matcher, q *Query) (cands []candidate, holds []bool) {
+func (c *Corpus) matchFunctions(m *matcher, q *Query, src int) (cands []candidate, holds []bool) {
 	keep := len(q.is) == 0
 	if len(q.funcs) > 0 {
 		holds = make([]bool, len(c.benchmarks))
@@ -336,13 +344,13 @@ func (c *Corpus) matchFunctions(m *matcher, q *Query) (cands []candidate, holds 
 			continue
 		}
 		if ws, ok := m.words(&d.doc, q.words); ok {
-			cands = append(cands, candidate{i: i, score: fs.add(ws)})
+			cands = append(cands, candidate{src: src, i: i, score: fs.add(ws)})
 		}
 	}
 	return cands, holds
 }
 
-func (c *Corpus) matchBenchmarks(m *matcher, q *Query, holds []bool) []candidate {
+func (c *Corpus) matchBenchmarks(m *matcher, q *Query, holds []bool, src int) []candidate {
 	var cands []candidate
 	for i := range c.benchmarks {
 		d := &c.benchmarks[i]
@@ -356,13 +364,13 @@ func (c *Corpus) matchBenchmarks(m *matcher, q *Query, holds []bool) []candidate
 			continue
 		}
 		if s, ok := m.words(&d.doc, q.words); ok {
-			cands = append(cands, candidate{i: i, score: s, occ: d.shown.occurrences(q.words)})
+			cands = append(cands, candidate{src: src, i: i, score: s, occ: d.shown.occurrences(q.words)})
 		}
 	}
 	return cands
 }
 
-func (c *Corpus) matchCommits(m *matcher, q *Query) []candidate {
+func (c *Corpus) matchCommits(m *matcher, q *Query, src int) []candidate {
 	if len(q.is) > 0 || len(q.pkgs) > 0 || len(q.funcs) > 0 {
 		return nil
 	}
@@ -390,66 +398,69 @@ func (c *Corpus) matchCommits(m *matcher, q *Query) []candidate {
 			sum = sum.add(s)
 		}
 		if ok {
-			cands = append(cands, candidate{i: i, score: sum})
+			cands = append(cands, candidate{src: src, i: i, score: sum})
 		}
 	}
 	return cands
 }
 
-func (c *Corpus) benchmarkHits(m *matcher, q *Query, cands []candidate, limit int) []Hit {
+func benchmarkHits(corpora []*Corpus, m *matcher, q *Query, cands []candidate, limit int) []Hit {
 	slices.SortFunc(cands, func(a, b candidate) int {
-		x, y := &c.benchmarks[a.i], &c.benchmarks[b.i]
+		x, y := &corpora[a.src].benchmarks[a.i], &corpora[b.src].benchmarks[b.i]
 		return cmp.Or(
 			compareScores(a.score, b.score),
 			cmp.Compare(b.occ, a.occ),
 			cmp.Compare(len(x.Name), len(y.Name)),
 			strings.Compare(x.Name, y.Name),
 			strings.Compare(x.Pkg, y.Pkg),
+			cmp.Compare(a.src, b.src),
 			cmp.Compare(x.ID, y.ID),
 		)
 	})
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
-		d := &c.benchmarks[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
+		d := &corpora[cd.src].benchmarks[cd.i]
+		hits = append(hits, Hit{Corpus: cd.src, ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
 	}
 	return hits
 }
 
-func (c *Corpus) functionHits(m *matcher, q *Query, cands []candidate, limit int) []Hit {
+func functionHits(corpora []*Corpus, m *matcher, q *Query, cands []candidate, limit int) []Hit {
 	slices.SortFunc(cands, func(a, b candidate) int {
-		x, y := &c.functions[a.i], &c.functions[b.i]
+		x, y := &corpora[a.src].functions[a.i], &corpora[b.src].functions[b.i]
 		return cmp.Or(
 			compareScores(a.score, b.score),
 			cmp.Compare(min(len(y.Benchmarks), 1), min(len(x.Benchmarks), 1)),
 			cmp.Compare(y.MaxCumPct, x.MaxCumPct),
 			strings.Compare(x.Short, y.Short),
 			strings.Compare(x.Name, y.Name),
+			cmp.Compare(a.src, b.src),
 			cmp.Compare(x.ID, y.ID),
 		)
 	})
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
-		d := &c.functions[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.funcs, q.words)})
+		d := &corpora[cd.src].functions[cd.i]
+		hits = append(hits, Hit{Corpus: cd.src, ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.funcs, q.words)})
 	}
 	return hits
 }
 
-func (c *Corpus) commitHits(m *matcher, q *Query, cands []candidate, limit int) []Hit {
+func commitHits(corpora []*Corpus, m *matcher, q *Query, cands []candidate, limit int) []Hit {
 	slices.SortFunc(cands, func(a, b candidate) int {
-		x, y := &c.commits[a.i], &c.commits[b.i]
+		x, y := &corpora[a.src].commits[a.i], &corpora[b.src].commits[b.i]
 		return cmp.Or(
 			compareScores(a.score, b.score),
 			y.Date.Compare(x.Date),
 			strings.Compare(x.SHA, y.SHA),
+			cmp.Compare(a.src, b.src),
 			cmp.Compare(x.ID, y.ID),
 		)
 	})
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
-		d := &c.commits[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
+		d := &corpora[cd.src].commits[cd.i]
+		hits = append(hits, Hit{Corpus: cd.src, ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
 	}
 	return hits
 }

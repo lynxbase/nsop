@@ -166,7 +166,7 @@ func ids(hits []Hit) []int {
 
 func TestSearchPhrase(t *testing.T) {
 	c := testCorpus()
-	r := c.Search(Parse("phrase"), ScopeAll, 3)
+	r := Search([]*Corpus{c}, Parse("phrase"), ScopeAll, 3)
 	if want := (Counts{Benchmarks: 5, Functions: 3, Commits: 2}); r.Counts != want {
 		t.Errorf("counts = %+v, want %+v", r.Counts, want)
 	}
@@ -193,7 +193,7 @@ func TestSearchPhrase(t *testing.T) {
 		t.Errorf("subject matches = %v, want %v", got, want)
 	}
 
-	all := c.Search(Parse("phrase"), ScopeBenchmarks, 10)
+	all := Search([]*Corpus{c}, Parse("phrase"), ScopeBenchmarks, 10)
 	// A prefix in the name ranks before a whole part in a file name.
 	if got, want := ids(all.Benchmarks), []int{bPhrase, bSlop, bPrefix, bPhrasesIndex, bSpan}; !reflect.DeepEqual(got, want) {
 		t.Errorf("all benchmarks = %v, want %v", got, want)
@@ -255,7 +255,7 @@ func TestSearch(t *testing.T) {
 		{"ash", []int{}, []int{}, []int{}},
 	}
 	for _, tt := range tests {
-		r := c.Search(Parse(tt.query), ScopeAll, 100)
+		r := Search([]*Corpus{c}, Parse(tt.query), ScopeAll, 100)
 		got := [][]int{ids(r.Benchmarks), ids(r.Functions), ids(r.Commits)}
 		want := [][]int{tt.benchmarks, tt.functions, tt.commits}
 		if !reflect.DeepEqual(got, want) {
@@ -267,9 +267,23 @@ func TestSearch(t *testing.T) {
 		}
 	}
 
-	r := c.Search(Parse("in:26.12.1.106"), ScopeAll, 0)
+	r := Search([]*Corpus{c}, Parse("in:26.12.1.106"), ScopeAll, 0)
 	if want := (Counts{8, 8, 3}); r.Counts != want {
 		t.Errorf("in: alone: counts %+v, want everything, %+v", r.Counts, want)
+	}
+}
+
+func TestSearchCorpora(t *testing.T) {
+	a := NewCorpus([]Benchmark{{ID: 0, Pkg: "scan", Name: "BenchmarkPhrases"}, {ID: 1, Pkg: "scan", Name: "BenchmarkLines"}}, nil, nil)
+	b := NewCorpus([]Benchmark{{ID: 0, Pkg: "cache", Name: "BenchmarkGet"}, {ID: 1, Pkg: "cache", Name: "BenchmarkPhrase"}}, nil, nil)
+	r := Search([]*Corpus{a, b}, Parse("phrase"), ScopeAll, 10)
+	// A whole part in the second corpus ranks before a prefix in the first.
+	want := []Hit{{Corpus: 1, ID: 1, Matches: []Range{{9, 15}}}, {Corpus: 0, ID: 0, Matches: []Range{{9, 15}}}}
+	if !reflect.DeepEqual(r.Benchmarks, want) || r.Counts.Benchmarks != 2 {
+		t.Errorf("benchmarks = %+v, count %d; want %+v, 2", r.Benchmarks, r.Counts.Benchmarks, want)
+	}
+	if r := Search([]*Corpus{a, b}, Parse("phrase"), ScopeAll, 1); len(r.Benchmarks) != 1 || r.Benchmarks[0].Corpus != 1 {
+		t.Errorf("limit 1: benchmarks = %+v, want the one of the second corpus", r.Benchmarks)
 	}
 }
 
@@ -290,7 +304,7 @@ func TestSearchRanges(t *testing.T) {
 		{"größe up", ScopeCommits, []Range{{6, 8}, {12, 17}}},
 	}
 	for _, tt := range tests {
-		r := c.Search(Parse(tt.query), tt.scope, 1)
+		r := Search([]*Corpus{c}, Parse(tt.query), tt.scope, 1)
 		hits := append(append(r.Benchmarks, r.Functions...), r.Commits...)
 		if len(hits) != 1 {
 			t.Errorf("%q: %d hits, want 1", tt.query, len(hits))
@@ -319,7 +333,7 @@ func TestRanking(t *testing.T) {
 		{ID: 1, SHA: "bbbb", Subject: "Set add in b", Date: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)},
 		{ID: 2, SHA: "cccc", Subject: "Set add in c", Date: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)},
 	})
-	r := c.Search(Parse("setadd"), ScopeAll, 10)
+	r := Search([]*Corpus{c}, Parse("setadd"), ScopeAll, 10)
 	if got, want := ids(r.Benchmarks), []int{5, 4, 2, 1, 0, 3}; !reflect.DeepEqual(got, want) {
 		t.Errorf("benchmarks = %v, want %v", got, want)
 	}

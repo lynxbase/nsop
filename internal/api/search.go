@@ -59,7 +59,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	res := corpus.Search(parsed, scope, limit)
+	res := search.Search([]*search.Corpus{corpus.Corpus}, parsed, scope, limit)
 
 	resp := SearchResponse{
 		Query: q,

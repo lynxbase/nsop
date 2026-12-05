@@ -62,7 +62,7 @@ func BenchmarkSearch(b *testing.B) {
 		q := Parse(query)
 		b.Run(query, func(b *testing.B) {
 			for b.Loop() {
-				c.Search(q, ScopeAll, 3)
+				Search([]*Corpus{c}, q, ScopeAll, 3)
 			}
 		})
 	}

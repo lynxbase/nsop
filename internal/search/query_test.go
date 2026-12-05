@@ -16,9 +16,9 @@ func TestParse(t *testing.T) {
 		{query: "", terms: []string{}, filters: []Filter{}},
 		{query: "  phrase   slop ", terms: []string{"phrase", "slop"}, filters: []Filter{}},
 		{
-			query:   "pkg:tokenfilter span func:appendMatches is:slower in:26.12.1.106 suite:jsonbench re:^Hash",
+			query:   "repo:lynxdb pkg:tokenfilter span func:appendMatches is:slower in:26.12.1.106 suite:jsonbench re:^Hash",
 			terms:   []string{"span"},
-			filters: []Filter{{"pkg", "tokenfilter"}, {"func", "appendMatches"}, {"is", "slower"}, {"in", "26.12.1.106"}, {"suite", "jsonbench"}, {"re", "^Hash"}},
+			filters: []Filter{{"repo", "lynxdb"}, {"pkg", "tokenfilter"}, {"func", "appendMatches"}, {"is", "slower"}, {"in", "26.12.1.106"}, {"suite", "jsonbench"}, {"re", "^Hash"}},
 		},
 		{
 			query:   "foo:bar Pkg:x pkg: re:",

@@ -10,7 +10,7 @@ import (
 
 // Filter is one key:value token of a query.
 type Filter struct {
-	Key   string // pkg, func, is, in, suite or re
+	Key   string // repo, pkg, func, is, in, suite or re
 	Value string
 }
 
@@ -33,12 +33,12 @@ type Query struct {
 	suite bool
 }
 
-var filterKeys = map[string]bool{"pkg": true, "func": true, "is": true, "in": true, "suite": true, "re": true}
+var filterKeys = map[string]bool{"repo": true, "pkg": true, "func": true, "is": true, "in": true, "suite": true, "re": true}
 
 // Parse splits a query into words and filters. A token key:value is a filter
-// when key is pkg, func, is, in, suite or re and value is not empty; any other
-// token is a word. re:"..." takes everything up to the closing quote, spaces
-// included.
+// when key is repo, pkg, func, is, in, suite or re and value is not empty;
+// any other token is a word. re:"..." takes everything up to the closing
+// quote, spaces included.
 func Parse(s string) Query {
 	q := Query{Terms: []string{}, Filters: []Filter{}}
 	for _, tok := range tokens(s) {
