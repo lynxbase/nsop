@@ -24,7 +24,7 @@
 	<div>
 		<div class="caption muted">
 			<span>go test output, {detail.samples} runs</span>
-			<a href={rawUrl(detail.run.ref)}>Full output of {detail.run.label}</a>
+			<a href={rawUrl(detail.run.ref) + '?inline=1'}>Full output of {detail.run.label}</a>
 		</div>
 		<CodeBox variant="output" text={detail.output} />
 	</div>
