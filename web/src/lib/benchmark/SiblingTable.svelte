@@ -27,11 +27,11 @@
 	const rows = $derived(detail.siblings);
 	const hasThroughput = $derived(rows.some((r) => r.bytesPerSec !== null));
 	const customUnits = $derived([...new Set(rows.flatMap((r) => r.custom.map((c) => c.unit)))]);
-	const historyLabel = $derived(
-		detail.historyRuns.every((r) => r.kind === 'release')
-			? `Last ${detail.historyRuns.length} releases`
-			: `Last ${detail.historyRuns.length} runs`
-	);
+	const historyLabel = $derived.by(() => {
+		const n = detail.historyRuns.length;
+		const what = detail.historyRuns.every((r) => r.kind === 'release') ? 'release' : 'run';
+		return n === 1 ? `Last ${what}` : `Last ${n} ${what}s`;
+	});
 
 	function customValue(r: SiblingRow, unit: string): string {
 		const c = r.custom.find((c) => c.unit === unit);
