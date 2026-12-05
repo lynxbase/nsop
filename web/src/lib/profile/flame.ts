@@ -359,12 +359,10 @@ export function tableUnit(total: number, unit: string): string | undefined {
 export const rootColor = '#d2d6dc';
 
 // Tints of the mockups. Runtime, testing and sort have their own colour. The
-// other packages take the shades of their origin's palette (benchmarked
-// module, standard library, dependency) in the order of their widest frame,
-// so the heaviest package of the benchmarked module has the mockup's
-// #f6c9c4 and no two packages of a profile share a shade while the palette
-// lasts. The shades of a palette keep about the lightness of its first, so
-// the text on them reads the same.
+// other packages take the shades of their origin's family (benchmarked
+// module: reds, standard library: greens, dependency: violets) in the order
+// of their widest frame: first the mockup's shades, so the heaviest package
+// of the benchmarked module has #f6c9c4, then shades made by extraShade.
 const fixedColors: Record<string, string> = {
 	runtime: '#e6e1d8',
 	testing: '#c6dafc',
@@ -372,10 +370,77 @@ const fixedColors: Record<string, string> = {
 	slices: '#fde2a0'
 };
 const palettes: Record<ProfileFunction['origin'], string[]> = {
-	repo: ['#f6c9c4', '#f7d6bf', '#f5c7d3', '#f0cce3', '#f8dfd8', '#f6dae6'],
-	std: ['#c8e6c9', '#a8dab5', '#b8e0d6', '#cee4be', '#d3eede', '#c2e0e0'],
-	dep: ['#e1d5f5', '#d7cdf0', '#ebe0f7', '#d0c4ec']
+	repo: ['#f6c9c4'],
+	std: ['#c8e6c9', '#a8dab5'],
+	dep: ['#e1d5f5']
 };
+
+/**
+ * Hues of each family in degrees, from and span, and the saturation in
+ * percent of its further shades. The ranges keep clear of the fixed colours:
+ * the beige of runtime, the blue of testing and the yellow of sort.
+ */
+const families: Record<ProfileFunction['origin'], { from: number; span: number; s: number }> = {
+	repo: { from: 322, span: 70, s: 72 },
+	std: { from: 85, span: 100, s: 45 },
+	dep: { from: 245, span: 55, s: 55 }
+};
+
+/**
+ * Relative luminance (WCAG) of the further shades, taken in turn: from that
+ * of the mockup's darkest shade, #a8dab5, up, so text on them keeps the
+ * contrast it has on the mockup's shades, 10:1 and more.
+ */
+const luminance = [0.6, 0.75, 0.66, 0.79];
+
+/**
+ * The k-th shade of a family after its palette. Hues step by the golden
+ * ratio through the family's range from near its far end, away from the
+ * mockup's shades, so shades made one after the other are at least a third
+ * of the range apart and never repeat; the luminance changes with each, so
+ * two neighbouring packages differ in both.
+ */
+function extraShade(origin: ProfileFunction['origin'], k: number): string {
+	const f = families[origin];
+	const h = (f.from + ((k * 0.618034 + 0.95) % 1) * f.span) % 360;
+	const target = luminance[k % luminance.length];
+	// The darkest HSL lightness that reaches the target, by bisection.
+	let lo = 40;
+	let hi = 98;
+	for (let i = 0; i < 16; i++) {
+		const mid = (lo + hi) / 2;
+		if (relativeLuminance(hsl(h, f.s, mid)) < target) lo = mid;
+		else hi = mid;
+	}
+	return hex(hsl(h, f.s, hi));
+}
+
+/** The sRGB channels, 0 to 1, of an HSL colour. */
+function hsl(h: number, s: number, l: number): number[] {
+	const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+	return [0, 8, 4].map((n) => {
+		const k = (n + h / 30) % 12;
+		return l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+	});
+}
+
+function relativeLuminance([r, g, b]: number[]): number {
+	const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function hex(rgb: number[]): string {
+	return (
+		'#' +
+		rgb
+			.map((c) =>
+				Math.round(c * 255)
+					.toString(16)
+					.padStart(2, '0')
+			)
+			.join('')
+	);
+}
 
 function fixedColor(f: ProfileFunction): string | undefined {
 	if (f.origin !== 'std') return undefined;
@@ -399,8 +464,14 @@ export function packageColors(t: FlameTree): string[] {
 		(a, b) => b.value - a.value || (a.f.pkg < b.f.pkg ? -1 : 1)
 	);
 	for (const { f } of order) {
+		const fixed = fixedColor(f);
+		if (fixed) {
+			color.set(f.pkg, fixed);
+			continue;
+		}
 		const palette = palettes[f.origin];
-		color.set(f.pkg, fixedColor(f) ?? palette[used[f.origin]++ % palette.length]);
+		const k = used[f.origin]++;
+		color.set(f.pkg, k < palette.length ? palette[k] : extraShade(f.origin, k - palette.length));
 	}
 	// Functions on no stack of the tree are not drawn.
 	return t.functions.map((f) => color.get(f.pkg) ?? palettes[f.origin][0]);

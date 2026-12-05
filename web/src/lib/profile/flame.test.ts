@@ -94,6 +94,6 @@ describe('flame graph model', () => {
 				{ f: 3, v: 10, s: 10 }
 			]
 		});
-		expect(packageColors(t)).toEqual(['#f7d6bf', '#f6c9c4', '#c8e6c9', '#e6e1d8']);
+		expect(packageColors(t)).toEqual(['#efc49c', '#f6c9c4', '#c8e6c9', '#e6e1d8']);
 	});
 });

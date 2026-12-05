@@ -75,6 +75,8 @@
 	const x0 = $derived(tree.start[zoom] / (tree.total || 1));
 	const x1 = $derived((tree.start[zoom] + tree.value[zoom]) / (tree.total || 1));
 
+	/** Packages the legend names, the heaviest; the rest are in the title of "+N more". */
+	const legendShown = 10;
 	const legend = $derived.by(() => {
 		if (!lay) return [];
 		const fnOfPkg = new Map<string, number>();
@@ -460,11 +462,15 @@
 		<span class="item"><span class="sw" style:background={sameColor}></span>within noise</span>
 		<span class="item"><span class="sw ghost-sw"></span>only in base</span>
 	{:else}
-		{#each legend as l (l.pkg)}
+		{#each legend.slice(0, legendShown) as l (l.pkg)}
 			<span class="item">
 				<span class="sw" style:background={l.color}></span><span class="m">{l.pkg}</span>
 			</span>
 		{/each}
+		{#if legend.length > legendShown}
+			{@const rest = legend.slice(legendShown).map((l) => l.pkg)}
+			<span class="item muted" title={rest.join(', ')}>+{rest.length} more</span>
+		{/if}
 	{/if}
 	{#if note}<span class="note">{note}</span>{/if}
 </div>
