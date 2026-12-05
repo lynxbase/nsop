@@ -75,25 +75,29 @@ object lock or conditional writes.
 A run is present when its `run.json` exists. Every writer writes `run.json`
 as the last file of a run, and every reader skips a run directory without it,
 so a reader never sees a run in part, on disk or in a bucket. An interrupted
-import or sync leaves a directory without `run.json`, which stays invisible
-until the next import or sync of that run completes it. Stores written before
-this rule hold `run.json` in every run, so they read as before.
+sync, or an interrupted import into a bucket, leaves a run without
+`run.json`, which stays invisible until the next import or sync of that run
+completes it. Stores written before this rule hold `run.json` in every run,
+so they read as before.
 
 Blobs are content-addressed and written before the runs that name them. Each
 file is written whole: on disk through a temporary name and a rename, in a
 bucket by a single PUT or a completed multipart upload.
 
-An import writes blobs first, builds the derived files from the bundle, then
-removes the `run.json` of an existing run of the same id, so that run
-disappears at once, writes the run's files, deletes the files of the old run
-that the new one lacks, and writes `run.json` last. Imports of the same run
-id within one process wait for each other, and the last one wins. Two
-processes that import the same run id into one store at the same time can
-mix the files of their bundles, which is harmless when the bundles are the
-same, as with a retried upload. There is no lock across processes: it would
-need conditional writes, which nsop does not require of a service. An import
-that fails after it started writing the run removes the run's files, so a run
-it was replacing is gone.
+An import writes blobs first and builds the derived files from the bundle
+before it writes the run. Into a directory it writes the run under a dot name
+in `runs/` and renames it into place, so a run of the same id stays readable
+until then and survives an import that fails or is killed. Into a bucket it
+removes the `run.json` of an existing run of the same id first, so that run
+disappears at once and is gone if the import fails, then writes the run's
+files, deletes the files of the old run that the new one lacks, and writes
+`run.json` last. Imports of the same run id within one process wait for each
+other, and the last one wins. Two processes that import the same run id into
+one bucket at the same time can mix the files of their bundles, which is
+harmless when the bundles are the same, as with a retried upload. There is no
+lock across processes: it would need conditional writes, which nsop does not
+require of a service. A killed import into a directory leaves its dot-named
+directory in `runs/`, which readers skip and which can be deleted.
 
 `nsop sync <from> <to>` copies blobs first, then the files of each complete
 run, `run.json` last. Blobs and the files the runner wrote are written once,
