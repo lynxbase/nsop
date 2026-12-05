@@ -299,6 +299,9 @@ func benchmarkCommand(f model.Flags, pkg, name string) string {
 }
 
 func githubSearchURL(repo model.Repo, parent string) string {
+	if repo.GitHub == "" {
+		return ""
+	}
 	q := url.Values{"q": {"repo:" + repo.GitHub + " " + parent}, "type": {"code"}}
 	return "https://github.com/search?" + q.Encode()
 }

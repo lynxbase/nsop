@@ -76,11 +76,16 @@ func finite(values []float64) []float64 {
 }
 
 func repoInfo(repo model.Repo) RepoInfo {
-	info := RepoInfo{Module: repo.Module, GitHub: repo.GitHub}
-	if repo.GitHub != "" {
-		info.URL = "https://github.com/" + repo.GitHub
+	return RepoInfo{Module: repo.Module, GitHub: repo.GitHub, URL: githubURL(repo, "")}
+}
+
+// githubURL is the URL of a page of the repository on GitHub, or "" when
+// the run does not name its GitHub repository.
+func githubURL(repo model.Repo, page string) string {
+	if repo.GitHub == "" {
+		return ""
 	}
-	return info
+	return "https://github.com/" + repo.GitHub + page
 }
 
 func runRef(r *catalog.Run) RunRef {
@@ -126,7 +131,7 @@ func locationLink(run *model.Run, loc *model.Location) *SourceLink {
 }
 
 func commitURL(repo model.Repo, sha string) string {
-	return "https://github.com/" + repo.GitHub + "/commit/" + sha
+	return githubURL(repo, "/commit/"+sha)
 }
 
 var commitLabels = map[release.CommitType]string{

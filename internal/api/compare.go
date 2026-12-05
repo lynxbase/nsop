@@ -75,7 +75,7 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) error {
 		OnlyBase:       []string{},
 		OnlyHead:       []string{},
 		Range:          base.ShortCommit() + ".." + head.ShortCommit(),
-		RangeURL:       "https://github.com/" + head.Repo.GitHub + "/compare/" + base.Commit + "..." + head.Commit,
+		RangeURL:       githubURL(head.Repo, "/compare/"+base.Commit+"..."+head.Commit),
 		Commits:        commitInfos(head.Repo, snapshot(r).Commits(base, head)),
 	}
 	if u != nil {
