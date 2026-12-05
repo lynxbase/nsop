@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { formatBytes } from '#lib/format.ts';
+	import { buildTree, resolveZoom, zoomPath } from '#lib/profile/flame.ts';
+	import FlameGraph from '#lib/profile/FlameGraph.svelte';
 	import {
 		formatRatio,
 		formatTime,
@@ -16,7 +18,6 @@
 		machines,
 		scales
 	} from '#lib/systems/fixture.ts';
-	import QueryFlame from '#lib/systems/QueryFlame.svelte';
 	import ReleaseChart from '#lib/systems/ReleaseChart.svelte';
 	import { param, queryUrl, systemsUrl, withParams } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
@@ -133,11 +134,21 @@
 
 	const insight = $derived(view.insight);
 	const cores = $derived(machines.find((m) => m.key === machine)?.vcpus ?? 0);
-	const profileNote = $derived.by(() => {
+	const rootLabel = $derived.by(() => {
 		if (!insight) return '';
 		const p = insight.profile;
-		return `${p.wallSec.toFixed(2)}s wall, ${(p.total / 1e9).toFixed(1)}s CPU`;
+		return `root · ${p.wallSec.toFixed(2)}s wall, ${(p.total / 1e9).toFixed(1)}s CPU 100%`;
 	});
+	const tree = $derived(
+		insight ? buildTree(insight.profile.functions, insight.profile.root) : null
+	);
+
+	/**
+	 * The zoomed frame as a zoom path: page state, since the route has no
+	 * parameter for it. Another query zooms to the same frame where it has it.
+	 */
+	let zoomedPath = $state('');
+	const zoom = $derived(tree ? resolveZoom(tree, zoomedPath) : 0);
 	const previous = $derived(
 		view.history.length > 1 ? view.history[view.history.length - 2].version : null
 	);
@@ -352,6 +363,16 @@
 						Diff vs {previous}
 					</button>
 				{/if}
+				{#if zoom > 0}
+					<button
+						type="button"
+						class="btn"
+						title="Show the whole profile (Esc)"
+						onclick={() => (zoomedPath = '')}
+					>
+						Reset zoom
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="btn off"
@@ -362,14 +383,15 @@
 				</button>
 			{/snippet}
 		</SectionHeading>
-		<div class="flame">
-			<QueryFlame
-				functions={insight.profile.functions}
-				root={insight.profile.root}
-				total={insight.profile.total}
-				note={profileNote}
+		{#if tree}
+			<FlameGraph
+				{tree}
+				{zoom}
+				unit="nanoseconds"
+				{rootLabel}
+				onzoom={(node) => (zoomedPath = zoomPath(tree, node))}
 			/>
-		</div>
+		{/if}
 		<div class="foot">
 			Width is CPU time across {cores} cores. Function names link to the source at {insight.version}.
 			Open locally: <code class="m code">go tool pprof -http=: {insight.profile.file}</code>
@@ -505,10 +527,6 @@
 	}
 	.off {
 		cursor: not-allowed;
-	}
-	.flame {
-		margin: 0 16px;
-		overflow-x: auto;
 	}
 	.foot {
 		padding: 8px 16px;
