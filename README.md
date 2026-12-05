@@ -10,7 +10,7 @@ prints for the time of one operation.
 ## Quick start
 
 ```sh
-make build
+mise install && mise run build
 bin/nsop run --repo <path or URL> --ref <tag, branch or commit> --data ./data
 bin/nsop serve --data ./data
 ```
@@ -24,12 +24,32 @@ the results, the profiles and the source files they name into a directory of pla
 files; `nsop serve` reads that directory, so there is no database.
 [docs/architecture.md](docs/architecture.md) has the details.
 
-## Build
+## Releases
 
-Needs Go 1.27.4 or later and Node (built and tested with Node 26).
+Each release on the [releases page](https://github.com/lynxbase/nsop/releases) has an
+archive of `nsop` for Linux and macOS on amd64 and arm64, and `SHA256SUMS`. The
+container image `ghcr.io/lynxbase/nsop` is tagged with each version, and `latest`
+names the newest release. It runs `nsop serve` as user 65532 on port 8080 and keeps
+the store in the volume `/data`:
 
 ```sh
-make build        # builds the web app, embeds it and writes bin/nsop
+docker run -d -p 8080:8080 -v nsop-data:/data \
+  -e NSOP_UPLOAD_TOKEN=<token> ghcr.io/lynxbase/nsop:latest
+```
+
+A directory mounted from the host instead of the volume must be writable by user
+65532. The image holds no `git` and no Go toolchain, so benchmarks run with the
+binary of an archive and reach the server as uploads. [RELEASING.md](RELEASING.md)
+says what a version promises.
+
+## Build
+
+[mise](https://mise.jdx.dev/) installs Go, Node and the other tools at the versions
+`mise.lock` records.
+
+```sh
+mise install
+mise run build    # builds the web app, embeds it and writes bin/nsop
 ```
 
 ## Benchmark a repository
@@ -111,19 +131,23 @@ nightly schedule, that runs `nsop run --out` and uploads the bundle with the tok
 ## Develop
 
 ```sh
-make test                      # Go tests
-make web-check                 # type check, lint and tests of the web app
-bin/nsop serve --data ./data   # API on :8080
-cd web && npm run dev          # web app with hot reload, proxies /api to :8080
+mise run test          # Go tests
+mise run test:web      # tests of the web app
+mise run lint          # Go, web app, shell scripts, workflows and commit subjects
+mise run dev           # builds bin/nsop and serves ./data on :8080
+mise run web:dev       # web app with hot reload, proxies /api to :8080
+mise run ci            # what continuous integration runs
 ```
 
-Set `NSOP_API` to point the dev server at an API on another address.
+Set `NSOP_API` to point the dev server at an API on another address. `mise tasks`
+lists every task, and [CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
 
 ```
 cmd/nsop        the binary: run, import, serve
 internal/       runner, importer, store, statistics, profiles, search, API
 web/            SvelteKit app, embedded into the binary from web/build
 docs/           product description, architecture, design mockups
+tools/          build, release and lint scripts that the mise tasks run
 ```
 
 [docs/product.md](docs/product.md) describes what each screen shows.
