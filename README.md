@@ -1,5 +1,7 @@
 # nsop
 
+<img src="docs/assets/nsop-logo.svg" alt="" width="56" align="right">
+
 nsop is the benchmark site of [LynxDB](https://github.com/lynxbase/lynxdb). It runs
 the Go benchmarks of a repository at a commit, keeps the results with their CPU and
 heap profiles and the source files those profiles name, and serves a site on top:
