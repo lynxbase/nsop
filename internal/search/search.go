@@ -5,6 +5,10 @@
 // and digits. A query word matches a name when it starts one of its parts, or
 // when it can be cut into pieces that start parts in order (setadd finds
 // HashSet128Add). Every word must match; filters narrow the result.
+//
+// A re: filter matches the displayed name: a benchmark name with or without
+// its Benchmark prefix, a short function name with or without its package
+// qualifier, a commit subject.
 package search
 
 import (
@@ -104,6 +108,10 @@ type Corpus struct {
 type doc struct {
 	shown  field
 	others []field
+	// bare is where the name starts in shown.text after a prefix the user
+	// may leave out of a regular expression: Benchmark, or the package
+	// qualifier of a function. Zero when there is none.
+	bare int
 }
 
 type benchDoc struct {
@@ -135,12 +143,16 @@ func NewCorpus(benchmarks []Benchmark, functions []Function, commits []Commit) *
 		if b.File != "" {
 			others = append(others, newField(strings.TrimSuffix(b.File, "_test.go")))
 		}
-		c.benchmarks[i] = benchDoc{Benchmark: b, doc: doc{shown: newField(b.Name), others: others}}
+		d := doc{shown: newField(b.Name), others: others}
+		if strings.HasPrefix(b.Name, "Benchmark") {
+			d.bare = len("Benchmark")
+		}
+		c.benchmarks[i] = benchDoc{Benchmark: b, doc: d}
 	}
 	for i, f := range functions {
 		c.functions[i] = funcDoc{
 			Function: f,
-			doc:      doc{shown: newSymbolField(f.Short), others: []field{newSymbolField(f.Name)}},
+			doc:      doc{shown: newSymbolField(f.Short), others: []field{newSymbolField(f.Name)}, bare: qualifierLen(f.Short)},
 			path:     newField(importPath(f.Name)),
 		}
 	}
@@ -152,6 +164,16 @@ func NewCorpus(benchmarks []Benchmark, functions []Function, commits []Commit) *
 		}
 	}
 	return c
+}
+
+// qualifierLen returns the length of the package qualifier of a short
+// function name with its dot: 4 for "vec.(*Hash).Add", 0 for a name without
+// one such as "_cgo_topofstack" or "type:.eq.vec.key".
+func qualifierLen(short string) int {
+	if i := strings.IndexAny(short, ".[( :"); i > 0 && short[i] == '.' {
+		return i + 1
+	}
+	return 0
 }
 
 // importPath returns the package path of a full symbol: everything before the
@@ -263,13 +285,31 @@ func (m *matcher) all(f *field, words []word) bool {
 	return true
 }
 
-func matchesAll(res []*regexp.Regexp, s string) bool {
+// matchesAll reports whether every regular expression matches the displayed
+// name of d, with or without its bare prefix.
+func (d *doc) matchesAll(res []*regexp.Regexp) bool {
 	for _, re := range res {
-		if !re.MatchString(s) {
+		if !re.MatchString(d.shown.text) && (d.bare == 0 || !re.MatchString(d.shown.text[d.bare:])) {
 			return false
 		}
 	}
 	return true
+}
+
+// find returns the byte range of the first match of re in the displayed name
+// of d, looked for in the name without its bare prefix when the whole name
+// does not match; nil when neither does.
+func (d *doc) find(re *regexp.Regexp) []int {
+	if loc := re.FindStringIndex(d.shown.text); loc != nil {
+		return loc
+	}
+	if d.bare == 0 {
+		return nil
+	}
+	if loc := re.FindStringIndex(d.shown.text[d.bare:]); loc != nil {
+		return []int{loc[0] + d.bare, loc[1] + d.bare}
+	}
+	return nil
 }
 
 // matchFunctions returns the functions that match q and, when q has func:
@@ -292,7 +332,7 @@ func (c *Corpus) matchFunctions(m *matcher, q *Query) (cands []candidate, holds 
 				holds[b] = true
 			}
 		}
-		if !keep || !m.all(&d.path, q.pkgs) || !matchesAll(q.res, d.Short) {
+		if !keep || !m.all(&d.path, q.pkgs) || !d.matchesAll(q.res) {
 			continue
 		}
 		if ws, ok := m.words(&d.doc, q.words); ok {
@@ -312,7 +352,7 @@ func (c *Corpus) matchBenchmarks(m *matcher, q *Query, holds []bool) []candidate
 		if slices.ContainsFunc(q.is, func(ch Change) bool { return ch != d.Change }) {
 			continue
 		}
-		if !m.all(&d.others[0], q.pkgs) || !matchesAll(q.res, d.Name) {
+		if !m.all(&d.others[0], q.pkgs) || !d.matchesAll(q.res) {
 			continue
 		}
 		if s, ok := m.words(&d.doc, q.words); ok {
@@ -329,7 +369,7 @@ func (c *Corpus) matchCommits(m *matcher, q *Query) []candidate {
 	var cands []candidate
 	for i := range c.commits {
 		d := &c.commits[i]
-		if !matchesAll(q.res, d.Subject) {
+		if !d.matchesAll(q.res) {
 			continue
 		}
 		var sum score
@@ -371,7 +411,7 @@ func (c *Corpus) benchmarkHits(m *matcher, q *Query, cands []candidate, limit in
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
 		d := &c.benchmarks[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.shown, q.res, q.words)})
+		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
 	}
 	return hits
 }
@@ -391,7 +431,7 @@ func (c *Corpus) functionHits(m *matcher, q *Query, cands []candidate, limit int
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
 		d := &c.functions[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.shown, q.res, q.funcs, q.words)})
+		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.funcs, q.words)})
 	}
 	return hits
 }
@@ -409,24 +449,24 @@ func (c *Corpus) commitHits(m *matcher, q *Query, cands []candidate, limit int) 
 	hits := make([]Hit, 0, min(limit, len(cands)))
 	for _, cd := range cands[:min(limit, len(cands))] {
 		d := &c.commits[cd.i]
-		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.shown, q.res, q.words)})
+		hits = append(hits, Hit{ID: d.ID, Matches: m.highlight(&d.doc, q.res, q.words)})
 	}
 	return hits
 }
 
-// highlight returns the ranges of f matched by the words and by the first
-// match of each regular expression.
-func (m *matcher) highlight(f *field, res []*regexp.Regexp, words ...[]word) []Range {
+// highlight returns the ranges of the displayed name of d matched by the
+// words and by the first match of each regular expression.
+func (m *matcher) highlight(d *doc, res []*regexp.Regexp, words ...[]word) []Range {
 	m.spans = m.spans[:0]
 	for _, ws := range words {
 		for i := range ws {
-			m.match(f, &ws[i], true)
+			m.match(&d.shown, &ws[i], true)
 		}
 	}
 	for _, re := range res {
-		if loc := re.FindStringIndex(f.text); loc != nil && loc[0] < loc[1] {
+		if loc := d.find(re); loc != nil && loc[0] < loc[1] {
 			m.spans = append(m.spans, span{loc[0], loc[1]})
 		}
 	}
-	return m.ranges(f.text)
+	return m.ranges(d.shown.text)
 }

@@ -115,6 +115,7 @@ const (
 	fHashSetAdd
 	fMallocgc
 	fMap
+	fHash128
 )
 
 const (
@@ -145,6 +146,7 @@ func testCorpus() *Corpus {
 		{ID: fHashSetAdd, Name: mod + "pkg/vec.(*HashSet128).Add", Short: "vec.(*HashSet128).Add", MaxCumPct: 80, Benchmarks: []int{3}},
 		{ID: fMallocgc, Name: "runtime.mallocgc", Short: "runtime.mallocgc", MaxCumPct: 30, Benchmarks: []int{3, 4}},
 		{ID: fMap, Name: mod + "pkg/pipeline.Map[go.shape.int]", Short: "pipeline.Map[go.shape.int]", MaxCumPct: 50, Benchmarks: []int{4}},
+		{ID: fHash128, Name: mod + "pkg/vec.Hash128", Short: "vec.Hash128"},
 	}
 	commits := []Commit{
 		{ID: cMatchPhrases, SHA: "8f35eee0c1d2", Subject: "Match phrases by their words in order and accept slop (#232)", Version: "26.12.1.106", Date: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)},
@@ -217,10 +219,10 @@ func TestSearch(t *testing.T) {
 		{"phr slop", []int{bSlop}, []int{}, []int{cMatchPhrases}},
 		{"setadd", []int{bHashSet}, []int{fHashSetAdd}, []int{}},
 		{"tokenfilter span", []int{bSpan}, []int{fSpan}, []int{}},
-		{"lynxdb vec", []int{}, []int{fHashSetAdd}, []int{}},
+		{"lynxdb vec", []int{}, []int{fHashSetAdd, fHash128}, []int{}},
 		{"pkg:tokenfilter", []int{bSpan, bSlop, bWords, bPhrasesIndex, bPhrase, bPrefix}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
 		{"pkg:colstore phrase", []int{bPhrase, bSlop, bPrefix, bPhrasesIndex, bSpan}, []int{fAppendMatches, fSpan, fPhrase}, []int{}},
-		{"pkg:vec", []int{bHashSet}, []int{fHashSetAdd}, []int{}},
+		{"pkg:vec", []int{bHashSet}, []int{fHashSetAdd, fHash128}, []int{}},
 		{"func:span", []int{bSlop, bPhrase, bPrefix}, []int{fSpan}, []int{}},
 		{"func:indexbyte", []int{bPhrase, bHashSet}, []int{fIndexByte}, []int{}},
 		{"func:map", []int{bPipeline}, []int{fMap}, []int{}},
@@ -231,7 +233,14 @@ func TestSearch(t *testing.T) {
 		{"is:faster is:slower", []int{}, []int{}, []int{}},
 		{"is:bogus phrase", []int{}, []int{}, []int{}},
 		{"re:^BenchmarkPhrase/(slop|prefix)$", []int{bSlop, bPrefix}, []int{}, []int{}},
-		{"re:Hash", []int{bHashSet}, []int{fHashSetAdd}, []int{cHashSet}},
+		{"re:Hash", []int{bHashSet}, []int{fHashSetAdd, fHash128}, []int{cHashSet}},
+		// The Benchmark prefix and the package qualifier may be left out,
+		// a receiver may not.
+		{"re:^Hash", []int{bHashSet}, []int{fHash128}, []int{}},
+		{"re:^BenchmarkHash", []int{bHashSet}, []int{}, []int{}},
+		{`re:^vec\.Hash`, []int{}, []int{fHash128}, []int{}},
+		{`re:^\(\*HashSet`, []int{}, []int{fHashSetAdd}, []int{}},
+		{"re:^Add", []int{}, []int{}, []int{cHashSet}},
 		{`re:"in order"`, []int{}, []int{}, []int{cMatchPhrases}},
 		{"re:( phrase", []int{}, []int{}, []int{}},
 		{"suite:jsonbench phrase", []int{}, []int{}, []int{}},
@@ -259,7 +268,7 @@ func TestSearch(t *testing.T) {
 	}
 
 	r := c.Search(Parse("in:26.12.1.106"), ScopeAll, 0)
-	if want := (Counts{8, 7, 3}); r.Counts != want {
+	if want := (Counts{8, 8, 3}); r.Counts != want {
 		t.Errorf("in: alone: counts %+v, want everything, %+v", r.Counts, want)
 	}
 }
@@ -272,6 +281,9 @@ func TestSearchRanges(t *testing.T) {
 		want  []Range
 	}{
 		{"re:Phrase/s phrase", ScopeBenchmarks, []Range{{9, 17}}},
+		{"re:^Hash", ScopeBenchmarks, []Range{{9, 13}}},
+		{"re:^Hash", ScopeFunctions, []Range{{4, 8}}},
+		{`re:^vec\.Hash`, ScopeFunctions, []Range{{0, 8}}},
 		{"func:append tokenfilter", ScopeFunctions, []Range{{0, 11}, {22, 28}}},
 		{"lynxdb vec", ScopeFunctions, []Range{{0, 3}}},
 		{"8f35", ScopeCommits, []Range{}},
