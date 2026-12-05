@@ -39,8 +39,7 @@
 			{#each segments(row.name, row.matches) as s, i (i)}{#if s.bold}<b>
 						{s.text}
 					</b>{:else}{s.text}{/if}{/each}
-		</span>
-		<span class="detail">{row.detail}</span>
+		</span><br /><span class="detail">{row.detail}</span>
 	</span>
 	<span class="side">
 		{#if row.value}<span class="m value">{row.value}</span>{/if}{#if row.change}{' · '}<span
@@ -103,23 +102,22 @@
 	.row.page:hover {
 		background: #f8f9fa;
 	}
+	/* Two inline 12 px lines split by <br>, as in the mockup: each line box
+	   keeps the 13 px strut of the row, which sets the row's height. */
 	.main {
 		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.name {
-		display: block;
 		font-size: 12px;
-		overflow-wrap: anywhere;
 	}
 	b {
 		font-weight: 600;
 		color: inherit;
 	}
 	.detail {
-		display: block;
 		font-size: 12px;
 		color: #5f6368;
-		overflow-wrap: anywhere;
 	}
 	.side {
 		font-size: 12px;
