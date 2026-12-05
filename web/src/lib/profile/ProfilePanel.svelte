@@ -324,7 +324,7 @@
 				<FilterInput
 					bind:value={query}
 					label="Search functions"
-					placeholder="Search functions or /regexp/"
+					placeholder="Function or /regexp/"
 					width={180}
 					invalid={searchError !== null}
 					oninput={(v) => setParams({ fn: v }, { replace: true })}
