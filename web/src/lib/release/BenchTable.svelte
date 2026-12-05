@@ -229,6 +229,10 @@
 	.metric {
 		white-space: nowrap;
 	}
+	/* Keeps .sr inside the scrolling table box, out of the page's width. */
+	.metric:has(.sr) {
+		position: relative;
+	}
 	.sr {
 		position: absolute;
 		width: 1px;
