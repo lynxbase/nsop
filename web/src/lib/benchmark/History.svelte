@@ -50,7 +50,7 @@
 			: detail.steps.flatMap((s) => {
 					const at = history.findIndex((h) => h.run.ref === s.ref);
 					if (at < 1) return [];
-					return [{ at, ...stepLabel(s, history[at - 1].run.ref) }];
+					return [{ at, pct: s.pct, ...stepLabel(s, history[at - 1].run.ref) }];
 				})
 	);
 

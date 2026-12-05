@@ -22,6 +22,8 @@
 	interface Step {
 		/** Index of the point where the new level starts. */
 		at: number;
+		/** The change in percent; the larger one keeps its label in a collision. */
+		pct: number;
 		text: string;
 		href: string;
 		/** Longer text for the tooltip of the label. */
@@ -57,8 +59,8 @@
 	const lastX = $derived(width - 16);
 	const step = $derived(points.length > 1 ? (lastX - left) / (points.length - 1) : 0);
 
-	/** Step labels get a line each above the plot, so the line never crosses them. */
-	const plotTop = $derived(top + steps.length * 14);
+	/** Step labels share one line above the plot, so the line never crosses them. */
+	const plotTop = $derived(top + (steps.length > 0 ? 14 : 0));
 	const x = (i: number) => (points.length > 1 ? left + i * step : (left + lastX) / 2);
 	const y = (v: number) => zeroY - (v / yMax) * (zeroY - plotTop);
 
@@ -89,16 +91,42 @@
 		});
 	});
 
-	const stepMarks = $derived(
-		steps.map((s, k) => {
-			const sx = x(s.at);
-			const toLeft = sx > (left + right) / 2;
-			const room = toLeft ? sx - 6 - left : right - sx - 6;
-			const fits = Math.max(4, Math.floor(room / (charWidth - 0.6)));
-			const text = s.text.length > fits ? s.text.slice(0, fits - 1) + '…' : s.text;
-			return { ...s, x: sx, toLeft, text, y: top + 4 + k * 14 };
-		})
-	);
+	/**
+	 * Every step keeps its dashed marker; the labels share one line. Taking
+	 * the steps from the largest change down, a label goes beside its marker
+	 * on the side with more room up to the chart's edge or the next marker,
+	 * cut to that room, or on the other side when the first collides with a
+	 * label already placed; when both sides do, it is left out, and its
+	 * marker's tooltip still tells the change. So no two labels overlap or
+	 * cross a marker, and a label is left out only for a larger change.
+	 */
+	const stepMarks = $derived.by(() => {
+		const sansWidth = charWidth - 0.6;
+		const placed: [number, number][] = [];
+		const free = (a: number, b: number) => placed.every(([c, d]) => b + 8 <= c || a >= d + 8);
+		const marks = steps.map((s) => ({ ...s, x: x(s.at), toLeft: false, label: '' }));
+		const byChange = [...marks].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+		const xs = marks.map((m) => m.x);
+		for (const m of byChange) {
+			const before = Math.max(left, ...xs.filter((v) => v < m.x).map((v) => v + 4));
+			const after = Math.min(right, ...xs.filter((v) => v > m.x).map((v) => v - 4));
+			const preferLeft = m.x - before > after - m.x;
+			for (const toLeft of [preferLeft, !preferLeft]) {
+				const room = toLeft ? m.x - 6 - before : after - m.x - 6;
+				const fits = Math.floor(room / sansWidth);
+				if (fits < 8) continue;
+				const text = m.text.length > fits ? m.text.slice(0, fits - 1) + '…' : m.text;
+				const w = text.length * sansWidth;
+				const [a, b] = toLeft ? [m.x - 6 - w, m.x - 6] : [m.x + 6, m.x + 6 + w];
+				if (!free(a, b)) continue;
+				placed.push([a, b]);
+				m.toLeft = toLeft;
+				m.label = text;
+				break;
+			}
+		}
+		return marks;
+	});
 
 	let hover: number | null = $state(null);
 	const tip = $derived.by(() => {
@@ -126,19 +154,23 @@
 			</text>
 		{/each}
 		{#each stepMarks as s (s.at)}
-			<line x1={s.x} x2={s.x} y1={top} y2={zeroY} stroke="#5f6368" stroke-dasharray="3 3"></line>
-			<a href={s.href} class="step">
+			<line x1={s.x} x2={s.x} y1={top} y2={zeroY} stroke="#5f6368" stroke-dasharray="3 3">
 				<title>{s.title}</title>
-				<text
-					x={s.toLeft ? s.x - 6 : s.x + 6}
-					y={s.y}
-					text-anchor={s.toLeft ? 'end' : 'start'}
-					class="sans"
-					fill="#202124"
-				>
-					{s.text}
-				</text>
-			</a>
+			</line>
+			{#if s.label}
+				<a href={s.href} class="step">
+					<title>{s.title}</title>
+					<text
+						x={s.toLeft ? s.x - 6 : s.x + 6}
+						y={top + 4}
+						text-anchor={s.toLeft ? 'end' : 'start'}
+						class="sans"
+						fill="#202124"
+					>
+						{s.label}
+					</text>
+				</a>
+			{/if}
 		{/each}
 		{#each segments as pts, i (i)}
 			<polyline points={pts} fill="none" stroke="#1967d2" stroke-width="1.5"></polyline>
