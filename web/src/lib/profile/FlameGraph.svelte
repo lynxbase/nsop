@@ -481,8 +481,11 @@
 {/if}
 
 <style>
+	/* A deep profile scrolls inside its box, so the tables below stay near. */
 	.wrap {
 		margin: 0 16px;
+		max-height: max(360px, 75vh);
+		overflow-y: auto;
 	}
 	.flame {
 		position: relative;
