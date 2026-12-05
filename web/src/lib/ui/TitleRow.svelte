@@ -28,6 +28,8 @@
 		suffixMono?: boolean;
 		/** Text the copy button copies; the page URL when left out. */
 		copyText?: string;
+		/** Name of the copy button when it copies copyText: "Copy command". */
+		copyLabel?: string;
 		/** Links and buttons on the right: <a class="btn">. */
 		actions?: Snippet;
 	}
@@ -41,6 +43,7 @@
 		suffix,
 		suffixMono = false,
 		copyText,
+		copyLabel,
 		actions
 	}: Props = $props();
 </script>
@@ -56,7 +59,7 @@
 				{suffix}
 			</span>{:else if suffix}{' '}<span class="suffix">· {suffix}</span>{/if}
 	</h1>
-	<CopyButton text={copyText} />
+	<CopyButton text={copyText} label={copyLabel} />
 	<div class="spacer"></div>
 	{@render actions?.()}
 </div>
