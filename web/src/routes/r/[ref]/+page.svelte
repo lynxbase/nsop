@@ -157,7 +157,9 @@
 					Full log ({log.length} entries)
 				</a>
 			{/if}
-			{#if log.length > 0}<a class="btn" href={logUrl(run?.ref ?? ref)} download>Download log</a>{/if}
+			{#if log.length > 0}<a class="btn" href={logUrl(run?.ref ?? ref)} download>
+					Download log
+				</a>{/if}
 		{/snippet}
 	</SectionHeading>
 	{#if log.length === 0}
@@ -295,11 +297,23 @@
 				</button>
 			</div>
 			{#if shown.length === 0}
-				<EmptyState title="No benchmarks match">
+				<EmptyState
+					title={pkg || q
+						? 'No benchmarks match'
+						: `No ${tab === 'all' ? '' : tab + ' '}benchmarks`}
+				>
 					{#if pkg && !packages.some((p) => p.pkg === pkg)}
 						This run has no package {pkg}.
-					{:else}
+					{:else if pkg || q}
 						Nothing on this tab matches the package and name filters.
+					{:else if tab === 'all'}
+						This run has no benchmark results.
+					{:else if !previous}
+						There is no previous run to compare with.
+					{:else if tab === 'changed'}
+						No benchmark changed against {previous.label}.
+					{:else}
+						No benchmark is {tab} than in {previous.label}.
 					{/if}
 					<a href={withParams(page.url, { pkg: null, q: null, tab: null })}>Show all benchmarks</a>.
 				</EmptyState>
