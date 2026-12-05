@@ -166,17 +166,31 @@ func (s *Store) Changes() (string, error) {
 	}
 	h := sha256.New()
 	for _, id := range ids {
-		fmt.Fprintf(h, "%s\n", id)
-		for _, name := range []string{RunFile, ManifestFile, ResultsFile, FunctionsFile, SourcesFile} {
-			fi, err := os.Stat(filepath.Join(s.RunDir(id), name))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return "", fmt.Errorf("stat run %s: %w", id, err)
-			}
-			fmt.Fprintf(h, "%s %d %d\n", name, fi.Size(), fi.ModTime().UnixNano())
+		tok, err := s.RunChanges(id)
+		if err != nil {
+			return "", err
 		}
+		fmt.Fprintf(h, "%s %s\n", id, tok)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// RunChanges returns a token that changes whenever run id is rewritten, so a
+// reader can keep what it derived from a run until the token differs.
+func (s *Store) RunChanges(id string) (string, error) {
+	if err := CheckID(id); err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	for _, name := range []string{RunFile, ManifestFile, ResultsFile, FunctionsFile, SourcesFile} {
+		fi, err := os.Stat(filepath.Join(s.RunDir(id), name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("stat run %s: %w", id, err)
+		}
+		fmt.Fprintf(h, "%s %d %d\n", name, fi.Size(), fi.ModTime().UnixNano())
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
