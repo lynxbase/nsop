@@ -126,7 +126,7 @@
 						<td>{fmt(f.cum)}</td>
 						<td>{pct(f.cum)}</td>
 					{/if}
-					<td class="l">
+					<td class="l fncell">
 						<button type="button" class="fn" title={f.name} onclick={() => onselect(f)}>
 							{f.short}
 						</button>
@@ -175,11 +175,23 @@
 	th button.on {
 		color: #202124;
 	}
-	/* The function column takes the width the table has to spare. */
+	/*
+	 * The function column takes the width the table has to spare and cuts
+	 * long names, which the title shows in full; the other columns keep
+	 * their content width.
+	 */
 	.fncol {
 		width: 100%;
 	}
+	.fncell {
+		max-width: 0;
+		min-width: 160px;
+	}
 	.fn {
+		display: block;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font: inherit;
 		color: inherit;
 		background: none;
