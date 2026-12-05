@@ -257,8 +257,8 @@ func copyObjects(ctx context.Context, a, b Backend, keys []string, n int) error 
 		})
 	}
 	wg.Wait()
-	if len(errs) == 0 && ctx.Err() != nil {
-		errs = append(errs, ctx.Err())
+	if err := ctx.Err(); err != nil {
+		return err // the copies in flight failed for the same reason
 	}
 	return errors.Join(errs...)
 }
