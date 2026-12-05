@@ -164,15 +164,21 @@
 	title="Micro benchmarks"
 	suffix={run ? shortCommand(run.command) : undefined}
 	suffixMono
-	copyText={run?.command ?? ''}
-	copyLabel="Copy command"
+	copyText={run?.command}
+	copyLabel={run ? 'Copy command' : undefined}
 >
 	{#snippet picker()}
 		<RunPicker size="title" {runs} value={run?.ref ?? ref} onselect={(r) => pickRun(r)} />
 	{/snippet}
 	{#snippet actions()}
 		<a class="btn" href={releasesUrl()}>All releases</a>
-		<a class="btn" href={compareHref}>Compare versions</a>
+		{#if error}
+			<button type="button" class="btn" disabled title="There is no run to compare">
+				Compare versions
+			</button>
+		{:else}
+			<a class="btn" href={compareHref}>Compare versions</a>
+		{/if}
 		{#if run && run.status !== 'queued' && run.status !== 'running'}
 			<a class="btn" href={rawUrl(run.ref)} download>Download raw output</a>
 		{:else}
@@ -297,8 +303,10 @@
 			{/if}
 			<div class="foot">
 				Showing {shownBenchmarks} of {totalBenchmarks} benchmarks in {openShown.length} of
-				{packages.length} packages. Values are the median of {run.count} runs; ± is the 95% confidence
-				interval. Click a benchmark for its history and CPU profile.
+				{packages.length} packages. Values are the median of {run.count === 1
+					? '1 run'
+					: `${run.count} runs`}; ± is the 95% confidence interval. Click a benchmark for its
+				history and CPU profile.
 			</div>
 			{@render logSection(false)}
 		{/if}

@@ -94,7 +94,7 @@
 	<div class="summary">
 		{#if run.status !== 'ok'}
 			<div class="status">
-				<Chip status={run.status} />
+				<span class="chip-cell"><Chip status={run.status} /></span>
 				{#if run.failure}<span>{run.failure}</span>{/if}
 			</div>
 		{/if}
@@ -135,6 +135,9 @@
 <style>
 	.summary {
 		font-size: 12px;
+	}
+	.chip-cell {
+		flex: none;
 	}
 	.status {
 		display: flex;
