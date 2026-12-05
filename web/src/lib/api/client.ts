@@ -4,7 +4,7 @@
 // to a page renders at once. Answers are shared between callers: treat them
 // as read-only.
 
-import { loading } from '#lib/loading.svelte';
+import { loading } from '#lib/loading.svelte.ts';
 import type {
 	BenchmarkDetail,
 	CompareResponse,
