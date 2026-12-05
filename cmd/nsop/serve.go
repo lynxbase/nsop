@@ -23,7 +23,7 @@ func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), `Usage:
-  nsop serve [--data dir] [--addr host:port]
+  nsop serve [--data store] [--addr host:port] [--poll duration]
 
 Serve the site and its API from the results store. POST /api/v1/runs
 imports bundles when NSOP_UPLOAD_TOKEN is set; requests must send it as a
@@ -32,8 +32,9 @@ bearer token.
 `)
 		fs.PrintDefaults()
 	}
-	data := fs.String("data", "./data", "results store `directory`")
+	data := fs.String("data", "./data", "results `store`: a directory or s3://bucket/prefix")
 	addr := fs.String("addr", ":8080", "`address` to listen on")
+	poll := fs.Duration("poll", 0, "how often to check the store for new runs (default 2s for a directory, 30s for a bucket)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -42,11 +43,21 @@ bearer token.
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	st, err := store.Open(*data)
+	if *poll < 0 {
+		return errors.New("serve: --poll must not be negative")
+	}
+	st, err := store.Open(context.Background(), *data)
 	if err != nil {
 		return err
 	}
-	cat, err := catalog.New(st, log)
+	if *poll == 0 {
+		*poll = 2 * time.Second
+		if st.Remote() {
+			*poll = 30 * time.Second
+		}
+	}
+	log.Info("opening store", "store", st.String(), "poll", *poll)
+	cat, err := catalog.New(st, log, *poll)
 	if err != nil {
 		return err
 	}
@@ -68,7 +79,7 @@ bearer token.
 	if err != nil {
 		return err
 	}
-	log.Info("serving", "version", buildinfo.Version, "commit", buildinfo.Commit, "addr", ln.Addr().String(), "data", *data, "runs", len(snap.Runs()))
+	log.Info("serving", "version", buildinfo.Version, "commit", buildinfo.Commit, "addr", ln.Addr().String(), "runs", len(snap.Runs()))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

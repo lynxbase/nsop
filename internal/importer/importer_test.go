@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -70,7 +71,8 @@ func testBundle() map[string]string {
 }
 
 func TestImport(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "data"))
+	data := filepath.Join(t.TempDir(), "data")
+	st, err := store.Open(context.Background(), data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,12 +141,12 @@ func TestImport(t *testing.T) {
 		if src.Files[p] != hexSum {
 			t.Errorf("sources.json %s = %s, want %s", p, src.Files[p], hexSum)
 		}
-		b, err := os.ReadFile(filepath.Join(st.Dir(), "blobs", hexSum[:2], hexSum))
+		b, err := os.ReadFile(filepath.Join(data, "blobs", hexSum[:2], hexSum))
 		if err != nil || string(b) != files["sources/"+p] {
 			t.Errorf("blob of %s: %q, %v", p, b, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(st.RunDir(id), "sources")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(data, "runs", id, "sources")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("run directory has sources/: %v", err)
 	}
 	if gotProfile != files["profiles/0002.cpu.pprof"] {
@@ -166,10 +168,10 @@ func TestImport(t *testing.T) {
 	if imp.Benchmarks != 2 {
 		t.Errorf("re-import has %d benchmarks, want 2", imp.Benchmarks)
 	}
-	if _, err := os.Stat(filepath.Join(st.RunDir(id), "raw", "0001.txt")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(data, "runs", id, "raw", "0001.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("raw/0001.txt survived the re-import: %v", err)
 	}
-	entries, _ := os.ReadDir(filepath.Join(st.Dir(), "runs"))
+	entries, _ := os.ReadDir(filepath.Join(data, "runs"))
 	if len(entries) != 1 {
 		t.Errorf("runs/ holds %d entries after re-import, want 1", len(entries))
 	}
@@ -186,13 +188,14 @@ func TestImport(t *testing.T) {
 	if _, err := im.ImportArchive(&buf); err != nil {
 		t.Errorf("import archive: %v", err)
 	}
-	if entries, _ := os.ReadDir(st.Dir()); len(entries) != 2 {
-		t.Errorf("store root holds %v after an archive import, want blobs and runs", entries)
+	if entries, _ := os.ReadDir(data); len(entries) != 3 {
+		t.Errorf("store root holds %v after an archive import, want blobs, changes.txt and runs", entries)
 	}
 }
 
 func TestImportArchiveRefusesTraversal(t *testing.T) {
-	st, err := store.Open(t.TempDir())
+	data := t.TempDir()
+	st, err := store.Open(context.Background(), data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,13 +212,13 @@ func TestImportArchiveRefusesTraversal(t *testing.T) {
 	if !errors.As(err, &invalid) {
 		t.Fatalf("got %v, want an InvalidBundleError", err)
 	}
-	if _, err := os.Stat(filepath.Join(st.Dir(), "escaped.txt")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(data, "escaped.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("entry was written outside the bundle: %v", err)
 	}
 }
 
 func TestImportReportsEveryProblem(t *testing.T) {
-	st, err := store.Open(t.TempDir())
+	st, err := store.Open(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

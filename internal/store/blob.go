@@ -1,47 +1,43 @@
 package store
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"regexp"
 )
 
 var sumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// blobPath returns blobs/<first two hex chars>/<sum>.
-func (s *Store) blobPath(sum string) string {
-	return filepath.Join(s.dir, "blobs", sum[:2], sum)
+// blobKey returns blobs/<first two hex chars>/<sum>.
+func blobKey(sum string) string {
+	return "blobs/" + sum[:2] + "/" + sum
 }
 
 // PutBlob stores the content of r and returns its SHA-256 in lower-case hex.
-// Storing content that is already present leaves the blob as it is.
+// Storing content that is already present leaves the blob as it is. Blobs
+// are source files, so the content is held in memory.
 func (s *Store) PutBlob(r io.Reader) (string, error) {
-	tmp, err := os.CreateTemp(filepath.Join(s.dir, "blobs"), ".tmp-*")
+	b, err := io.ReadAll(r)
 	if err != nil {
 		return "", fmt.Errorf("put blob: %w", err)
 	}
-	defer os.Remove(tmp.Name())
-	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(tmp, h), r)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return "", fmt.Errorf("put blob: %w", err)
-	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	dst := s.blobPath(sum)
-	if _, err := os.Stat(dst); err == nil {
+	h := sha256.Sum256(b)
+	sum := hex.EncodeToString(h[:])
+	ctx := context.Background()
+	_, err = s.b.Stat(ctx, blobKey(sum))
+	if err == nil {
 		return sum, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("put blob: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), dst); err != nil {
+	if err := s.b.Put(ctx, blobKey(sum), bytes.NewReader(b)); err != nil {
 		return "", fmt.Errorf("put blob: %w", err)
 	}
 	return sum, nil
@@ -53,7 +49,7 @@ func (s *Store) Blob(sum string) ([]byte, error) {
 	if !sumPattern.MatchString(sum) {
 		return nil, fmt.Errorf("read blob %q: not a SHA-256 hex digest", sum)
 	}
-	b, err := os.ReadFile(s.blobPath(sum))
+	b, err := readAll(context.Background(), s.b, blobKey(sum))
 	if err != nil {
 		return nil, fmt.Errorf("read blob: %w", err)
 	}

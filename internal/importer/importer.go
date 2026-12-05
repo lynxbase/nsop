@@ -65,27 +65,8 @@ func (im *Importer) Import(dir string) (*Imported, error) {
 }
 
 func (im *Importer) importBundle(b *bundle) (*Imported, error) {
-	st, err := im.Store.Stage(b.run.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer st.Discard()
-
-	if err := st.WriteFile(store.RunFile, bytes.NewReader(b.runJSON)); err != nil {
-		return nil, err
-	}
-	for _, name := range []string{store.ManifestFile, store.LogFile} {
-		if err := copyFile(b.root, name, st); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-	}
-	for _, dir := range []string{store.RawDir, store.ProfilesDir} {
-		err := walkFiles(b.root, dir, func(rel string) error { return copyFile(b.root, rel, st) })
-		if err != nil {
-			return nil, err
-		}
-	}
-
+	// Blobs first: they are shared and content-addressed, so they are
+	// harmless when the import fails later.
 	var sources *model.Sources
 	if fi, err := b.root.Stat(sourcesDir); err == nil && fi.IsDir() {
 		sources = &model.Sources{Schema: model.SchemaVersion, Files: map[string]string{}}
@@ -105,19 +86,61 @@ func (im *Importer) importBundle(b *bundle) (*Imported, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	// The derived files are built from the bundle before the run is
+	// staged, so a bundle that does not parse leaves the store as it was.
+	imp := &Imported{Run: b.run}
+	var results *model.Results
+	var functions *model.FunctionIndex
+	if b.manifest != nil {
+		open := func(rel string) (io.ReadCloser, error) { return b.root.Open(rel) }
+		readSource := func(p string) ([]byte, error) {
+			if sources == nil || sources.Files[p] == "" {
+				return nil, fmt.Errorf("source %s: %w", p, fs.ErrNotExist)
+			}
+			return b.root.ReadFile(sourcesDir + "/" + p)
+		}
+		var err error
+		if results, functions, err = im.derive(b.run, b.manifest, sources, open, readSource); err != nil {
+			return nil, err
+		}
+		imp.Benchmarks = len(results.Benchmarks)
+	}
+
+	st, err := im.Store.Stage(b.run.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer st.Discard()
+	if err := st.WriteFile(store.RunFile, bytes.NewReader(b.runJSON)); err != nil {
+		return nil, err
+	}
+	for _, name := range []string{store.ManifestFile, store.LogFile} {
+		if err := copyFile(b.root, name, st); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	for _, dir := range []string{store.RawDir, store.ProfilesDir} {
+		err := walkFiles(b.root, dir, func(rel string) error { return copyFile(b.root, rel, st) })
+		if err != nil {
+			return nil, err
+		}
+	}
+	if sources != nil {
 		if err := st.WriteJSON(store.SourcesFile, sources); err != nil {
 			return nil, err
 		}
 	}
-
-	imp := &Imported{Run: b.run}
-	if b.manifest != nil {
-		open := func(rel string) (io.ReadCloser, error) { return st.Open(rel) }
-		n, err := im.derive(b.run, b.manifest, sources, open, st.WriteJSON)
-		if err != nil {
+	if results != nil {
+		if err := st.WriteJSON(store.ResultsFile, results); err != nil {
 			return nil, err
 		}
-		imp.Benchmarks = n
+	}
+	if functions != nil {
+		if err := st.WriteJSON(store.FunctionsFile, functions); err != nil {
+			return nil, err
+		}
 	}
 	if err := st.Commit(); err != nil {
 		return nil, err
@@ -148,18 +171,6 @@ func (im *Importer) Reindex(id string) (*Imported, error) {
 		return nil, fmt.Errorf("reindex: %w", err)
 	}
 	open := func(rel string) (io.ReadCloser, error) { return im.Store.OpenFile(id, rel) }
-	write := func(name string, v any) error { return im.Store.WriteRunJSON(id, name, v) }
-	imp.Benchmarks, err = im.derive(run, manifest, sources, open, write)
-	if err != nil {
-		return nil, fmt.Errorf("reindex run %s: %w", id, err)
-	}
-	return imp, nil
-}
-
-// derive writes results.json and, with im.Functions set, functions.json.
-// It returns the number of benchmarks.
-func (im *Importer) derive(run *model.Run, manifest *model.Manifest, sources *model.Sources,
-	open func(string) (io.ReadCloser, error), write func(string, any) error) (int, error) {
 	readSource := func(p string) ([]byte, error) {
 		if sources == nil {
 			return nil, fmt.Errorf("source %s: %w", p, fs.ErrNotExist)
@@ -170,23 +181,41 @@ func (im *Importer) derive(run *model.Run, manifest *model.Manifest, sources *mo
 		}
 		return im.Store.Blob(sum)
 	}
+	results, functions, err := im.derive(run, manifest, sources, open, readSource)
+	if err != nil {
+		return nil, fmt.Errorf("reindex run %s: %w", id, err)
+	}
+	if err := im.Store.WriteRunJSON(id, store.ResultsFile, results); err != nil {
+		return nil, fmt.Errorf("reindex: %w", err)
+	}
+	if functions != nil {
+		if err := im.Store.WriteRunJSON(id, store.FunctionsFile, functions); err != nil {
+			return nil, fmt.Errorf("reindex: %w", err)
+		}
+	}
+	if err := im.Store.Changed("reindex " + id); err != nil {
+		return nil, fmt.Errorf("reindex: %w", err)
+	}
+	imp.Benchmarks = len(results.Benchmarks)
+	return imp, nil
+}
+
+// derive builds results.json and, with im.Functions set, functions.json.
+// open reads a file of the run directory, readSource a captured source file.
+func (im *Importer) derive(run *model.Run, manifest *model.Manifest, sources *model.Sources,
+	open func(string) (io.ReadCloser, error), readSource func(string) ([]byte, error)) (*model.Results, *model.FunctionIndex, error) {
 	results, err := buildResults(run, manifest, sources, open, readSource)
 	if err != nil {
-		return 0, err
+		return nil, nil, err
 	}
-	if err := write(store.ResultsFile, results); err != nil {
-		return 0, err
+	if im.Functions == nil {
+		return results, nil, nil
 	}
-	if im.Functions != nil {
-		fi, err := im.Functions(run, results, open, readSource)
-		if err != nil {
-			return 0, fmt.Errorf("build %s: %w", store.FunctionsFile, err)
-		}
-		if err := write(store.FunctionsFile, fi); err != nil {
-			return 0, err
-		}
+	fi, err := im.Functions(run, results, open, readSource)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build %s: %w", store.FunctionsFile, err)
 	}
-	return len(results.Benchmarks), nil
+	return results, fi, nil
 }
 
 // buildResults parses the output of every manifest entry with status ok.

@@ -17,7 +17,8 @@ const historyLen = 6
 // Snapshot is the store at one change token: every run, named and ordered.
 // It does not change once built.
 type Snapshot struct {
-	// Token is the store's change token the snapshot was read at.
+	// Token changes whenever the store's change token or a run of the
+	// snapshot does.
 	Token string
 
 	runs []*Run // newest first by Date
@@ -43,7 +44,7 @@ func newSnapshot(token string, data []*runData) *Snapshot {
 		shipped:   make(map[string]*Run),
 	}
 	for _, d := range data {
-		r := &Run{Run: d.run, data: d, Date: d.run.StartedAt}
+		r := &Run{Run: d.run, data: d, Date: d.run.StartedAt, HasLog: d.hasLog}
 		if r.Kind == model.KindRelease && r.ReleaseDate != nil {
 			r.Date = *r.ReleaseDate
 		}

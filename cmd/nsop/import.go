@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
+	iofs "io/fs"
 	"os"
 
 	"github.com/lynxbase/nsop/internal/importer"
@@ -15,8 +17,8 @@ func cmdImport(args []string) error {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), `Usage:
-  nsop import [--data dir] <bundle dir>...
-  nsop import [--data dir] --reindex [run id...]
+  nsop import [--data store] <bundle dir>...
+  nsop import [--data store] --reindex [run id...]
 
 Import run bundles into the results store, or rebuild results.json and
 functions.json of stored runs (all runs when no id is given).
@@ -24,7 +26,7 @@ functions.json of stored runs (all runs when no id is given).
 `)
 		fs.PrintDefaults()
 	}
-	data := fs.String("data", "./data", "results store `directory`")
+	data := fs.String("data", "./data", "results `store`: a directory or s3://bucket/prefix")
 	reindex := fs.Bool("reindex", false, "rebuild the derived files of stored runs")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -33,7 +35,7 @@ functions.json of stored runs (all runs when no id is given).
 		return err
 	}
 
-	st, err := store.Open(*data)
+	st, err := store.Open(context.Background(), *data)
 	if err != nil {
 		return err
 	}
@@ -55,13 +57,17 @@ functions.json of stored runs (all runs when no id is given).
 	}
 
 	ids := fs.Args()
-	if len(ids) == 0 {
+	all := len(ids) == 0
+	if all {
 		if ids, err = st.RunIDs(); err != nil {
 			return err
 		}
 	}
 	for _, id := range ids {
 		imp, err := im.Reindex(id)
+		if all && errors.Is(err, iofs.ErrNotExist) {
+			continue // a run being written
+		}
 		if err != nil {
 			return err
 		}

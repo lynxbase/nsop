@@ -24,7 +24,7 @@ func cmdRun(args []string) error {
 	hostname, _ := os.Hostname()
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), `Usage: nsop run --repo <path or URL> --ref <tag, branch or commit> (--out <bundle dir> | --data <store dir>) [flags]
+		fmt.Fprint(fs.Output(), `Usage: nsop run --repo <path or URL> --ref <tag, branch or commit> (--out <bundle dir> | --data <store>) [flags]
 
 Benchmark one commit and write the run bundle. With --data the bundle is
 imported into the results store, also when the run failed or is partial;
@@ -41,7 +41,7 @@ without --out it is then written to a temporary directory and removed.
 	fs.StringVar(&opts.Repo, "repo", "", "git repository to benchmark: a local path, an HTTPS URL or an SSH address (git@host:owner/name.git); it is cloned, never modified")
 	fs.StringVar(&opts.Ref, "ref", "", "tag, branch or commit to run")
 	fs.StringVar(&opts.Out, "out", "", "bundle directory to write; must not exist or be empty")
-	fs.StringVar(&data, "data", "", "results store directory to import the bundle into")
+	fs.StringVar(&data, "data", "", "results store to import the bundle into: a directory or s3://bucket/prefix")
 	fs.StringVar(&kind, "kind", "", "release, nightly or commit (default release when a release tag points at the commit, else commit)")
 	fs.StringVar(&opts.Branch, "branch", "main", "branch the run belongs to")
 	fs.StringVar(&packages, "packages", "./...", "comma-separated package patterns")
@@ -124,13 +124,17 @@ without --out it is then written to a temporary directory and removed.
 		defer func() { fmt.Println(opts.Out) }()
 	}
 
-	dir, err := runner.Run(ctx, opts)
-	if dir == "" || data == "" {
-		return err
+	// Open the store first, so that a wrong location fails before the
+	// benchmarks run.
+	var st *store.Store
+	if data != "" {
+		if st, err = store.Open(ctx, data); err != nil {
+			return err
+		}
 	}
-	st, serr := store.Open(data)
-	if serr != nil {
-		return errors.Join(err, serr)
+	dir, err := runner.Run(ctx, opts)
+	if dir == "" || st == nil {
+		return err
 	}
 	im := &importer.Importer{Store: st, Functions: profile.IndexFunctions}
 	imp, ierr := im.Import(dir)

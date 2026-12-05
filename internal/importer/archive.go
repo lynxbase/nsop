@@ -25,7 +25,7 @@ const (
 // and special files are refused, and so are archives over MaxArchiveBytes
 // or MaxArchiveFiles. A refused archive returns an *InvalidBundleError.
 func (im *Importer) ImportArchive(r io.Reader) (*Imported, error) {
-	dir, err := os.MkdirTemp(im.Store.Dir(), ".upload-")
+	dir, err := os.MkdirTemp("", "nsop-upload-")
 	if err != nil {
 		return nil, fmt.Errorf("import archive: %w", err)
 	}

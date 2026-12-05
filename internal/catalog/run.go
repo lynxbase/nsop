@@ -2,8 +2,8 @@ package catalog
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
-	"os"
 	"path"
 	"slices"
 	"time"
@@ -44,10 +44,11 @@ func (r *Run) HasResults() bool {
 // runData holds what is read from a run directory, shared by the snapshots
 // in which the run has the same change token.
 type runData struct {
-	st    *store.Store
-	id    string
-	token string
-	run   *model.Run
+	st     *store.Store
+	id     string
+	token  string
+	hasLog bool
+	run    *model.Run
 
 	results   lazy[*results]
 	functions lazy[*model.FunctionIndex]
@@ -151,6 +152,6 @@ func (r *Run) Source(p string) ([]byte, error) {
 
 // Open opens a file of the run directory by its relative path, such as
 // "raw/0001.txt".
-func (r *Run) Open(rel string) (*os.File, error) {
+func (r *Run) Open(rel string) (io.ReadCloser, error) {
 	return r.data.st.OpenFile(r.ID, rel)
 }

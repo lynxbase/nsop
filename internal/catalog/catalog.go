@@ -4,12 +4,12 @@
 package catalog
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -19,21 +19,25 @@ import (
 )
 
 const (
-	// checkInterval is how often Snapshot asks the store whether it changed.
-	checkInterval = 2 * time.Second
 	// maxProfiles bounds the parsed profiles and trees kept in memory.
 	maxProfiles = 64
+	// loadConcurrency bounds the runs read at once when the store changed.
+	loadConcurrency = 16
 )
 
 // Catalog serves snapshots of a store and the values derived from its runs.
 // It is safe for concurrent use.
 type Catalog struct {
-	st  *store.Store
-	log *slog.Logger
+	st   *store.Store
+	log  *slog.Logger
+	poll time.Duration
 
-	mu      sync.Mutex // guards snap and checked, and serializes reloads
+	mu      sync.Mutex // guards the fields below, and serializes reloads
 	snap    *Snapshot
+	token   string // the store's change token of snap
 	checked time.Time
+	// pending are runs that were not complete at the last load.
+	pending []string
 
 	comparisons lazyMap[pairKey, *stats.Comparison]
 	corpora     lazyMap[corpusKey, *Corpus]
@@ -43,9 +47,10 @@ type Catalog struct {
 type pairKey struct{ base, head *runData }
 
 // New reads the store and starts computing the summary of every run against
-// its previous run in the background.
-func New(st *store.Store, log *slog.Logger) (*Catalog, error) {
-	c := &Catalog{st: st, log: log, profiles: newLRU(maxProfiles)}
+// its previous run in the background. Snapshot asks the store whether it
+// changed at most once per poll.
+func New(st *store.Store, log *slog.Logger, poll time.Duration) (*Catalog, error) {
+	c := &Catalog{st: st, log: log, poll: poll, profiles: newLRU(maxProfiles)}
 	if _, err := c.Reload(); err != nil {
 		return nil, err
 	}
@@ -53,23 +58,38 @@ func New(st *store.Store, log *slog.Logger) (*Catalog, error) {
 }
 
 // Snapshot returns the current snapshot, reading the store again when its
-// change token differs from the snapshot's. The token is checked at most
-// every two seconds.
+// change token differs from the snapshot's or a run that was being written
+// is complete now. The store is asked at most once per poll. When it
+// cannot be asked, the current snapshot stays.
 func (c *Catalog) Snapshot() (*Snapshot, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if time.Since(c.checked) < checkInterval {
+	if time.Since(c.checked) < c.poll {
 		return c.snap, nil
 	}
+	c.checked = time.Now()
 	token, err := c.st.Changes()
 	if err != nil {
-		return nil, err
+		c.log.Warn("check store for changes", "err", err)
+		return c.snap, nil
 	}
-	c.checked = time.Now()
-	if token == c.snap.Token {
+	if token == c.token && !c.pendingComplete() {
 		return c.snap, nil
 	}
 	return c.load(token)
+}
+
+// pendingComplete reports whether a run that was not complete at the last
+// load is complete now. Tools that copy files in no particular order, such
+// as aws s3 sync, can change the store's token before a run's run.json
+// arrives.
+func (c *Catalog) pendingComplete() bool {
+	for _, id := range c.pending {
+		if rs, err := c.st.RunState(id); err == nil && rs.Complete {
+			return true
+		}
+	}
+	return false
 }
 
 // Reload reads the store again now.
@@ -99,35 +119,40 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	type loaded struct {
+		data    *runData
+		pending bool
+		err     error
+	}
+	out := make([]loaded, len(ids))
+	sem := make(chan struct{}, loadConcurrency)
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			d, pending, err := c.loadRun(id, old[id])
+			out[i] = loaded{d, pending, err}
+		})
+	}
+	wg.Wait()
+
 	var data []*runData
-	for _, id := range ids {
-		rt, err := c.st.RunChanges(id)
-		if err != nil {
-			return nil, err
+	var pending []string
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\n", token)
+	for i, l := range out {
+		switch {
+		case l.err != nil:
+			return nil, l.err
+		case l.pending:
+			pending = append(pending, ids[i])
+		case l.data != nil:
+			data = append(data, l.data)
+			fmt.Fprintf(h, "%s %s\n", l.data.id, l.data.token)
 		}
-		if d := old[id]; d != nil && d.token == rt {
-			data = append(data, d)
-			continue
-		}
-		run, err := c.st.Run(id)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // a directory being replaced or removed
-		}
-		if err != nil {
-			c.log.Warn("skip run", "id", id, "err", err)
-			continue
-		}
-		if run.ID != id {
-			c.log.Warn("skip run", "id", id, "err", fmt.Sprintf("run.json names id %q", run.ID))
-			continue
-		}
-		data = append(data, &runData{st: c.st, id: id, token: rt, run: run})
 	}
-	s := newSnapshot(token, data)
-	for _, r := range s.runs {
-		_, err := os.Stat(filepath.Join(c.st.RunDir(r.ID), store.LogFile))
-		r.HasLog = err == nil
-	}
+	s := newSnapshot(hex.EncodeToString(h.Sum(nil)), data)
 
 	current := make(map[*runData]bool, len(data))
 	for _, d := range data {
@@ -137,10 +162,38 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	c.corpora.keep(func(k corpusKey) bool {
 		return current[k.run] && (k.prev == nil || current[k.prev]) && k.releases == s.releasesKey
 	})
-	c.snap = s
-	c.log.Info("catalog loaded", "runs", len(s.runs), "duration", time.Since(start))
+	c.snap, c.token, c.pending = s, token, pending
+	c.log.Info("catalog loaded", "runs", len(s.runs), "incomplete", len(pending), "duration", time.Since(start))
 	go c.warm(s)
 	return s, nil
+}
+
+// loadRun reads run id unless prev holds it at the same state. It reports
+// pending for a run that is not complete.
+func (c *Catalog) loadRun(id string, prev *runData) (d *runData, pending bool, err error) {
+	rs, err := c.st.RunState(id)
+	if err != nil {
+		return nil, false, err
+	}
+	if !rs.Complete {
+		return nil, true, nil
+	}
+	if prev != nil && prev.token == rs.Token && prev.hasLog == rs.HasLog {
+		return prev, false, nil
+	}
+	run, err := c.st.Run(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true, nil // a run being replaced
+	}
+	if err != nil {
+		c.log.Warn("skip run", "id", id, "err", err)
+		return nil, false, nil
+	}
+	if run.ID != id {
+		c.log.Warn("skip run", "id", id, "err", fmt.Sprintf("run.json names id %q", run.ID))
+		return nil, false, nil
+	}
+	return &runData{st: c.st, id: id, token: rs.Token, hasLog: rs.HasLog, run: run}, false, nil
 }
 
 // warm computes the comparison of every run with its previous run, which

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/importer"
@@ -55,7 +57,7 @@ const manifest = `{"schema":1,"benchmarks":[{"package":"pkg/a","name":"Benchmark
 // benchmark, and a failed commit run.
 func testServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "data"))
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +95,7 @@ func testServer(t *testing.T) *httptest.Server {
 		}
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cat, err := catalog.New(st, log)
+	cat, err := catalog.New(st, log, 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
