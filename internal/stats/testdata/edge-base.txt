@@ -1,0 +1,18 @@
+pkg: example.com/m/pkg/b
+BenchmarkAlloc-8   	 1000	      1200 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAlloc-8   	 1000	      1210 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAlloc-8   	 1000	      1190 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAlloc-8   	 1000	      1205 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAlloc-8   	 1000	      1195 ns/op	       0 B/op	       0 allocs/op
+BenchmarkFew-8     	  500	      3000 ns/op
+BenchmarkFew-8     	  500	      3100 ns/op
+BenchmarkFew-8     	  500	      2900 ns/op
+BenchmarkGone-8    	  200	      5000 ns/op
+BenchmarkGone-8    	  200	      5100 ns/op
+BenchmarkGone-8    	  200	      4900 ns/op
+pkg: example.com/m/pkg/a
+BenchmarkSerial    	 2000	       800 ns/op
+BenchmarkSerial    	 2000	       810 ns/op
+BenchmarkSerial    	 2000	       790 ns/op
+BenchmarkSerial    	 2000	       805 ns/op
+BenchmarkSerial    	 2000	       795 ns/op

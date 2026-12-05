@@ -1,0 +1,309 @@
+pkg: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter
+BenchmarkPhrase/literal-12  	     356	    166542 ns/op	6841.04 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     368	    162424 ns/op	7014.49 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     352	    166926 ns/op	6825.31 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     364	    164766 ns/op	6914.79 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     363	    164531 ns/op	6924.64 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     361	    164929 ns/op	6907.92 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     369	    161798 ns/op	7041.60 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     370	    162512 ns/op	7010.68 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     361	    165588 ns/op	6880.47 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/literal-12  	     364	    163276 ns/op	6977.87 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     208	    280872 ns/op	4056.36 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     223	    268012 ns/op	4251.01 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     224	    266019 ns/op	4282.85 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     222	    271939 ns/op	4189.61 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     224	    266769 ns/op	4270.81 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     225	    264701 ns/op	4304.17 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     219	    268970 ns/op	4235.87 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     228	    262592 ns/op	4338.74 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     208	    276677 ns/op	4117.86 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/phrase-12   	     214	    277588 ns/op	4104.36 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     201	    278766 ns/op	4087.01 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     218	    275156 ns/op	4140.63 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     201	    293288 ns/op	3884.65 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     211	    282937 ns/op	4026.76 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     220	    277023 ns/op	4112.73 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     212	    277284 ns/op	4108.85 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     220	    268304 ns/op	4246.38 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     202	    288283 ns/op	3952.08 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     222	    265196 ns/op	4296.15 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/absent-12   	     228	    264124 ns/op	4313.58 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     218	    274290 ns/op	4153.71 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     223	    267904 ns/op	4252.72 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     223	    268995 ns/op	4235.47 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     230	    258834 ns/op	4401.75 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     222	    268611 ns/op	4241.52 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     219	    272900 ns/op	4174.85 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     223	    267730 ns/op	4255.48 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     229	    260289 ns/op	4377.14 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     231	    259697 ns/op	4387.11 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/short_words-12         	     228	    259974 ns/op	4382.44 MB/s	         6.000 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     205	    284983 ns/op	3997.86 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     206	    281735 ns/op	4043.94 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     216	    277728 ns/op	4102.28 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     211	    281823 ns/op	4042.68 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     206	    283030 ns/op	4025.44 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     213	    277662 ns/op	4103.26 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     218	    274838 ns/op	4145.42 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     208	    286366 ns/op	3978.55 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     216	    280272 ns/op	4065.05 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/prefix-12              	     219	    279564 ns/op	4075.35 MB/s	         0 values	       0 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      52	   1027848 ns/op	1108.45 MB/s	       665.0 values	     183 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      55	   1031161 ns/op	1104.89 MB/s	       665.0 values	     170 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      51	   1047074 ns/op	1088.10 MB/s	       665.0 values	     187 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      56	   1027254 ns/op	1109.09 MB/s	       665.0 values	     167 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      52	   1039223 ns/op	1096.32 MB/s	       665.0 values	     183 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      54	   1015294 ns/op	1122.16 MB/s	       665.0 values	     176 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      52	   1014353 ns/op	1123.20 MB/s	       665.0 values	     179 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      58	   1018607 ns/op	1118.51 MB/s	       665.0 values	     164 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      58	   1006473 ns/op	1131.99 MB/s	       665.0 values	     164 B/op	       0 allocs/op
+BenchmarkPhrase/slop-12                	      54	   1026399 ns/op	1110.02 MB/s	       665.0 values	     176 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      68	    837276 ns/op	1360.75 MB/s	         0 values	     708 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      69	    850837 ns/op	1339.06 MB/s	         0 values	     697 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      70	    852593 ns/op	1336.30 MB/s	         0 values	      25 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      68	    828778 ns/op	1374.70 MB/s	         0 values	     708 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      67	    843794 ns/op	1350.23 MB/s	         0 values	      26 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      70	    828251 ns/op	1375.57 MB/s	         0 values	      25 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      68	    829258 ns/op	1373.90 MB/s	         0 values	     708 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      69	    831171 ns/op	1370.74 MB/s	         0 values	     697 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      70	    829558 ns/op	1373.41 MB/s	         0 values	     687 B/op	       0 allocs/op
+BenchmarkPhrase/regexp-12              	      68	    840441 ns/op	1355.62 MB/s	         0 values	     708 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  616807	        94.65 ns/op	1796.11 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  594524	        95.92 ns/op	1772.29 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  616094	        93.76 ns/op	1813.12 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  615988	        91.83 ns/op	1851.28 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  611828	        96.61 ns/op	1759.61 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  650347	        95.22 ns/op	1785.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  632132	        96.59 ns/op	1760.09 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  599349	        98.51 ns/op	1725.73 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  602510	        94.95 ns/op	1790.35 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/long-12          	  574803	        99.01 ns/op	1717.02 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 2992138	        20.40 ns/op	1029.17 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3135294	        19.00 ns/op	1105.24 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3234842	        20.05 ns/op	1047.21 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3174700	        18.73 ns/op	1121.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3216690	        20.33 ns/op	1032.82 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3167918	        19.18 ns/op	1094.71 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3111306	        19.30 ns/op	1088.32 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3122410	        19.28 ns/op	1089.12 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3212148	        18.77 ns/op	1118.81 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cell-12          	 3083557	        19.40 ns/op	1082.44 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15320778	         3.941 ns/op	 761.22 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15273004	         3.928 ns/op	 763.76 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15299943	         3.920 ns/op	 765.31 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15191956	         3.949 ns/op	 759.65 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15238416	         3.926 ns/op	 764.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15344776	         3.911 ns/op	 767.07 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15310676	         3.937 ns/op	 761.98 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15213301	         3.973 ns/op	 755.12 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15033825	         3.933 ns/op	 762.86 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/tiny-12          	15068436	         4.008 ns/op	 748.50 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4511292	        13.21 ns/op	2422.41 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4513922	        13.19 ns/op	2425.92 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4474383	        13.17 ns/op	2430.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4553316	        13.14 ns/op	2434.41 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4530025	        13.18 ns/op	2428.01 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4572270	        13.18 ns/op	2428.27 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4555130	        13.21 ns/op	2422.83 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4442359	        13.34 ns/op	2399.43 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4520794	        13.24 ns/op	2417.38 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/ident-12         	 4527147	        13.31 ns/op	2403.80 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  870826	        68.81 ns/op	1351.61 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  842844	        70.46 ns/op	1319.82 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  894574	        71.07 ns/op	1308.58 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  859393	        69.62 ns/op	1335.83 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  861397	        71.02 ns/op	1309.47 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  887792	        68.75 ns/op	1352.72 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  858625	        70.00 ns/op	1328.48 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  795974	        72.44 ns/op	1283.89 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  770754	        68.90 ns/op	1349.79 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/logline-12       	  828920	        69.44 ns/op	1339.23 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  362899	       162.3 ns/op	 653.27 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  400010	       160.3 ns/op	 661.32 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  370675	       158.5 ns/op	 668.86 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  382124	       162.7 ns/op	 651.39 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  366991	       159.4 ns/op	 664.84 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  358546	       157.4 ns/op	 673.49 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  376204	       160.4 ns/op	 660.97 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  367786	       160.4 ns/op	 660.92 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  385903	       160.3 ns/op	 661.06 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cyrillic-12      	  376884	       159.8 ns/op	 663.51 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  490813	       122.8 ns/op	 577.95 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  463126	       115.9 ns/op	 612.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  477500	       118.5 ns/op	 599.21 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  523730	       118.6 ns/op	 598.44 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  467304	       124.2 ns/op	 571.71 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  505050	       117.9 ns/op	 601.97 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  515518	       118.0 ns/op	 601.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  513680	       118.5 ns/op	 599.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  501096	       123.7 ns/op	 574.15 MB/s	       0 B/op	       0 allocs/op
+BenchmarkAppendHashes/cjk-12           	  515168	       117.6 ns/op	 603.57 MB/s	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter	9.081s
+pkg: github.com/lynxbase/lynxdb/pkg/vec
+BenchmarkHash128-12          	14596024	         4.032 ns/op	7936.94 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14880180	         4.052 ns/op	7898.24 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14774838	         4.066 ns/op	7870.14 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14871576	         4.071 ns/op	7860.82 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14808111	         4.067 ns/op	7868.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14815882	         4.065 ns/op	7872.69 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14569443	         4.051 ns/op	7899.81 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14980804	         4.071 ns/op	7860.64 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14688781	         4.032 ns/op	7937.31 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash128-12          	14883259	         4.031 ns/op	7938.27 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3321378	        18.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3321706	        18.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3357715	        17.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3364634	        17.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3322564	        17.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3371930	        17.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3323347	        18.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3349521	        17.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3361980	        17.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/one_by_one-12         	 3342958	        17.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3006576	        19.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3030027	        19.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3025165	        20.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3037858	        20.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3020386	        19.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3025140	        19.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3024891	        19.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3010662	        19.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 2973608	        19.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4096/warmed-12             	 3019911	        19.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2420334	        24.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2421392	        24.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2463280	        24.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2433142	        24.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2415523	        24.64 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2455753	        24.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2446591	        24.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2439714	        24.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2390596	        24.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/one_by_one-12        	 2402133	        24.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2351726	        26.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2290946	        25.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2346044	        25.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2316832	        25.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2358930	        25.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2362735	        25.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2355361	        25.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2382409	        25.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2367832	        25.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=65536/warmed-12            	 2349711	        26.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  514782	       117.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  517668	       113.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  535933	       112.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  517278	       114.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  495850	       117.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  524206	       123.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  437144	       129.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  532701	       114.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  559918	       115.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/one_by_one-12      	  532800	       127.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1163289	        51.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        53.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1027527	        51.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        51.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        51.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        50.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        55.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        50.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        51.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHashSet128Add/distinct=4194304/warmed-12          	 1000000	        50.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33911869	         1.760 ns/op	4545.69 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33620508	         1.770 ns/op	4520.46 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33935845	         1.770 ns/op	4519.13 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33629930	         1.775 ns/op	4508.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	34235182	         1.769 ns/op	4521.21 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33544532	         1.758 ns/op	4549.73 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33550010	         1.769 ns/op	4523.25 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33726015	         1.764 ns/op	4535.26 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33977488	         1.772 ns/op	4515.56 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=8-12                                   	33976681	         1.771 ns/op	4517.02 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26577578	         2.261 ns/op	14151.63 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26569245	         2.265 ns/op	14125.12 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26412810	         2.265 ns/op	14128.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26094988	         2.270 ns/op	14098.96 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26800669	         2.264 ns/op	14133.96 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26565316	         2.260 ns/op	14162.14 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26938034	         2.259 ns/op	14162.46 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26400711	         2.269 ns/op	14105.01 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26580522	         2.258 ns/op	14172.57 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=32-12                                  	26536437	         2.267 ns/op	14118.30 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16844270	         3.574 ns/op	27979.35 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16803780	         3.572 ns/op	27995.53 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16566004	         3.629 ns/op	27558.74 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16467302	         3.594 ns/op	27820.62 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16579929	         3.601 ns/op	27771.69 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16526457	         3.619 ns/op	27631.08 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16587951	         3.577 ns/op	27960.26 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16960928	         3.575 ns/op	27969.58 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16836589	         3.574 ns/op	27980.56 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=100-12                                 	16951350	         3.588 ns/op	27869.74 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2367739	        25.57 ns/op	39109.68 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2332851	        25.62 ns/op	39038.82 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2349680	        25.96 ns/op	38521.79 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2353936	        25.63 ns/op	39014.62 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2344956	        25.62 ns/op	39034.57 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2342461	        25.65 ns/op	38982.54 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2342986	        25.63 ns/op	39018.71 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2337385	        25.77 ns/op	38812.14 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2307824	        25.87 ns/op	38650.49 MB/s	       0 B/op	       0 allocs/op
+BenchmarkHash/bytes=1000-12                                	 2340363	        25.61 ns/op	39044.93 MB/s	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/lynxbase/lynxdb/pkg/vec	8.783s
+pkg: github.com/lynxbase/lynxdb/pkg/query
+BenchmarkCompile/FilterStatsBy-12         	 1378138	        42.90 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1343660	        45.77 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1360368	        43.32 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1362286	        43.02 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1372020	        43.39 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1382571	        43.96 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1360208	        44.21 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1376239	        49.15 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1232144	        46.20 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/FilterStatsBy-12         	 1360044	        49.24 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1273762	        45.78 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1363503	        45.71 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1324833	        43.79 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1287412	        47.04 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1329212	        45.08 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1354376	        43.85 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1351053	        45.81 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1329715	        47.18 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1332936	        50.00 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/SearchTerm-12            	 1373828	        43.92 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1313553	        44.70 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1000000	        52.03 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1296020	        44.53 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1280186	        43.61 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1303327	        45.04 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1322065	        44.43 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1300725	        45.02 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1325042	        44.28 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1370288	        43.42 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/EvalSortHead-12          	 1359684	        51.42 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1316844	        43.82 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1340426	        49.21 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1267551	        43.57 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1388862	        43.83 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1303177	        43.91 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1364558	        44.69 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1395786	        49.34 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1290105	        42.61 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1376500	        43.75 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/TimeBuckets-12           	 1337733	        44.23 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1000000	        54.80 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1282881	        47.37 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1299369	        50.11 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1267346	        46.41 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1287595	        46.83 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1336718	        46.44 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1309826	        47.51 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1297134	        44.86 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1287424	        46.81 ns/op	     144 B/op	       3 allocs/op
+BenchmarkCompile/MultiAgg-12              	 1308344	        44.93 ns/op	     144 B/op	       3 allocs/op
+PASS
+ok  	github.com/lynxbase/lynxdb/pkg/query	5.574s

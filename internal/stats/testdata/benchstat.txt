@@ -1,0 +1,178 @@
+pkg: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter
+                         │ 26.12.1.106 │              26.12.2.9              │
+                         │   sec/op    │    sec/op     vs base               │
+Phrase/literal-12          164.6µ ± 1%   163.6µ ±  1%       ~ (p=0.579 n=10)
+Phrase/phrase-12           268.5µ ± 3%   282.1µ ±  4%  +5.06% (p=0.003 n=10)
+Phrase/absent-12           277.2µ ± 4%   280.8µ ±  2%       ~ (p=0.481 n=10)
+Phrase/short_words-12      267.8µ ± 3%   290.6µ ± 26%  +8.52% (p=0.000 n=10)
+Phrase/prefix-12           281.0µ ± 1%   278.8µ ±  5%       ~ (p=0.529 n=10)
+Phrase/slop-12             1.027m ± 1%   1.016m ±  1%       ~ (p=0.143 n=10)
+Phrase/regexp-12           834.2µ ± 2%   844.0µ ±  1%       ~ (p=0.165 n=10)
+AppendHashes/long-12       95.57n ± 3%   95.89n ±  3%       ~ (p=1.000 n=10)
+AppendHashes/cell-12       19.29n ± 5%   19.35n ±  3%       ~ (p=0.813 n=10)
+AppendHashes/tiny-12       3.935n ± 1%   3.928n ±  1%       ~ (p=0.739 n=10)
+AppendHashes/ident-12      13.20n ± 1%   13.33n ±  1%  +1.02% (p=0.050 n=10)
+AppendHashes/logline-12    69.81n ± 2%   69.91n ±  4%       ~ (p=0.481 n=10)
+AppendHashes/cyrillic-12   160.3n ± 1%   160.2n ±  1%       ~ (p=0.617 n=10)
+AppendHashes/cjk-12        118.5n ± 4%   123.7n ±  6%       ~ (p=0.109 n=10)
+geomean                    3.728µ        3.779µ        +1.36%
+
+                         │ 26.12.1.106  │              26.12.2.9               │
+                         │     B/s      │      B/s       vs base               │
+Phrase/literal-12          6.444Gi ± 1%   6.487Gi ±  1%       ~ (p=0.579 n=10)
+Phrase/phrase-12           3.952Gi ± 3%   3.762Gi ±  4%  -4.81% (p=0.003 n=10)
+Phrase/absent-12           3.828Gi ± 5%   3.779Gi ±  2%       ~ (p=0.481 n=10)
+Phrase/short_words-12      3.962Gi ± 3%   3.651Gi ± 21%  -7.85% (p=0.000 n=10)
+Phrase/prefix-12           3.776Gi ± 1%   3.807Gi ±  5%       ~ (p=0.529 n=10)
+Phrase/slop-12             1.033Gi ± 1%   1.044Gi ±  1%       ~ (p=0.143 n=10)
+Phrase/regexp-12           1.272Gi ± 2%   1.257Gi ±  1%       ~ (p=0.165 n=10)
+AppendHashes/long-12       1.657Gi ± 3%   1.651Gi ±  3%       ~ (p=1.000 n=10)
+AppendHashes/cell-12       1.014Gi ± 5%   1.011Gi ±  3%       ~ (p=0.853 n=10)
+AppendHashes/tiny-12       727.1Mi ± 1%   728.3Mi ±  1%       ~ (p=0.796 n=10)
+AppendHashes/ident-12      2.258Gi ± 1%   2.235Gi ±  1%       ~ (p=0.052 n=10)
+AppendHashes/logline-12    1.241Gi ± 2%   1.239Gi ±  4%       ~ (p=0.481 n=10)
+AppendHashes/cyrillic-12   630.6Mi ± 1%   630.8Mi ±  1%       ~ (p=0.579 n=10)
+AppendHashes/cjk-12        571.5Mi ± 4%   547.4Mi ±  6%       ~ (p=0.105 n=10)
+geomean                    1.733Gi        1.710Gi        -1.34%
+
+                      │ 26.12.1.106  │              26.12.2.9              │
+                      │    values    │   values    vs base                 │
+Phrase/literal-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/phrase-12        0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/absent-12        0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/short_words-12   6.000 ± 0%     6.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/prefix-12        0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/slop-12          665.0 ± 0%     665.0 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/regexp-12        0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                            ²               +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                         │  26.12.1.106   │                26.12.2.9                │
+                         │      B/op      │     B/op       vs base                  │
+Phrase/literal-12           0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+Phrase/phrase-12            0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+Phrase/absent-12            0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+Phrase/short_words-12       0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+Phrase/prefix-12            0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+Phrase/slop-12              176.0 ±  7%     174.5 ±    7%        ~ (p=0.952 n=10)
+Phrase/regexp-12           697.00 ± 96%     26.50 ± 2609%        ~ (p=0.567 n=10)
+AppendHashes/long-12        0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/cell-12        0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/tiny-12        0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/ident-12       0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/logline-12     0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/cyrillic-12    0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+AppendHashes/cjk-12         0.000 ±  0%     0.000 ±    0%        ~ (p=1.000 n=10) ¹
+geomean                                 ²                  -20.88%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                         │ 26.12.1.106  │              26.12.2.9              │
+                         │  allocs/op   │ allocs/op   vs base                 │
+Phrase/literal-12          0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/phrase-12           0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/absent-12           0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/short_words-12      0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/prefix-12           0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/slop-12             0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Phrase/regexp-12           0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/long-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/cell-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/tiny-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/ident-12      0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/logline-12    0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/cyrillic-12   0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+AppendHashes/cjk-12        0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                               ²               +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+pkg: github.com/lynxbase/lynxdb/pkg/query
+                         │ 26.12.1.106  │              26.12.2.9              │
+                         │    sec/op    │    sec/op     vs base               │
+Compile/FilterStatsBy-12   44.09n ± 11%   46.50n ±  3%       ~ (p=0.075 n=10)
+Compile/SearchTerm-12      45.74n ±  4%   43.91n ±  6%       ~ (p=0.105 n=10)
+Compile/EvalSortHead-12    44.62n ± 15%   47.24n ± 34%  +5.89% (p=0.037 n=10)
+Compile/TimeBuckets-12     43.87n ± 12%   44.60n ±  2%       ~ (p=0.247 n=10)
+Compile/MultiAgg-12        46.82n ±  7%   47.82n ±  4%       ~ (p=0.684 n=10)
+geomean                    45.01n         45.99n        +2.16%
+
+                         │ 26.12.1.106 │              26.12.2.9              │
+                         │    B/op     │    B/op     vs base                 │
+Compile/FilterStatsBy-12    144.0 ± 0%   144.0 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/SearchTerm-12       144.0 ± 0%   144.0 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/EvalSortHead-12     144.0 ± 0%   144.0 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/TimeBuckets-12      144.0 ± 0%   144.0 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/MultiAgg-12         144.0 ± 0%   144.0 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                     144.0        144.0       +0.00%
+¹ all samples are equal
+
+                         │ 26.12.1.106 │              26.12.2.9              │
+                         │  allocs/op  │ allocs/op   vs base                 │
+Compile/FilterStatsBy-12    3.000 ± 0%   3.000 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/SearchTerm-12       3.000 ± 0%   3.000 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/EvalSortHead-12     3.000 ± 0%   3.000 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/TimeBuckets-12      3.000 ± 0%   3.000 ± 0%       ~ (p=1.000 n=10) ¹
+Compile/MultiAgg-12         3.000 ± 0%   3.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                     3.000        3.000       +0.00%
+¹ all samples are equal
+
+pkg: github.com/lynxbase/lynxdb/pkg/vec
+                                             │ 26.12.1.106  │             26.12.2.9              │
+                                             │    sec/op    │   sec/op     vs base               │
+Hash128-12                                     4.058n ±  1%   4.024n ± 0%  -0.85% (p=0.000 n=10)
+HashSet128Add/distinct=4096/one_by_one-12      17.93n ±  1%   17.92n ± 1%       ~ (p=0.725 n=10)
+HashSet128Add/distinct=4096/warmed-12          19.83n ±  1%   19.84n ± 1%       ~ (p=0.926 n=10)
+HashSet128Add/distinct=65536/one_by_one-12     24.71n ±  1%   24.81n ± 1%       ~ (p=0.362 n=10)
+HashSet128Add/distinct=65536/warmed-12         25.45n ±  3%   25.53n ± 4%       ~ (p=0.271 n=10)
+HashSet128Add/distinct=4194304/one_by_one-12   116.1n ± 10%   113.1n ± 1%  -2.58% (p=0.002 n=10)
+HashSet128Add/distinct=4194304/warmed-12       51.80n ±  4%   52.31n ± 4%       ~ (p=0.393 n=10)
+Hash/bytes=8-12                                1.770n ±  1%   1.766n ± 2%       ~ (p=0.868 n=10)
+Hash/bytes=32-12                               2.264n ±  0%   2.263n ± 1%       ~ (p=0.753 n=10)
+Hash/bytes=100-12                              3.583n ±  1%   3.586n ± 1%       ~ (p=0.645 n=10)
+Hash/bytes=1000-12                             25.63n ±  1%   25.61n ± 1%       ~ (p=0.446 n=10)
+geomean                                        13.14n         13.11n       -0.18%
+
+                   │ 26.12.1.106  │              26.12.2.9              │
+                   │     B/s      │     B/s       vs base               │
+Hash128-12           7.344Gi ± 1%   7.406Gi ± 0%  +0.85% (p=0.000 n=10)
+Hash/bytes=8-12      4.210Gi ± 1%   4.217Gi ± 2%       ~ (p=0.853 n=10)
+Hash/bytes=32-12     13.16Gi ± 0%   13.17Gi ± 1%       ~ (p=0.796 n=10)
+Hash/bytes=100-12    26.00Gi ± 1%   25.97Gi ± 1%       ~ (p=0.684 n=10)
+Hash/bytes=1000-12   36.34Gi ± 1%   36.36Gi ± 1%       ~ (p=0.436 n=10)
+geomean              13.09Gi        13.12Gi       +0.21%
+
+                                             │ 26.12.1.106  │              26.12.2.9              │
+                                             │     B/op     │    B/op     vs base                 │
+Hash128-12                                     0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4096/one_by_one-12      0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4096/warmed-12          0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=65536/one_by_one-12     0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=65536/warmed-12         0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4194304/one_by_one-12   0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4194304/warmed-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=8-12                                0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=32-12                               0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=100-12                              0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=1000-12                             0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                                                   ²               +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                                             │ 26.12.1.106  │              26.12.2.9              │
+                                             │  allocs/op   │ allocs/op   vs base                 │
+Hash128-12                                     0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4096/one_by_one-12      0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4096/warmed-12          0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=65536/one_by_one-12     0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=65536/warmed-12         0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4194304/one_by_one-12   0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+HashSet128Add/distinct=4194304/warmed-12       0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=8-12                                0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=32-12                               0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=100-12                              0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+Hash/bytes=1000-12                             0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                                                   ²               +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
