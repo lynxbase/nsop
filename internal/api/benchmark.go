@@ -94,7 +94,7 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 		sec = c.Unit(secPerOp)
 		if sec != nil {
 			if row := sec.Row(key); row != nil {
-				d.VsPrevious = &VsPrevious{Run: runRef(prev), Delta: delta(row.Delta), P: row.Delta.P, N: min(row.Delta.NBase, row.Delta.NHead)}
+				d.VsPrevious = &VsPrevious{Run: runRef(prev), Delta: delta(row.Delta), P: num(row.Delta.P), N: min(row.Delta.NBase, row.Delta.NHead)}
 			}
 		}
 		if prevBench, err = benchmarkIn(prev, key); err != nil {
@@ -160,7 +160,7 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 			if sec != nil {
 				if cr := sec.Row(stats.Key{Package: sb.Package, Name: sb.Name}); cr != nil {
 					row.Delta = ptr(delta(cr.Delta))
-					row.P = ptr(cr.Delta.P)
+					row.P = opt(cr.Delta.P)
 				}
 			}
 			if row.History, err = historyMedians(history, stats.Key{Package: sb.Package, Name: sb.Name}); err != nil {
@@ -175,7 +175,7 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 // testSource fills what comes from the test file: the Benchmark function's
 // code, its loop and the line of its test case.
 func (s *Server) testSource(d *BenchmarkDetail, run *catalog.Run, b *model.Benchmark, parent, sub string) error {
-	if b.Test == nil {
+	if b.Test == nil || d.Test == nil {
 		return nil
 	}
 	src, err := run.Source(b.Test.File)
