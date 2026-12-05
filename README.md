@@ -2,14 +2,29 @@
 
 <img src="docs/assets/nsop-logo.svg" alt="" width="56" align="right">
 
-nsop is the benchmark site of [LynxDB](https://github.com/lynxbase/lynxdb). It runs
-the Go benchmarks of a repository at a commit, keeps the results with their CPU and
-heap profiles and the source files those profiles name, and serves a site on top:
-a page per release, a comparison of any two runs computed the way benchstat does it,
-and a page per benchmark with its history, flame graph and source.
+nsop runs the Go benchmarks of a repository, stores every run, and serves a site for
+reading the results: a table per version, a comparison of any two versions, branches
+or commits computed the way benchstat does it, and a page per benchmark with its
+history, flame graph and source code. The name is `ns/op`, the unit `go test -bench`
+prints for the time of one operation.
+
+It is for answering two questions about a Go project. Did this version get faster or
+slower than the last one, and by how much? And where does a benchmark spend its time
+and memory, down to the line of code at the commit that was measured?
 
 It works with any Go module that has `testing` benchmarks. Nothing in the benchmarked
-repository has to change.
+repository has to change, and there is no database or other service to run.
+
+## Quick start
+
+```sh
+make build
+bin/nsop run --repo <path or URL> --ref <tag, branch or commit> --data ./data
+bin/nsop serve --data ./data
+```
+
+Open http://localhost:8080. Run `nsop run` again with another `--ref` to have two
+runs to compare.
 
 ## How it works
 
@@ -26,9 +41,8 @@ repository at a commit
    /api/v1 (JSON)  ──►  web app
 ```
 
-One binary does all three steps. There is no database. The store is a directory of
-JSON files, raw `go test` output and `.pprof` files, and the server reads it into
-memory.
+One binary does all three steps. The store is a directory of JSON files, raw
+`go test` output and `.pprof` files, and the server reads it into memory.
 
 `nsop run` clones the repository, builds the test binary of every package that has
 benchmarks, and lists the benchmarks, sub-benchmarks included. It then calls the test
@@ -70,7 +84,12 @@ The GitHub owner and name come from the origin URL of the clone, or from `--gith
 A run is a release when a release tag points at its commit. The version is the tag
 without `v` and without `-stable` or `-lts`; `--release-tag` sets the tag pattern for
 repositories that name releases differently. A nightly is a scheduled run on a
-branch, and anything else is a commit run.
+branch, and anything else is a commit run: a feature branch, a pull request, a
+single commit.
+
+A run is addressed by its version, its tag, a commit hash, a branch name (the newest
+run on that branch) or `latest`. The Compare screen takes any two of these, so a
+branch can be compared with a release, or two commits with each other.
 
 Each run is compared with its previous run: for a release the release before it, for
 a nightly the previous nightly on the same branch, for a commit run the newest release
@@ -196,5 +215,15 @@ docs/           product description, architecture, design mockups
 
 [docs/product.md](docs/product.md) describes what each screen shows.
 [docs/architecture.md](docs/architecture.md) has the store format, the API and the
-routes in full. The Systems and Query screens are drawn from fixture data in the web
-app; they have no runner yet.
+routes in full.
+
+## Who uses it
+
+nsop was written for [LynxDB](https://github.com/lynxbase/lynxdb), a log analytics
+database, to follow its releases and nightly builds. The benchmark names in this
+README come from LynxDB.
+
+Two parts of the web app are still specific to LynxDB. The header links to its
+repository and benchmark notes. The Systems and Query screens compare LynxDB with
+other databases on JSONBench and ClickBench; they are drawn from fixture data in the
+web app and have no runner yet.
