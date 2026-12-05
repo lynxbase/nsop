@@ -7,8 +7,9 @@ import { defaultFilters, findSuite, placeOf, queryView, suiteView } from './comp
 import { defaultMachine, defaultScale, runs, suites, summaries, systems } from './fixture.ts';
 import type { SuiteKey } from './types.ts';
 
+/** href is null where the Systems screen has no runs of the suite to show. */
 export type SuiteScore =
-	| { state: 'ok'; score: number; place: number; of: number; href: string }
+	| { state: 'ok'; score: number; place: number; of: number; href: string | null }
 	| { state: 'queued' | 'not-run'; href: string | null };
 
 /** LynxDB's combined score and place on JSONBench and ClickBench at their default scale and machine. */
@@ -21,7 +22,9 @@ export function releaseScores(version: string): { jsonbench: SuiteScore; clickbe
 
 function suiteScore(key: SuiteKey, version: string): SuiteScore {
 	const suite = findSuite(key)!;
-	const href = systemsUrl(key, { lynxdb: version });
+	const shown = runs.some((r) => r.suite === key);
+	const href = shown ? systemsUrl(key, { lynxdb: version }) : null;
+	const suiteHref = shown ? systemsUrl(key) : null;
 	const run = runs.find(
 		(r) =>
 			r.suite === key &&
@@ -41,13 +44,13 @@ function suiteScore(key: SuiteKey, version: string): SuiteScore {
 			href
 		};
 	}
-	if (run?.status === 'queued') return { state: 'queued', href: systemsUrl(key) };
+	if (run?.status === 'queued') return { state: 'queued', href: suiteHref };
 
 	const summary = summaries.find((s) => s.suite === key && s.version === version);
 	if (summary?.state === 'ok') {
 		return { state: 'ok', score: summary.score, place: summary.place, of: summary.of, href };
 	}
-	if (summary?.state === 'queued') return { state: 'queued', href: systemsUrl(key) };
+	if (summary?.state === 'queued') return { state: 'queued', href: suiteHref };
 	return { state: 'not-run', href: null };
 }
 

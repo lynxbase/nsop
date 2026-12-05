@@ -25,10 +25,19 @@
 		machines,
 		scales,
 		suites,
+		summaries,
 		systems
 	} from '#lib/systems/fixture.ts';
 	import MultiToggle from '#lib/systems/MultiToggle.svelte';
-	import { param, queryUrl, releaseUrl, setParams, systemsUrl, withParams } from '#lib/url.ts';
+	import {
+		param,
+		queryUrl,
+		releasesUrl,
+		releaseUrl,
+		setParams,
+		systemsUrl,
+		withParams
+	} from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import SectionHeading from '#lib/ui/SectionHeading.svelte';
@@ -256,6 +265,11 @@
 			>
 				show all systems
 			</a>.
+		</EmptyState>
+	{:else if suite.queries.length === 0 && summaries.some((s) => s.suite === suite.key)}
+		<EmptyState title="No per-query results of {suite.label} yet">
+			{suite.label} summary scores are shown on the <a href={releasesUrl()}>Releases screen</a>; the
+			per-query results are not published here yet.
 		</EmptyState>
 	{:else if suite.queries.length === 0}
 		<EmptyState title="No runs of {suite.label} yet">

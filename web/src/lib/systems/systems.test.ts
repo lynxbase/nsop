@@ -62,7 +62,10 @@ test('releaseScores reports the score the Systems screen shows', () => {
 		place: 2,
 		of: 9
 	});
-	expect(s.clickbench.state).toBe('queued');
+	expect(s.jsonbench.href).toBe('/systems/jsonbench?lynxdb=26.12.2.9');
+	expect(s.clickbench).toEqual({ state: 'queued', href: null });
+	// The fixture has ClickBench scores but no runs to open on the Systems screen.
+	expect(releaseScores('26.12.1.106').clickbench).toMatchObject({ state: 'ok', href: null });
 	const older = ['26.12.1.106', '26.11.1.896', '0.2.5'].map((v) => releaseScores(v));
 	expect(
 		older.map((s) =>
