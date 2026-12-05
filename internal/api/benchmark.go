@@ -163,26 +163,13 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 					row.P = ptr(cr.Delta.P)
 				}
 			}
-			if row.History, err = historyMedians(history, sb.Package, sb.Name); err != nil {
+			if row.History, err = historyMedians(history, stats.Key{Package: sb.Package, Name: sb.Name}); err != nil {
 				return err
 			}
 			d.Siblings = append(d.Siblings, row)
 		}
 	}
 	return writeJSON(w, r, d)
-}
-
-// benchmarkIn returns benchmark k of run, or nil.
-func benchmarkIn(run *catalog.Run, k stats.Key) (*model.Benchmark, error) {
-	i, err := run.Benchmark(k.Package, k.Name)
-	if err != nil || i < 0 {
-		return nil, err
-	}
-	res, err := run.Results()
-	if err != nil {
-		return nil, err
-	}
-	return &res.Benchmarks[i], nil
 }
 
 // testSource fills what comes from the test file: the Benchmark function's

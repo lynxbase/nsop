@@ -236,10 +236,9 @@ func metricsOf(b *model.Benchmark) rowMetrics {
 	return m
 }
 
-// medianOf is the median of unit in benchmark i of run, or nil when the run
-// lacks it.
-func medianOf(run *catalog.Run, pkg, name, unit string) (*float64, error) {
-	i, err := run.Benchmark(pkg, name)
+// benchmarkIn returns benchmark k of run, or nil when the run lacks it.
+func benchmarkIn(run *catalog.Run, k stats.Key) (*model.Benchmark, error) {
+	i, err := run.Benchmark(k.Package, k.Name)
 	if err != nil || i < 0 {
 		return nil, err
 	}
@@ -247,15 +246,9 @@ func medianOf(run *catalog.Run, pkg, name, unit string) (*float64, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := metricValues(&res.Benchmarks[i], unit)
-	if v == nil {
-		return nil, nil
-	}
-	return opt(stats.Summarize(v).Median), nil
+	return &res.Benchmarks[i], nil
 }
 
-// historyRuns returns the refs of runs and the medians of a benchmark's
-// sec/op along them.
 func historyRefs(runs []*catalog.Run) []RunRef {
 	refs := make([]RunRef, len(runs))
 	for i, r := range runs {
@@ -264,19 +257,26 @@ func historyRefs(runs []*catalog.Run) []RunRef {
 	return refs
 }
 
-func historyMedians(runs []*catalog.Run, pkg, name string) ([]*float64, error) {
+// historyMedians returns the median sec/op of benchmark k in each of runs,
+// nil where a run lacks it.
+func historyMedians(runs []*catalog.Run, k stats.Key) ([]*float64, error) {
 	out := make([]*float64, len(runs))
 	for i, r := range runs {
-		m, err := medianOf(r, pkg, name, secPerOp)
+		b, err := benchmarkIn(r, k)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = m
+		if b == nil {
+			continue
+		}
+		if v := metricValues(b, secPerOp); v != nil {
+			out[i] = opt(stats.Summarize(v).Median)
+		}
 	}
 	return out, nil
 }
 
-// resolve returns the run the path's {ref} names.
+// resolveRun returns the run the path's {ref} names.
 func resolveRun(r *http.Request) (*catalog.Run, error) {
 	return lookupRun(snapshot(r), r.PathValue("ref"))
 }

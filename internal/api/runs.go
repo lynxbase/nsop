@@ -155,7 +155,7 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 				row.Delta = ptr(delta(cr.Delta))
 			}
 		}
-		if row.History, err = historyMedians(history, b.Package, b.Name); err != nil {
+		if row.History, err = historyMedians(history, stats.Key{Package: b.Package, Name: b.Name}); err != nil {
 			return err
 		}
 		if ms := measures(run, index, i); len(ms) > 0 {
