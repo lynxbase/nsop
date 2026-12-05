@@ -1,8 +1,9 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -16,11 +17,11 @@ export default defineConfig({
 	],
 	server: {
 		// NSOP_API points the dev server at another API server.
-		proxy: { '/api': process.env.NSOP_API ?? 'http://localhost:8080' }
+		proxy: { '/api': loadEnv(mode, '.', 'NSOP_').NSOP_API ?? 'http://localhost:8080' }
 	},
 	test: {
 		expect: { requireAssertions: true },
 		include: ['src/**/*.test.ts'],
 		environment: 'node'
 	}
-});
+}));
