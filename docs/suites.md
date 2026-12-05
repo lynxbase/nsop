@@ -8,7 +8,9 @@ ClickBench and JSONBench results, tested against the files in
 [suites/examples](suites/examples/). The commands `nsop suite` and `nsop env`,
 the `suites/` directory of the store, the API and the screens described here
 are not implemented yet, and their output below is what they are to print.
-The Systems and Query screens still draw from fixture data in the web app.
+The web app already hides everything about suites, since no store has suite
+results; its Systems and Query screens draw from fixture data only in the
+dev server started with `VITE_SUITES_FIXTURE=1`.
 [Implementation plan](#implementation-plan) lists the order of the work.
 
 ## What a suite is
@@ -280,8 +282,9 @@ URL and licence, and the site shows both next to it.
 As long as the store holds no suite result, the site shows nothing about
 suites: no columns on the Releases page, no figures on the Release page, no
 Systems group in search. The Systems item stays in the header; its page says
-"No suites yet. Suites compare a project with other databases and are run
-separately from micro benchmarks." and links to this document. Once results
+"This store has no suite results yet", explains that a project declares its
+suites and that they run separately from the micro benchmarks, and links to
+this document. The web app does this today. Once results
 exist, suite columns, figures and search results appear for the repositories
 that have them, and only for those.
 
@@ -595,8 +598,8 @@ among the results on that machine.
 micro benchmark run. It does when all of these hold, checked in this order:
 
 1. The result is of the own system: it has a `revision`.
-2. The result's `repository` equals the run's repository slug, compared
-   without regard to case.
+2. The result's `repository` equals the slug of the run's repository
+   (`catalog.Slug`), compared without regard to case.
 3. They measured the same revision: the result's commit equals the run's.
    A result with a tag and no commit, which an operator imports by hand,
    matches a run with that tag, or with that version when the tag is written
@@ -775,7 +778,8 @@ prints the environment as `nsop run` and `nsop suite run` would record it.
 ### API
 
 Additions to [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts), on top
-of the repositories contract (`repo` slugs, `repo=` parameters):
+of the `repo` slugs and `repo=` parameters that
+[architecture.md](architecture.md#repositories) describes:
 
 ```ts
 // GET /api/v1/suites[?repo=<slug>,<slug>]
@@ -1167,9 +1171,10 @@ Each step ships on its own and leaves the site working.
    `internal/api/runs.go`, `internal/api/types.go`, `internal/search/`,
    `web/src/lib/api/types.ts`, `docs/architecture.md`. Tests: the figures of
    the examples, ×1.80 and 2 of 3 for LynxDB.
-6. Show results. The Systems and Query screens from the API, the empty
-   Systems page, the Releases columns, the Release page's figures, the
-   search group; the fixture goes. Files: `web/src/lib/systems/`,
+6. Show results. `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
+   instead of answering null; the Systems and Query screens, the Releases
+   columns, the Release page's figures and the search group draw from the
+   API; the fixture and `VITE_SUITES_FIXTURE` go. Files: `web/src/lib/systems/`,
    `web/src/routes/systems/`, `web/src/routes/+page.svelte`,
    `web/src/routes/r/`, `web/src/lib/search/rows.ts`,
    `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,
