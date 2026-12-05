@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, getBenchmark, getRuns } from '#lib/api/client.ts';
@@ -42,14 +42,12 @@
 	let loaded = $state<Loaded | null>(null);
 	let attempt = $state(0);
 
-	// The effects read only the key and the retry count; the API client
-	// counts requests in a state of its own, which untrack keeps out.
 	$effect(() => {
 		const k = key;
 		const fresh = attempt > 0;
 		const [ref, pkg, name] = k.split('\n');
 		const controller = new AbortController();
-		untrack(() => getBenchmark(ref, pkg, name, { signal: controller.signal, fresh })).then(
+		getBenchmark(ref, pkg, name, { signal: controller.signal, fresh }).then(
 			(detail) => (loaded = { key: k, detail, error: null }),
 			(error) => {
 				if (!controller.signal.aborted) loaded = { key: k, detail: null, error };
@@ -61,7 +59,7 @@
 	let runs: RunSummary[] = $state([]);
 	$effect(() => {
 		const controller = new AbortController();
-		untrack(() => getRuns({ signal: controller.signal })).then(
+		getRuns({ signal: controller.signal }).then(
 			(r) => (runs = r.runs),
 			() => {}
 		);
