@@ -492,6 +492,12 @@
 {/snippet}
 
 <style>
+	button.btn:disabled {
+		color: #9aa0a6;
+		cursor: default;
+		background: none;
+		transform: none;
+	}
 	.filters {
 		display: flex;
 		flex-direction: column;
