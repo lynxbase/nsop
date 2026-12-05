@@ -222,8 +222,6 @@
 	title={detail?.name ?? data.name}
 	mono
 	suffix={detail?.pkg ?? data.pkg}
-	copyText={detail?.name ?? data.name}
-	copyLabel="Copy benchmark name"
 >
 	{#snippet picker()}
 		<RunPicker size="title" {runs} value={runSummary?.ref ?? data.ref} onselect={pickRun} />
