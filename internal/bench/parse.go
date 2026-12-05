@@ -1,5 +1,5 @@
-// Package bench reads go test benchmark output into model.Benchmark values
-// and finds Benchmark functions in test files.
+// Package bench reads go test benchmark output into model.Benchmark values,
+// finds Benchmark functions in test files and describes how they are written.
 package bench
 
 import (
