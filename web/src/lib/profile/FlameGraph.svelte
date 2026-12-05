@@ -476,7 +476,9 @@
 		{#each tipLines.rows as [k, v] (k)}
 			<div class="tr"><span class="tk">{k}</span><span class="m">{v}</span></div>
 		{/each}
-		{#if !keyboard}<div class="th">Click to zoom · Alt-click opens the source</div>{/if}
+		{#if !keyboard}<div class="th">
+				Click to zoom{#if tipFrame && hrefOf(tipFrame)}{' · '}Alt-click opens the source{/if}
+			</div>{/if}
 	</div>
 {/if}
 
