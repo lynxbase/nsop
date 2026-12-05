@@ -1,0 +1,35 @@
+name: Set up mise
+description: Installs the tools pinned in mise.lock, reusing downloads that mise verifies against it, and restores what Go and npm downloaded and built for the same go.sum and package-lock.json
+
+inputs:
+  go-cache:
+    description: Whether to reuse the Go module and build caches. The job that builds what is released turns it off.
+    default: "true"
+  npm-cache:
+    description: Whether to reuse the npm download cache. The job that builds what is released turns it off.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'macOS' && '~/Library/Caches/mise/downloads-cas' || '~/.cache/mise/downloads-cas' }}
+        key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock') }}
+    - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+      with:
+        # The Tools workflow moves this version together with mise.lock.
+        version: 2026.11.15
+        cache: false
+    - if: inputs.go-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ${{ runner.os == 'macOS' && '~/Library/Caches/go-build' || '~/.cache/go-build' }}
+        key: go-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+    - if: inputs.npm-cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
