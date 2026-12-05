@@ -140,6 +140,15 @@
         ],
         "createdAt": "2026-12-05T20:04:34.788Z",
         "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/ReposOpen.dc.html"
+        ],
+        "createdAt": "2026-12-05T23:31:35.000Z",
+        "reason": "lead: verbatim copy of the user's design mockups, kept as reference and not edited here"
       }
     ]
   }
