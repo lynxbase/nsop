@@ -135,21 +135,25 @@
 							{#if visible.has('custom')}
 								{@const more = b.custom.slice(customShown)}
 								{@const shown = b.custom.slice(0, customShown)}
+								<!-- "+N" shares the last metric's unbreakable span, so it never wraps alone. -->
 								<td class="l wrap">
 									{#each shown as c, i (c.unit)}
 										{@const t = customText(c)}
-										{@const sep = i < shown.length - 1 ? ' ·' : ''}
+										{@const last = i === shown.length - 1}
 										{#if i > 0}{' '}{/if}<span class="metric">
-											{t.value} <span class="muted">{t.unit}{sep}</span>
+											{t.value}
+											<span class="muted">
+												{t.unit}{last ? '' : ' ·'}
+											</span>{#if last && more.length > 0}{' '}<span
+													class="muted"
+													title={b.custom.map(customLabel).join('\n')}
+												>
+													<span aria-hidden="true">+{more.length}</span><span class="sr">
+														and {more.map(customLabel).join(', ')}
+													</span>
+												</span>{/if}
 										</span>
 									{/each}
-									{#if more.length > 0}
-										{' '}<span class="muted metric" title={b.custom.map(customLabel).join('\n')}>
-											<span aria-hidden="true">+{more.length}</span><span class="sr">
-												and {more.map(customLabel).join(', ')}
-											</span>
-										</span>
-									{/if}
 								</td>
 							{/if}
 							{#if visible.has('delta')}
