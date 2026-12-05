@@ -1,0 +1,1197 @@
+# Suites
+
+Status: this document is the specification of suites. Of what it describes,
+only the package `internal/suite` exists: the formats of `nsop.toml`,
+`result.json` and `suite.json` with their validation, the environment
+identity, the matching of a result with a run, and the importers of
+ClickBench and JSONBench results, tested against the files in
+[suites/examples](suites/examples/). The commands `nsop suite` and `nsop env`,
+the `suites/` directory of the store, the API and the screens described here
+are not implemented yet, and their output below is what they are to print.
+The Systems and Query screens still draw from fixture data in the web app.
+[Implementation plan](#implementation-plan) lists the order of the work.
+
+## What a suite is
+
+A suite is a set of queries over one dataset that several database systems
+answer, so that their times can be compared: JSONBench and ClickBench are
+suites. nsop stores the result of each system, compares them on the Systems
+and Query screens, and shows the project's score next to its releases.
+
+A suite is worth declaring when the repository is itself a system that other
+systems compete with, a database or a query engine, and its users ask how it
+compares. Micro benchmarks say whether a function got slower; a suite says
+whether the whole system is fast next to the others. Most repositories have
+no suite, and nothing in nsop needs one: `nsop run` never runs suites, and a
+store without suite results shows nothing about them.
+
+Suites belong to a repository. The repository declares them in `nsop.toml`
+and keeps a harness, its own program that loads the dataset and times the
+queries. nsop starts the harness, records where it ran, and stores what it
+measured. Results of other systems are measured once per version, machine
+and scale, often by other people, and come in with `nsop suite import`.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| suite | A dataset and a list of queries over it, declared by a repository: `jsonbench` |
+| query | One query of a suite, the same task in every system: `q2` |
+| system | A database or engine that answers the queries: `lynxdb`, `clickhouse`. The repository's own system is the one the repository builds; every other is another system |
+| system version | The version of a system a result measured: `25.11`. A result of the own system also names its revision |
+| revision | The commit of the repository, with its release tag and version when it has them, that a result of the own system measured |
+| scale | A size of the dataset: `1000m` is a billion rows |
+| environment | Where a measurement ran: machine type, CPU, cores, memory, operating system and architecture, and an optional name. Micro benchmark runs and suite results record it the same way |
+| environment ID | 12 hex digits derived from the identifying facts of an environment; two measurements ran in the same environment when their IDs are equal |
+| machine | What the Systems screen compares systems on: the machine type of the environment, else its name, else its ID |
+| result | One system at one version, in one environment, at one scale of one suite: one `result.json` |
+| attempt | One execution of a query. The cold attempt runs first, with caches dropped; the hot attempts follow it |
+| measure | A quantity a result reports. Time of each attempt, load time, storage size and loaded rows are built in; a suite declares others, such as peak memory |
+| harness | The repository's program that runs a suite for nsop |
+
+## Declare a suite
+
+A repository declares its suites in `nsop.toml` at its root. The own system
+comes first, then each suite with its scales, queries, the other systems
+whose texts the repository keeps, and its extra measures:
+
+```toml
+schema = 1
+
+[system]
+key = "lynxdb"
+name = "LynxDB"
+language = "PPL"
+tags = ["Go", "column-oriented", "search"]
+
+[[suites]]
+key = "jsonbench"
+title = "JSONBench"
+dataset = "Bluesky events as JSON"
+methodology = "https://github.com/ClickHouse/ClickBench/tree/main/json"
+dir = "bench/jsonbench"
+command = ["./run.sh"]
+timeout = "12h"
+default-scale = "1000m"
+scales = [
+  { key = "1m", rows = 1_000_000 },
+  { key = "1000m", rows = 1_000_000_000 },
+]
+
+[[suites.queries]]
+key = "q2"
+title = "Events and distinct users by collection, creates only"
+kind = "aggregation query"
+
+[[suites.systems]]
+key = "clickhouse"
+name = "ClickHouse"
+language = "SQL"
+source = "https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/queries.sql"
+
+[[suites.measures]]
+key = "memory"
+title = "Peak memory"
+unit = "bytes"
+better = "lower"
+scope = "query"
+```
+
+[suites/examples/nsop.toml](suites/examples/nsop.toml) is a complete
+declaration. The format is TOML because people write it by hand and want
+comments in it; everything nsop writes is JSON.
+
+The query texts live in the suite's directory, under `queries/`, one entry
+per system named by the system key. A system's entry is either a directory
+with one file per query, named by the query key with any extension, or one
+file with one query per line in the order of the declared queries, as
+ClickBench's `queries.sql` files are:
+
+```
+bench/jsonbench/
+  run.sh                 the harness
+  queries/
+    lynxdb/q1.ppl        one file per query
+    lynxdb/q2.ppl
+    clickhouse.sql       one query per line
+```
+
+The own system has a text for every query. Another system lacks the queries
+it cannot express: no file in its directory, or an empty line in its file. A
+suite whose own texts are one file per line may leave out
+`[[suites.queries]]`; its queries are then `q1` to `qN`. The texts are part
+of the repository, so they change with its commits and the Query screen
+shows the texts of the revision it shows.
+
+Check a declaration before the first run:
+
+```
+$ nsop suite check
+nsop.toml: suite jsonbench: 4 scales, 5 queries, texts of lynxdb, clickhouse, victorialogs
+```
+
+A mistake names the key and what is wrong:
+
+```
+$ nsop suite check
+nsop.toml: suites[0].default-scale: "10000m" is not a declared scale
+```
+
+## Write the harness
+
+The harness is the repository's own program: nsop does not know how to build,
+start, load or query a database. nsop runs the suite's `command` in the
+suite's `dir` of a checkout of the revision, with the environment variables
+of [the harness protocol](#harness-protocol), and waits for it to exit.
+
+The harness
+
+1. builds or finds the system (`NSOP_CHECKOUT` is the checkout, `NSOP_BINARY`
+   a built binary when the operator gave one);
+2. loads the dataset of `NSOP_SCALE`, timing the load, and measures the
+   storage size and the rows loaded;
+3. runs each query of `NSOP_QUERIES`: one cold attempt after dropping the
+   caches and restarting the system, then the hot attempts, and checks the
+   answer when it can;
+4. writes `$NSOP_OUT/result.json`, and any profile or explain output under
+   `$NSOP_OUT/files/`;
+5. stops what it started and exits 0.
+
+What it writes is a result without the facts nsop knows:
+
+```json
+{
+  "schema": 1,
+  "load": { "seconds": 3920, "rows": 999999258 },
+  "storage": { "bytes": 141304768922 },
+  "queries": [
+    {
+      "key": "q2",
+      "cold": [9.237],
+      "hot": [3.002, 2.904, 3.061],
+      "answer": { "rows": 129, "check": "match" },
+      "values": { "memory": 6549825126 },
+      "files": { "explain": "files/q2.explain.txt" }
+    }
+  ]
+}
+```
+
+Loading takes hours at the larger scales, and the harness may be stopped in
+the middle of the queries, so it rewrites `result.json` after the load and
+after each query (to a temporary name, then renamed). When it is stopped,
+nsop records what the last `result.json` holds. Load and query times stay
+apart: the load is in `load`, and a query's attempts never include it. A
+harness that reuses data loaded earlier leaves `load.seconds` out; the site
+then shows no load time for the result and leaves it out of the combined
+score.
+
+## Run a suite
+
+`nsop suite run` takes the same repository and ref as `nsop run`, the suite
+and the scale:
+
+```
+$ nsop suite run --repo https://github.com/lynxbase/lynxdb --ref v26.12.2.9-stable \
+    --suite jsonbench --scale 1000m --machine-type m6i.8xlarge --data s3://nsop/data
+nsop: jsonbench 1000m of lynxbase/lynxdb at v26.12.2.9-stable (e394d3a)
+nsop: environment 7004ce3f6e02: m6i.8xlarge, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, 32 cores, 125 GiB, linux/amd64
+nsop: run ./run.sh in bench/jsonbench, timeout 12h0m0s
+harness: building lynxdb
+harness: loading 1000 files from /data/bluesky
+harness: loaded 999999258 rows in 3920.0 s, 141304768922 bytes
+harness: q1: cold 1.134, hot 0.316 0.312 0.315, 333 rows, match
+...
+nsop: result ok: 5 of 5 queries, load 3920 s, 131.6 GiB
+nsop: stored 20261205-jsonbench-lynxdb-1000m-fc37cc5e in s3://nsop/data
+```
+
+The run takes one machine for as long as the harness runs. Run suites on a
+machine that runs nothing else, as for micro benchmarks.
+
+A suite figure appears next to a release only when the suite ran in the same
+environment as the release's micro benchmark run (see [Matching](#matching)).
+Give both commands the same `--machine-type`, and the same `--env-name` if
+you use one, and run them on the same kind of machine. `nsop env` prints the
+environment of the machine it runs on and its ID, so two machines can be
+compared before a run of several hours:
+
+```
+$ nsop env --machine-type m6i.8xlarge
+environment 7004ce3f6e02
+  machine type  m6i.8xlarge
+  cpu           Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+  cores         32
+  memory        125 GiB
+  os            linux/amd64, Ubuntu 24.04, kernel 6.8.0-1021-aws
+```
+
+To run on one machine and store on another, write the result directory with
+`--out` and import or upload it, as with run bundles:
+
+```sh
+nsop suite run --repo <path or URL> --ref <ref> --suite jsonbench --scale 1000m --out ./result
+nsop suite import --data ./data ./result
+
+tar -czf - -C ./result . | curl --data-binary @- \
+  -H "Authorization: Bearer $NSOP_UPLOAD_TOKEN" -H "Content-Type: application/gzip" \
+  https://<host>/api/v1/suites/results
+```
+
+Uploads use their own endpoint, with the token and the size limit of run
+uploads: the archive holds a result directory, not a run bundle, and the path
+says which.
+
+## Bring in other systems' results
+
+Results of other systems come in with `nsop suite import`. It takes nsop's own
+format, ClickBench's and JSONBench's result files, and needs the repository
+whose suite the result joins:
+
+```
+$ curl -sO https://raw.githubusercontent.com/ClickHouse/ClickBench/main/json/clickhouse/results/20261130/m6i.8xlarge_bluesky_1000m.json
+$ nsop suite import --data ./data --repo lynxbase/lynxdb --format jsonbench \
+    --url https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/results/20261130/m6i.8xlarge_bluesky_1000m.json \
+    m6i.8xlarge_bluesky_1000m.json
+nsop: clickhouse 26.12.1.1069 on jsonbench 1000m, m6i.8xlarge, 2026-11-30: ok, 5 queries
+nsop: stored 20261130-jsonbench-clickhouse-1000m-4f266b62 in ./data
+```
+
+The import keeps the file as published (`original.json`) next to its
+conversion, so the site can offer the original for download and name its
+source and licence. Files of both repositories that have published JSONBench
+results are read: the first one, ClickHouse/JSONBench, writes `data_size` and
+`index_size` and no load time; the ClickBench repository, where JSONBench
+moved in 2026, writes `load_time` and `total_size`. A file with an `error`
+field is stored as a failed result, which the Systems screen shows with its
+reason.
+
+The queries of a published file are a list in the suite's order. The import
+names them by the declared queries of the suite, from the `suite.json` of the
+repository's newest own result; without one they are `q1` to `qN`, and
+`--query-keys` gives other names.
+
+ClickBench and JSONBench publish their results under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 licence. A result keeps its source
+URL and licence, and the site shows both next to it.
+
+## What the site shows
+
+As long as the store holds no suite result, the site shows nothing about
+suites: no columns on the Releases page, no figures on the Release page, no
+Systems group in search. The Systems item stays in the header; its page says
+"No suites yet. Suites compare a project with other databases and are run
+separately from micro benchmarks." and links to this document. Once results
+exist, suite columns, figures and search results appear for the repositories
+that have them, and only for those.
+
+### Releases
+
+The Releases page has a column per suite of the repositories it shows,
+headed by the suite and its default scale ("JSONBench 1000m"), and a Place
+column after the first suite's column, as in the mockup. Each row shows the
+result that [matches](#matching) its run at the default scale:
+
+| The run and the store | Score cell | Place cell |
+|---|---|---|
+| A matching result, ok | `×1.83`, linked to the Systems screen at that version and machine | `2 of 9` |
+| A matching result, partial | `×1.83` and the chip `partial`, whose title names the failure | `2 of 9` |
+| A matching result, failed | the chip `failed`, whose title names the failure | empty |
+| Results of the run's revision exist, in other environments only | `on m6i.8xlarge` in grey, linked to the Systems screen at that version and machine, titled "measured in another environment than this run" | empty |
+| No result of the run's revision, release run | `not run` | empty |
+| No result of the run's revision, nightly or commit run | `-` | empty |
+| The run's repository has no suite results | `no suites` | empty |
+
+There is no "queued" state: nsop does not schedule suites, so it knows of a
+run only once its result is stored.
+
+A suite result of a tag whose micro benchmark run is not in the store has no
+row on the Releases page. The Systems screen lists it among the versions, as
+text instead of a link to the Release page.
+
+### Release
+
+The meta block of a Release page lists every result that matches the run, at
+every scale: "JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge", each linked to
+the Systems screen. Results of the run's revision in other environments are
+listed as "JSONBench 1000m measured on m6i.8xlarge, another environment".
+The Benchmark page shows nothing of suites: a micro benchmark and a suite
+query measure different things.
+
+### Systems and Query
+
+The Systems screen shows one suite at one scale and one machine: the own
+system's results there, one per revision, and the newest result of each other
+system there. Failed results are shown with their reason in place of the bar.
+The runs table names each result's version, settings, date, scripts and
+source, and links to its `result.json`, its original file and its log. An
+imported result is marked as imported, with its source and licence.
+
+The Query screen shows one query: the texts of the own system and of the
+other systems from the `suite.json` of the own result shown, the attempts and
+answer of each result, the own system by revision, and, when the harness
+wrote them, the stages, the explain output and the CPU profile of the own
+system's newest result.
+
+### Search
+
+The Systems group searches the suites, queries, query texts and system names
+of the repositories in scope, and shows the own system's ratio to the fastest
+system on the query at the suite's default scale and the machine of the
+newest own result.
+
+## Reference
+
+### nsop.toml
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `schema` | integer | yes | `1` |
+| `system.key` | key | yes | The own system's key in results: `lynxdb` |
+| `system.name` | string | yes | As the site names it: `LynxDB` |
+| `system.language` | string | no | The language of its query texts: `PPL` |
+| `system.tags` | list of strings | no | As ClickBench tags systems: language, kind, lineage |
+| `suites[].key` | key | yes | `jsonbench`; unique in the file |
+| `suites[].title` | string | yes | `JSONBench` |
+| `suites[].dataset` | string | no | What the rows are, after their count: `Bluesky events as JSON` |
+| `suites[].methodology` | URL | no | Where the suite and its rules are described |
+| `suites[].dir` | path | yes | The suite's directory, relative to the repository root, inside it |
+| `suites[].command` | list of strings | yes | The harness: program and arguments, run in `dir` without a shell |
+| `suites[].timeout` | duration | no | `12h`; nsop stops the harness after it. Default `6h` |
+| `suites[].default-scale` | key | no | The scale of the Releases columns and of search. Default the last scale |
+| `suites[].settings` | string | no | What the own system's setup changes from its defaults, shown in the runs table |
+| `suites[].scales[]` | `{ key, rows }` | yes | Each scale: key and number of rows |
+| `suites[].queries[]` | `{ key, title, kind }` | see above | Each query in order; `title` and `kind` (`aggregation query`) are optional |
+| `suites[].systems[]` | `{ key, name, language, source }` | no | Other systems whose texts are under `queries/`; `name` and `language` are required, `source` is where their texts are published |
+| `suites[].measures[]` | `{ key, title, unit, better, scope }` | no | Measures the harness reports beyond the built-in ones; see [result.json](#resultjson) |
+
+A key is lowercase letters, digits, `.`, `_` and `-`, starting with a letter
+or digit. Unknown keys are errors, so a misspelt key is reported, not
+ignored.
+
+### Harness protocol
+
+nsop runs `command` in `<checkout>/<dir>` with the environment of nsop plus:
+
+| Variable | Value |
+|---|---|
+| `NSOP_SUITE` | The suite key: `jsonbench` |
+| `NSOP_SCALE` | The scale key: `1000m` |
+| `NSOP_SCALE_ROWS` | Its rows: `1000000000` |
+| `NSOP_QUERIES` | The query keys to run, comma-separated, in order: `q1,q2,q3,q4,q5` |
+| `NSOP_OUT` | An empty directory, absolute, for `result.json` and `files/` |
+| `NSOP_CHECKOUT` | The checkout of the revision, absolute |
+| `NSOP_COMMIT` | The full commit hash |
+| `NSOP_TAG`, `NSOP_VERSION` | The release tag and version, when a release tag points at the commit; else unset |
+| `NSOP_BINARY` | The binary given with `--binary`, absolute; else unset |
+| `NSOP_TIMEOUT` | Seconds the harness has before nsop stops it |
+
+nsop passes no arguments: the command is run as declared. Standard output
+and standard error go to the result's `log.txt`, a line each, with the
+source `harness`.
+
+| The harness | nsop records |
+|---|---|
+| exits 0 | the result, `ok`. A declared query missing from `result.json` gets the error `not run`, and the result is `partial` |
+| exits 2 | nothing: the harness refused the suite or scale (an unknown scale, a dataset that is not there). nsop prints the last line of standard error and exits 1 |
+| exits with another status | the result as `partial` when at least one query was measured, else `failed`; the failure is the harness's `failure` field, else the last line of standard error |
+| runs longer than the timeout | nsop sends SIGTERM to its process group, waits one minute for it to write `result.json` and stop what it started, then sends SIGKILL; the result is `partial` or `failed` with the failure `stopped after 12h0m0s` |
+| is interrupted (SIGINT or SIGTERM to nsop) | as for the timeout, with the failure `interrupted` |
+| writes no `result.json` | a `failed` result |
+
+The harness writes these fields of [result.json](#resultjson): `schema`,
+`load`, `storage`, `queries`, `values`, `measures` (merged with the
+declared ones), `notes`, `failure`, `system.version` (default the revision's
+version, else its short commit), `system.settings` (default the suite's
+`settings`), and `environment` when the system runs on other machines than
+the harness. nsop sets the others: `repository`, `suite`, `scale`, the rest
+of `system`, `revision`, `environment` unless the harness wrote it, `date`,
+`startedAt`, `finishedAt`, `status`, `source` and `log`. A value the harness
+writes for one of these is replaced, with a warning in the log. The result
+is then validated as any other; a result that does not validate is stored as
+`failed` with the validation error as its failure, so a run of hours is not
+lost to a typo.
+
+### result.json
+
+One file per result, in the result's directory. Times are seconds, sizes
+bytes, as everywhere in nsop. A missing value is an absent field, never 0.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema` | integer | `1` |
+| `repository` | string | Slug of the repository whose suite this is: `lynxbase/lynxdb` |
+| `suite` | key | `jsonbench` |
+| `scale` | `{ key, rows }` | The scale and the rows of the dataset at it |
+| `system.key`, `system.name` | key, string | `clickhouse`, `ClickHouse` |
+| `system.version` | string | The version measured; absent when the source does not say |
+| `system.tags` | list of strings | `["C++", "column-oriented", "ClickHouse derivative"]` |
+| `system.settings` | string | What the setup changes from the system's defaults |
+| `system.proprietary`, `system.tuned`, `system.retainsStructure` | boolean | As ClickBench and JSONBench record them; absent when unknown |
+| `system.hardware` | string | `cpu` or `gpu`, as ClickBench records it |
+| `revision` | object | Only for the own system: `commit` (full hash), `tag`, `version`, `branch`, `commitDate`. At least `commit` or `tag` |
+| `environment` | object | See [Environment](#environment) |
+| `date` | `YYYY-MM-DD` | The UTC day the measurement finished |
+| `startedAt`, `finishedAt` | RFC 3339 | When nsop started and stopped the harness |
+| `status` | `ok`, `partial`, `failed` | `ok`: the harness finished, though single queries may have failed. `partial`: it stopped after measuring some queries. `failed`: nothing was measured |
+| `failure` | string | One line; required for `partial` and `failed` |
+| `source.kind` | `run`, `import` | Written by `nsop suite run` or brought in by `nsop suite import` |
+| `source.format` | `nsop`, `clickbench`, `jsonbench` | The format it came in |
+| `source.url`, `source.scripts` | URL | Where an imported file was published, and where the scripts that produced it are |
+| `source.license` | SPDX identifier | `CC-BY-NC-SA-4.0` |
+| `source.original` | path | `original.json`: the imported file as published |
+| `source.ignored` | list of strings | Fields of the original that the import does not map |
+| `load.seconds` | number | Load time |
+| `load.rows` | integer | Rows the system holds after the load |
+| `storage.bytes` | integer | All the system stores: data, indexes, logs |
+| `storage.dataBytes`, `storage.indexBytes` | integer | The parts, when the source gives them |
+| `measures[]` | `{ key, title, unit, better, scope }` | Every measure that `values` hold. `key` is a name in lower camel case, such as `memory`; `unit` is `seconds`, `bytes`, `rows`, `count`, `ratio` or `per-second`; `better` is `lower` or `higher`; `scope` is `result` or `query` |
+| `values` | object | Measures of scope `result`, by key: `{ "concurrentQps": 3.873 }` |
+| `queries[].key` | key | The query |
+| `queries[].cold`, `queries[].hot` | list of numbers or null | Each attempt's time in the order run; `null` is an attempt that failed |
+| `queries[].error` | string | Why no attempt succeeded, or why the query was not run; required when no attempt succeeded |
+| `queries[].answer` | `{ rows, check }` | Rows of the answer, and `match` or `mismatch` when the harness compared it with the reference answer |
+| `queries[].values` | object | Measures of scope `query`: `{ "memory": 6549825126 }` |
+| `queries[].stages[]` | `{ label, seconds }` | Where the time of the best hot attempt went, by the system's own account |
+| `queries[].files` | `{ profile, explain }` | A CPU profile (pprof) and explain output (text) of the query, paths in the result directory |
+| `notes` | string | A remark of the source, such as ClickBench's `comment` |
+| `log` | path | `log.txt` |
+
+[suites/examples/results/lynxdb-26.12.2.9/result.json](suites/examples/results/lynxdb-26.12.2.9/result.json)
+is a result of the own system and
+[clickhouse-25.11](suites/examples/results/clickhouse-25.11/result.json) one
+of another system. nsop writes result files as `json.MarshalIndent` with two
+spaces and a final newline; the examples are in that encoding.
+
+### suite.json
+
+`nsop suite run` writes the suite as declared at the revision next to the own
+system's result: the keys of `nsop.toml` for that suite (`key`, `title`,
+`dataset`, `methodology`, `dir`, `command`, `defaultScale`, `scales`,
+`system`, `systems`, `queries`, `measures`) and `texts`, every query text
+read from `queries/`:
+
+| Field of `texts[]` | Meaning |
+|---|---|
+| `system`, `query` | Whose text of which query |
+| `path` | The file in the repository: `bench/jsonbench/queries/lynxdb/q2.ppl` |
+| `line` | The line, for a file of one query per line |
+| `text` | The text, trimmed |
+
+The site takes a suite's titles, queries and texts from the `suite.json` of
+the own result it shows, and the suite's catalogue from the newest own result
+by commit date.
+[suites/examples/results/lynxdb-26.12.2.9/suite.json](suites/examples/results/lynxdb-26.12.2.9/suite.json)
+is what the example declaration gives.
+
+### Import of ClickBench results
+
+A ClickBench result is `<system>/results/<YYYYMMDD>/<machine>.json` in
+github.com/ClickHouse/ClickBench, one machine, one dataset of 99,997,497
+rows, each query run three times.
+
+| ClickBench field | result.json |
+|---|---|
+| `system` | `system.name`; `system.key` is the name lowercased, with other characters than letters and digits replaced by `-`, unless `--system` gives it |
+| `version` (rare) | `system.version`, else `--system-version` |
+| `date` | `date` |
+| `machine` | `environment.machineType` |
+| `cluster_size` | `environment.nodes` |
+| `proprietary`, `tuned` (`yes`, `no`) | `system.proprietary`, `system.tuned` |
+| `hardware` | `system.hardware` |
+| `tags` | `system.tags` |
+| `load_time` | `load.seconds` |
+| `data_size` | `storage.bytes` |
+| `concurrent_qps` | `values.concurrentQps` (per-second, higher is better) |
+| `concurrent_error_ratio` | `values.concurrentErrorRatio` (ratio, lower is better) |
+| `startup_time` | `values.startupSeconds` (seconds, lower is better) |
+| `comment` | `notes` |
+| `result[i]` | `queries[i]`: the first time is `cold`, the others `hot`; `null` stays `null`, and a query without a time gets an error |
+| `error` | `status` `failed`, `failure` |
+| any other field | `source.ignored` |
+| (none) | `scale` `100m` with 99,997,497 rows; `source` with the format, `--url`, the scripts directory above `results/` and the licence |
+
+[suites/examples/results/clickbench-clickhouse](suites/examples/results/clickbench-clickhouse/)
+holds a published file and its conversion.
+
+### Import of JSONBench results
+
+A JSONBench result is `json/<system>/results/<YYYYMMDD>/<machine>_bluesky_<N>m.json`
+in github.com/ClickHouse/ClickBench, or `<system>/results/<machine>_bluesky_<N>m.json`
+in github.com/ClickHouse/JSONBench, where it was published until 2026.
+
+| JSONBench field | result.json |
+|---|---|
+| `system`, `version`, `date`, `tags`, `proprietary` | as for ClickBench |
+| `retains_structure` (`yes`, `no`) | `system.retainsStructure` |
+| `os` | `environment.osVersion`; `environment.os` is `linux` when it names a Linux distribution |
+| `machine` | `environment.machineType`; in the first repository it also names the disk, `m6i.8xlarge, 10000gib gp3`, which goes to `environment.disk` |
+| `dataset_size` | `scale`: 1,000,000,000 rows is `1000m` |
+| `num_loaded_documents` | `load.rows` |
+| `load_time` | `load.seconds` |
+| `total_size` | `storage.bytes` |
+| `data_size`, `index_size` (first repository) | `storage.dataBytes`, `storage.indexBytes` |
+| `result[i]` | `queries[i]`, as for ClickBench |
+| `error` | `status` `failed`, `failure` |
+
+[jsonbench-clickhouse](suites/examples/results/jsonbench-clickhouse/) and
+[jsonbench-legacy-clickhouse](suites/examples/results/jsonbench-legacy-clickhouse/)
+hold a file of each repository and its conversion.
+
+### Environment
+
+| Field | Identifies | Recorded from |
+|---|---|---|
+| `name` | yes | `--env-name`; empty unless given |
+| `machineType` | yes | `--machine-type` |
+| `cpu` | yes | `/proc/cpuinfo` model name on Linux, `machdep.cpu.brand_string` on macOS |
+| `cores` | yes | logical CPUs the process may use (`runtime.NumCPU`) |
+| `memoryBytes` | yes, in whole GiB | `MemTotal` on Linux, `hw.memsize` on macOS |
+| `os`, `arch` | yes | Go's names: `linux`, `amd64` |
+| `nodes` | yes, 0 as 1 | machines of a cluster; set by imports and by a harness that measures a cluster |
+| `osVersion` | no | `PRETTY_NAME` of `/etc/os-release`, `sw_vers` on macOS |
+| `kernel` | no | `uname -r` |
+| `disk` | no | imports; `--disk` |
+| `note` | no | `--runner-note` |
+
+The ID is the first 12 hex digits of the SHA-256 of the identifying facts in
+a fixed text form, with text lowercased and runs of white space made one
+space, and memory rounded to the nearest GiB, because the memory a kernel
+reports moves by a few MiB between kernel versions. A fact that is not
+recorded takes part as empty: an environment that records its CPU and one
+that does not are different environments, because nothing says they are the
+same. `Environment.ID` in `internal/suite` is the definition; the example
+environment's ID, `7004ce3f6e02`, is fixed by a test, since IDs appear in
+URLs and logs.
+
+The name is for the operator: two hosts of one model that differ in what the
+facts do not show, such as turbo or a noisy neighbour, are told apart by
+giving each a name. It cannot make different hardware the same environment.
+
+Micro benchmark runs record the same facts. Today `run.json` holds them in
+`machine` (`type`, `cpu`, `cores`, `memoryBytes`) and `go` (`goos`,
+`goarch`), with no name, no OS version and no kernel. Step 1 of the plan adds
+an `environment` object to `run.json` with all of the above, and
+`--env-name` to `nsop run`. A run without `environment`, every run stored
+before that step, has the environment derived from `machine` and `go`, with
+no name (`EnvironmentOfRun`). Its ID is the ID a new run on the same machine
+without a name gets, so old runs match suite results measured on the same
+machine, and no store needs a reindex. Runs given `--env-name` from then on
+are in another environment than the runs before them.
+
+### Machine
+
+The Systems screen compares systems by machine, not by environment: results
+of other systems record the machine type and little else, as ClickBench
+compares them. The machine of an environment is its machine type, with
+`-x<nodes>` for a cluster (`c6a.4xlarge-x3`); without a machine type, its
+name; without either, its ID. The machine's description on the screen,
+"32 CPUs, 125 GiB, gp3 1.5 TB", comes from the most complete environment
+among the results on that machine.
+
+### Matching
+
+`MatchRun` in `internal/suite` decides whether a result belongs next to a
+micro benchmark run. It does when all of these hold, checked in this order:
+
+1. The result is of the own system: it has a `revision`.
+2. The result's `repository` equals the run's repository slug, compared
+   without regard to case.
+3. They measured the same revision: the result's commit equals the run's.
+   A result with a tag and no commit, which an operator imports by hand,
+   matches a run with that tag, or with that version when the tag is written
+   as one (`26.12.2.9` for `v26.12.2.9-stable`).
+4. They ran in the same environment: equal environment IDs.
+
+The first check that fails names the case: `NotOwn`, `OtherRepository`,
+`OtherRevision`, `OtherEnvironment`. Several results can match one run; for
+each suite and scale the site uses the one the store picks for its slot
+(see [Which result counts](#which-result-counts)). The tests of
+`internal/suite` check a table of these cases, among them a result of the
+right commit on another machine and a result recorded with only a machine
+type, as imports are.
+
+### Derived figures
+
+The formulas are those of the Systems screen today
+(`web/src/lib/systems/compute.ts`), which reproduce the mockups' figures
+(LynxDB 26.12.2.9 on JSONBench 1000m: ×1.83, 2 of 9), with ClickBench's
+penalty for missing times added.
+
+| Figure | Formula |
+|---|---|
+| Hot time of a query | The smallest successful hot attempt |
+| Cold time of a query | The smallest successful cold attempt |
+| Time ratio | `(t + 0.01) / (best + 0.01)` in seconds, `best` the smallest time of that query among the results compared; 10 ms keeps a few milliseconds from making a large ratio |
+| Missing time | A query of the suite with no successful attempt, or absent from a partial result, counts as `2 × max(300 s, the result's largest successful time of that kind)` |
+| Load ratio | Time ratio of `load.seconds`; left out when absent |
+| Storage ratio | `bytes / best`, `best` the smallest non-zero size compared; left out when absent |
+| Cold score, hot score | Geometric mean of the cold or hot ratios over the suite's queries |
+| Combined score | Geometric mean of the load ratio, the storage ratio and the hot ratios of every query, each one term |
+| Place | 1 plus the number of compared results with a smaller score |
+| Data quality | `load.rows / scale.rows`, in percent |
+
+The results compared are, at one suite, scale and machine, one own result
+and the newest `ok` or `partial` result of each other system, filtered by the
+System and Type filters of the Systems screen. "2 of 9" counts them. A second
+own row ("and show ... as a second row") is ratioed against the same best
+values and sets none. Failed results are not compared. With only the three
+example results, LynxDB 26.12.2.9 scores ×1.80 and is 2 of 3.
+
+The server computes every figure; the web app only formats them, colours the
+cells by ratio and draws the bars. The Releases page, the Release page,
+search and the Systems screen then show the same number for the same
+comparison by construction, and one Go implementation carries the tests. The
+filters that change the baseline (systems, types, the own version and the
+second row) are parameters of the request; the metric only reorders, so the
+response carries all five scores.
+
+The score on the Releases page is the combined score of the matching result
+at the suite's default scale, compared with every other system on its
+machine; its place is among them.
+
+### Which result counts
+
+A slot is what one result stands for: the repository, suite, scale, system
+and environment ID, with the revision's commit (or tag) for the own system
+and the system version for another. When a slot holds several results, the
+site uses the one with the latest `date`, then the latest `finishedAt`, then
+the greatest ID; the others stay in the store and in `nsop suite list`. On
+the Systems screen, each other system shows the newest result at the scale
+and machine, whatever its version.
+
+`nsop suite import` refuses a result whose slot already holds one of the
+same date, and says so; `--replace` deletes that one first. That is how a
+wrong import is corrected, and the only way nsop deletes a result.
+
+### Store layout
+
+Results live in `suites/` at the root of the store, next to `runs/` and
+`blobs/`, one directory per result:
+
+```
+<data>/
+  changes.txt
+  runs/<id>/...
+  blobs/...
+  suites/<result id>/
+    result.json     the result; written last
+    suite.json      the suite as declared at the revision    (own results)
+    log.txt         nsop's and the harness's log              (nsop suite run)
+    original.json   the file as published                     (imports of ClickBench and JSONBench)
+    files/...       what the harness wrote: profiles, explain output
+```
+
+A result ID is `<date>-<suite>-<system>-<scale>-<hash>`, the date without
+dashes and the hash the first 8 hex digits of the SHA-256 of `result.json` as
+stored: `20261205-jsonbench-lynxdb-1000m-fc37cc5e`. IDs sort by date, and an
+import of the same file twice gives the same ID, which nsop then skips.
+Results of the own system and of other systems share the directory; the
+`revision` field tells them apart. Each result directory is complete in
+itself, so a result is listed, copied, uploaded and deleted as one
+directory.
+
+The rules of runs apply:
+
+| Rule | For results |
+|---|---|
+| Complete results | A result is present when its `result.json` exists. Writers write it last; readers skip a directory without it |
+| Writing to a directory | Under a dot name in `suites/`, then renamed into place |
+| Writing to a bucket | Every other file, then `result.json`, each whole (one PUT or a completed multipart upload) |
+| Write once | No file of a result is rewritten. A result is replaced only by `--replace`, which deletes its `result.json` first and its other files after |
+| `changes.txt` | Rewritten after every result written or deleted, so a server over a bucket notices it with one HEAD request |
+| Change detection | On disk, the token covers the listing of `suites/` and the presence of each `result.json`; a bucket without `changes.txt` is listed with a delimiter, one request per thousand results |
+| `nsop sync` | Copies, after the blobs and runs, every complete result that the target lacks or has without `result.json`, `result.json` last; files are compared by size, as they are written once. `--results <id,...>` limits the copy, as `--runs` limits runs. Sync never deletes |
+| `nsop import --reindex` | Leaves `suites/` alone: nothing in it is derived |
+| Uploads | `POST /api/v1/suites/results` takes a gzip tar of a result directory, up to 1 GiB, with the bearer token of run uploads |
+
+The server reads every `result.json` and the `suite.json` of own results when
+the store changes (a few kilobytes each) and keeps them in memory; it reads
+logs, originals and files when a page asks for them, through the cache of
+small files that runs use.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `nsop suite run` | Runs one suite at one scale for one revision and stores the result |
+| `nsop suite import` | Stores result directories and result files of nsop, ClickBench and JSONBench |
+| `nsop suite list` | Lists the results of a store |
+| `nsop suite check` | Validates `nsop.toml` and its texts, or result files, without a store |
+| `nsop env` | Prints the environment of this machine and its ID |
+
+`nsop suite run` flags:
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--repo`, `--ref` | As for `nsop run` | required |
+| `--suite`, `--scale` | Suite and scale keys of `nsop.toml` | required |
+| `--data`, `--out` | Store to import into, result directory to write; at least one | |
+| `--queries` | Comma-separated query keys to run; only with `--out` and without `--data`, so the store holds whole suites | all |
+| `--binary` | A built binary of the revision, passed as `NSOP_BINARY` | none |
+| `--timeout` | Overrides the suite's `timeout` | the suite's |
+| `--machine-type`, `--env-name`, `--runner-note`, `--disk` | Environment facts nsop cannot read | none |
+| `--release-tag`, `--github`, `--branch`, `--workdir` | As for `nsop run` | as for `nsop run` |
+
+It exits 0 when the stored result is `ok`, 1 when it is `partial` or `failed`
+or nothing was stored.
+
+`nsop suite import [flags] <file or directory>...` flags:
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--data` | The store | required |
+| `--format` | `nsop`, `clickbench` or `jsonbench` | `nsop` for a directory; a file is recognized by its fields |
+| `--repo` | Repository slug the results join | the `repository` of nsop results; required for the others |
+| `--suite`, `--system`, `--system-version`, `--scale` | Override what the file says or implies | from the file |
+| `--query-keys` | Names of the file's queries, in order | the declared queries, else `q1` to `qN` |
+| `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
+| `--commit`, `--tag` | Make the result one of the own system at that revision | none |
+| `--env-from-run <ref>` | Record the environment of that run of the store as the result's | none |
+| `--replace` | Delete a result of the same slot and date first | off |
+
+A directory is a result directory as `nsop suite run --out` writes it. A file
+is converted and stored with the original next to it. `--commit`, `--tag`
+and `--env-from-run` are how an operator says by hand what a result belongs
+to; matching still requires all of repository, revision and environment.
+
+`nsop suite list --data <store> [--repo <slug>] [--suite <key>] [--json]`:
+
+```
+$ nsop suite list --data ./data
+REPOSITORY       SUITE       SCALE  SYSTEM        VERSION        MACHINE      DATE        STATUS  ID
+lynxbase/lynxdb  clickbench  100m   clickhouse                   c6a.4xlarge  2026-12-05  ok      20261205-clickbench-clickhouse-100m-e0503fbb
+lynxbase/lynxdb  jsonbench   1000m  lynxdb        26.12.2.9      m6i.8xlarge  2026-12-05  ok      20261205-jsonbench-lynxdb-1000m-fc37cc5e
+lynxbase/lynxdb  jsonbench   1000m  clickhouse    25.11          m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-cedca967
+lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38           m6i.8xlarge  2026-11-02  ok      20261102-jsonbench-victorialogs-1000m-e64fd9ad
+```
+
+`nsop suite check [--repo <dir>] [<result.json>...]` validates the
+declaration of the repository at `--repo` (default the current directory)
+with its texts, or the result files given, and prints every problem with its
+field path. `nsop env [--machine-type] [--env-name] [--runner-note] [--json]`
+prints the environment as `nsop run` and `nsop suite run` would record it.
+
+### API
+
+Additions to [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts), on top
+of the repositories contract (`repo` slugs, `repo=` parameters):
+
+```ts
+// GET /api/v1/suites[?repo=<slug>,<slug>]
+
+export interface SuitesResponse {
+	/** Repositories with suite results, most recently measured first; empty when the store holds none. */
+	repositories: SuiteRepository[];
+}
+
+export interface SuiteRepository {
+	repo: string;
+	/** The own system; null when the store holds only other systems' results of the repository. */
+	system: SystemInfo | null;
+	suites: SuiteInfo[];
+}
+
+export interface SuiteInfo {
+	key: string;
+	title: string;
+	dataset: string | null;
+	methodology: string | null;
+	defaultScale: string;
+	/** Scales and machines with at least one result, in declared order and by name. */
+	scales: ScaleInfo[];
+	machines: MachineInfo[];
+	queries: QueryInfo[];
+}
+
+export interface ScaleInfo {
+	key: string;
+	rows: number;
+}
+
+export interface MachineInfo {
+	/** "m6i.8xlarge"; what the machine parameter carries. */
+	key: string;
+	/** "32 CPUs, 125 GiB, gp3 1.5 TB"; null when no result records more than the type. */
+	spec: string | null;
+}
+
+export interface QueryInfo {
+	key: string;
+	/** "Q2" */
+	label: string;
+	title: string | null;
+	kind: string | null;
+}
+
+export interface SystemInfo {
+	key: string;
+	name: string;
+	tags: string[];
+	/** The language of its query texts: "PPL", "SQL"; null when the suite keeps no texts of it. */
+	language: string | null;
+	own: boolean;
+}
+
+export interface EnvironmentInfo {
+	id: string;
+	machine: string;
+	name: string | null;
+	machineType: string | null;
+	cpu: string | null;
+	cores: number | null;
+	memoryBytes: number | null;
+	os: string | null;
+	arch: string | null;
+	nodes: number;
+	osVersion: string | null;
+	kernel: string | null;
+	disk: string | null;
+	note: string | null;
+}
+
+/** The revision of an own result. */
+export interface RevisionRef {
+	commit: string | null;
+	shortCommit: string | null;
+	tag: string | null;
+	version: string | null;
+	/** What URLs carry: the version, else the short commit, else the tag. */
+	ref: string;
+	/** The newest run of the store of the same repository and revision, in any environment. */
+	run: RunRef | null;
+	/** Whether that run is in the result's environment, so the figure is shown next to it. */
+	matched: boolean;
+}
+
+export type SuiteStatus = 'ok' | 'partial' | 'failed';
+
+export interface SuiteResult {
+	/** "20261205-jsonbench-lynxdb-1000m-fc37cc5e" */
+	id: string;
+	system: string;
+	version: string | null;
+	revision: RevisionRef | null;
+	environment: EnvironmentInfo;
+	date: string;
+	status: SuiteStatus;
+	failure: string | null;
+	settings: string | null;
+	source: {
+		kind: 'run' | 'import';
+		format: 'nsop' | 'clickbench' | 'jsonbench';
+		url: string | null;
+		scripts: string | null;
+		license: string | null;
+	};
+	/** Paths under /api/v1 of the result's files; null when the result has none. */
+	files: { result: string; original: string | null; log: string | null };
+}
+
+/** A value and its ratio to the best value of its row. */
+export interface Cell {
+	value: number;
+	ratio: number;
+	best: boolean;
+	/** The value is the penalty of a missing time. */
+	penalty: boolean;
+}
+
+// GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
+// scale and machine default to the suite's default scale and the machine of the newest own result;
+// systems and types are comma-separated keys and tags (empty: all); version and second are revision refs.
+
+export interface SuiteView {
+	repo: string;
+	suite: SuiteInfo;
+	scale: ScaleInfo;
+	machine: MachineInfo;
+	/** Every system with a result at the scale and machine, own system first, then by name. */
+	systems: SystemInfo[];
+	/** Revisions of the own system with a result at the scale and machine, newest first. */
+	versions: RevisionRef[];
+	version: string | null;
+	second: string | null;
+	/** ok and partial results after the filters, best combined score first. */
+	ranked: RankedResult[];
+	/** failed results after the filters. */
+	failed: SuiteResult[];
+}
+
+export interface RankedResult {
+	result: SuiteResult;
+	/** The own row picked with second. */
+	second: boolean;
+	load: Cell | null;
+	storage: Cell | null;
+	/** load.rows against scale.rows; null without load.rows. */
+	quality: { rows: number; pct: number } | null;
+	/** By query key. */
+	cold: Record<string, Cell>;
+	hot: Record<string, Cell>;
+	scores: { combined: number; cold: number; hot: number; load: number | null; storage: number | null };
+	/** By the combined score; 0 for the second row. */
+	place: number;
+}
+
+// GET /api/v1/suites/{suite}/queries/{query}?repo=&scale=&machine=&version=
+
+export interface QueryView {
+	repo: string;
+	suite: SuiteInfo;
+	query: QueryInfo;
+	scale: ScaleInfo;
+	machine: MachineInfo;
+	/** From the suite.json of the own result shown, own system first. */
+	texts: QueryText[];
+	/** ok and partial results with the query, fastest best hot attempt first. */
+	rows: QueryRow[];
+	/** Own results at the scale and machine, one per revision, oldest first. */
+	history: HistoryPoint[];
+	/** Measures of scope query that the history can show, such as peak memory. */
+	measures: { key: string; title: string; unit: string; better: 'lower' | 'higher' }[];
+	fastestHot: { system: string; value: number } | null;
+	fastestCold: { system: string; value: number } | null;
+	insight: QueryInsight | null;
+}
+
+export interface QueryText {
+	system: string;
+	language: string | null;
+	text: string;
+	/** The file at the revision on GitHub, or the system's declared source; null when neither is known. */
+	source: string | null;
+}
+
+export interface QueryRow {
+	result: SuiteResult;
+	cold: (number | null)[];
+	hot: (number | null)[];
+	/** Best hot attempt; null when none succeeded. */
+	best: number | null;
+	/** best against the fastest result's. */
+	ratio: number | null;
+	error: string | null;
+	answer: { rows: number | null; check: 'match' | 'mismatch' | null };
+}
+
+export interface HistoryPoint {
+	revision: RevisionRef;
+	hot: number | null;
+	cold: number | null;
+	values: Record<string, number>;
+}
+
+export interface QueryInsight {
+	result: string;
+	stages: { label: string; seconds: number }[];
+	/** Path under /api/v1 of the explain text; null without one. */
+	explain: string | null;
+	/** Path under /api/v1 of the profile view of the query; null without a profile. */
+	profile: string | null;
+}
+
+// GET /api/v1/suites/results/{id}/{path}: a file of a result directory, such as result.json,
+// original.json, log.txt or files/q2.explain.txt.
+// POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
+
+// Additions to existing responses.
+
+export interface RunsResponse {
+	// ...existing fields...
+	/** One column per suite of the repositories shown; empty when none has suite results. */
+	suites: SuiteColumn[];
+}
+
+export interface SuiteColumn {
+	repo: string;
+	suite: string;
+	title: string;
+	/** The default scale: "1000m". */
+	scale: string;
+}
+
+export interface RunSummary {
+	// ...existing fields...
+	/** One per column of the run's repository; empty for a repository without suite results. */
+	suites: SuiteFigure[];
+}
+
+export interface RunDetail {
+	// ...existing fields...
+	/** Every result of the run's revision, at every scale, matched or not; empty without any. */
+	suites: SuiteFigure[];
+}
+
+export type SuiteFigure = { suite: string; scale: string } & (
+	| {
+			state: 'ok' | 'partial';
+			score: number;
+			place: number;
+			of: number;
+			result: string;
+			machine: string;
+			failure: string | null;
+	  }
+	| { state: 'failed'; failure: string; result: string; machine: string }
+	| { state: 'other-environment'; result: string; machine: string }
+	| { state: 'not-run' }
+);
+
+export interface SearchResponse {
+	// ...existing fields...
+	counts: { benchmarks: number; functions: number; commits: number; queries: number };
+	queries: QueryHit[];
+}
+
+export interface QueryHit {
+	repo: string;
+	suite: string;
+	query: string;
+	/** "JSONBench Q2" */
+	title: string;
+	/** The own system's text on one line, shortened. */
+	text: string;
+	/** "aggregation query · 1000m · m6i.8xlarge" */
+	detail: string;
+	/** The own system's best hot attempt against the fastest system's; null without an own result. */
+	ratio: number | null;
+	/** Ranges in title. */
+	matches: [number, number][];
+}
+```
+
+The routes keep their paths. The Systems screen's `lynxdb` parameter becomes
+`version`, since nsop knows no system by name, and both screens take `repo`
+when the store holds more than one repository with suites.
+
+### What the screens show and where it comes from
+
+Every field of `web/src/lib/systems/types.ts`, which the Systems, Query and
+Releases screens draw from today:
+
+| Fixture field | Source in the contract |
+|---|---|
+| `Suite.key`, `label`, `dataset`, `methodology` | `nsop.toml` through `suite.json`: `key`, `title`, `dataset`, `methodology` |
+| `Suite.queries` | `suite.json` `queries` |
+| `QueryDef.key`, `title`, `kind` | `suite.json` `queries[]` |
+| `QueryDef.label` | Derived: the key in upper case |
+| `QueryDef.texts` | `suite.json` `texts`, by system |
+| `System.key`, `name` | `result.json` `system.key`, `system.name` |
+| `System.kinds`, `language` | `system.tags`. The Type filter offers the tags of the systems shown, as ClickBench's does, instead of fixed kinds and languages |
+| `System.queryLanguage` | `system.language` and `systems[].language` of `nsop.toml` |
+| `System.querySource` | `systems[].source`; for the own system, the text's file at the revision |
+| `Machine.key` | The environment's machine |
+| `Machine.spec`, `vcpus` | `MachineInfo.spec`, from `cores`, `memoryBytes` and `disk` |
+| `Scale.key`, `rows` | `scale` |
+| `Scale.label` | Derived from `rows`: "1 billion" |
+| `SystemRun.suite`, `scale`, `machine`, `system`, `version`, `date` | `result.json` |
+| `SystemRun.settings` | `system.settings`; empty shows "as in" and the suite's title |
+| `SystemRun.scripts` | `source.scripts`; for own results, `dir` at the revision |
+| `SystemRun.results`, `log` | `files.result`, `files.original`, `files.log` |
+| `SystemRun.status` `ok`, `failed` | `status`; `partial` is new and shows as ok with a note |
+| `SystemRun.status` `queued` | Dropped: nsop does not schedule suites |
+| `SystemRun.reason` | `failure` |
+| `SystemRun.source` | `source.kind`, `source.url`, `source.license` |
+| `Measurements.loadSec`, `storageBytes`, `rows` | `load.seconds`, `storage.bytes`, `load.rows` |
+| `QueryRun.cold`, `hot` | `cold`, `hot`; the hot attempts are a list of any length instead of three |
+| `QueryRun.answer` | `answer.rows`, `answer.check` |
+| `QueryRun.memoryBytes` | `values.memory`, a measure the suite declares |
+| `Stage.label`, `pct` | `stages[].label`, `seconds` against the best hot attempt |
+| `QueryInsight.explain` | `files.explain` |
+| `QueryInsight.profile` | `files.profile`, shown through the profile service in step 7 |
+| `SuiteSummary` | Dropped: scores are computed from results |
+| `SuiteScore` of the Releases page | `SuiteFigure` |
+| `SystemHit` of search | `QueryHit` |
+
+Two parts of the Query screen depend on what a harness writes. The stage bar
+and the explain text are in the first version that serves suites (step 5),
+and are hidden for a result without them. The CPU profile needs the profile
+service to read a suite's pprof files, which comes in step 7; until then the
+Query screen leaves out the profile block and links the `.pprof` file. The
+fixture's explain texts and profiles are illustrations and go away with the
+fixture.
+
+### Versioning and compatibility
+
+`nsop.toml`, `result.json` and `suite.json` carry `schema`, now 1. nsop reads
+every schema up to its own and refuses a higher one with "upgrade nsop".
+Results are never rewritten, so a schema, once written to a store, is read by
+every later nsop. A new optional field, measure, unit or import format keeps
+the schema; removing or renaming a field or changing its meaning raises it,
+and is a breaking change in the terms of [RELEASING.md](../RELEASING.md).
+
+| Contract | Breaking |
+|---|---|
+| Store layout | `suites/` and the files of a result directory join the store layout contract |
+| Formats | A result file, `suite.json` or `nsop.toml` that an earlier release accepted is refused or read differently |
+| Harness protocol | A variable is removed or renamed, or an exit status changes meaning; it is part of the command line contract |
+| Command line | As for every command |
+| API | As for every endpoint; the additions above are not breaking |
+
+`nsop suite import` and `nsop suite check` refuse fields the format does not
+have, so that a misspelt field fails at once. The server ignores unknown
+fields when it reads the store.
+
+## Implementation plan
+
+Each step ships on its own and leaves the site working.
+
+1. Record the environment of micro benchmark runs. Move `Environment` and
+   its `ID` from `internal/suite` to `internal/model`, add
+   `Run.Environment`, record the OS version and kernel, add `--env-name` to
+   `nsop run`, add `nsop env`, and show the environment ID in the run's meta
+   block. Files: `internal/model/model.go`, `internal/suite/environment.go`,
+   `internal/runner/env.go`, `internal/runner/runner.go`, `cmd/nsop/run.go`,
+   `cmd/nsop/env.go`, `cmd/nsop/main.go`, `internal/api/types.go`,
+   `internal/api/convert.go`, `web/src/lib/api/types.ts`, the Release page's
+   meta block, `docs/architecture.md`, `README.md`.
+2. Store results. `suites/` in the store: list, read, write with
+   `result.json` last, delete for `--replace`, change token, sync with
+   `--results`. Files: `internal/store/suites.go`, `internal/store/store.go`,
+   `internal/store/sync.go`, `internal/store/store_test.go`,
+   `cmd/nsop/sync.go`, `docs/architecture.md`, `RELEASING.md`.
+3. Import, list and check. `nsop suite import`, `nsop suite list`,
+   `nsop suite check`, the result ID, format detection, slots and
+   `--replace`, and `POST /api/v1/suites/results`. Files:
+   `cmd/nsop/suite.go`, `cmd/nsop/main.go`, `internal/suite/store.go`,
+   `internal/api/server.go`, `internal/api/suites.go`, `README.md`.
+4. Run a suite. `nsop suite run`: checkout as `nsop run` does, the harness
+   protocol with process group, timeout and log, the assembly and validation
+   of the result, `suite.json`. Files: `internal/suite/harness.go`, the
+   checkout code shared with `internal/runner`, `cmd/nsop/suite.go`.
+5. Serve results. Scores in Go, the catalogue of results with slots and
+   matching against runs, the endpoints above, `suites` in the runs
+   responses, the Systems group of search. Files: `internal/suite/score.go`,
+   `internal/catalog/suites.go`, `internal/api/suites.go`,
+   `internal/api/runs.go`, `internal/api/types.go`, `internal/search/`,
+   `web/src/lib/api/types.ts`, `docs/architecture.md`. Tests: the figures of
+   the examples, ×1.80 and 2 of 3 for LynxDB.
+6. Show results. The Systems and Query screens from the API, the empty
+   Systems page, the Releases columns, the Release page's figures, the
+   search group; the fixture goes. Files: `web/src/lib/systems/`,
+   `web/src/routes/systems/`, `web/src/routes/+page.svelte`,
+   `web/src/routes/r/`, `web/src/lib/search/rows.ts`,
+   `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,
+   `docs/architecture.md` (routes), `docs/product.md`.
+7. Query profiles. The profile view of a query's pprof through
+   `internal/profile`, and the profile block of the Query screen. Files:
+   `internal/api/suites.go`, `internal/api/profile.go`,
+   `web/src/routes/systems/[suite]/[query]/`.
+
+## Open questions
+
+1. Micro benchmarks and suites in one environment. The rule that a figure
+   appears next to a release only in the same environment means that, if
+   micro benchmarks keep running on one machine type and suites on another,
+   every release row shows "on m6i.8xlarge" instead of a score.
+   Recommendation: run both on the same dedicated machine type with the same
+   `--machine-type`, one after the other, and keep the rule.
+2. The licence of ClickBench and JSONBench results. They are under CC
+   BY-NC-SA 4.0: showing them requires attribution and the same licence for
+   adaptations, and excludes commercial use. The examples in
+   `docs/suites/examples` are under that licence, which their README states.
+   Recommendation: before a public site shows imported results, confirm with
+   ClickHouse that a project's benchmark page counts as non-commercial use,
+   or measure the other systems with the project's own harness, whose results
+   carry no such licence.
