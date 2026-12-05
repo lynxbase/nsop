@@ -2,12 +2,14 @@
 	A .sel button with a menu of choices, as the version pickers. Arrow keys,
 	Home and End move, Enter picks, Esc and Tab close, a click outside closes.
 	The rows are a listbox; an optional footer under them takes other input
-	(the "Any commit" field of RunPicker).
+	(the "Any commit" field of RunPicker). The menu opens over the button
+	when there is more room there, and its rows scroll inside the window.
 -->
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
 	import Chevron from './Chevron.svelte';
+	import { containWheel, placeMenu } from './menu.ts';
 
 	interface Props {
 		items: T[];
@@ -54,8 +56,11 @@
 	let active = $state(-1);
 	let shift = $state(0);
 	let menuWidth = $state(0);
+	// Under the button, or over it when there is more room there; null until measured.
+	let placement = $state<{ up: boolean; maxHeight: number } | null>(null);
 	let root: HTMLSpanElement;
 	let trigger: HTMLButtonElement;
+	let menu: HTMLDivElement | undefined = $state();
 	let list: HTMLDivElement | undefined = $state();
 
 	const selectedIndex = $derived(items.findIndex((it) => key(it) === value));
@@ -66,9 +71,12 @@
 		menuWidth = Math.min(width, window.innerWidth - 18);
 		shift = Math.min(0, window.innerWidth - 8 - (r.left + menuWidth + 2));
 		active = at < 0 ? 0 : at;
+		placement = null;
 		open = true;
 		await tick();
-		list?.focus();
+		if (menu) placement = placeMenu(trigger.getBoundingClientRect(), menu.scrollHeight);
+		await tick();
+		list?.focus({ preventScroll: true });
 		scrollToActive();
 	}
 
@@ -162,10 +170,13 @@
 	{#if open}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
+			bind:this={menu}
 			class="menu"
+			class:up={placement?.up}
 			id="{id}-menu"
 			style:width="{menuWidth}px"
 			style:left="{shift}px"
+			style:max-height={placement ? `${placement.maxHeight}px` : undefined}
 			onkeydown={onMenuKeydown}
 		>
 			{#if note}<div class="note">{note}</div>{/if}
@@ -177,6 +188,7 @@
 				aria-label={label}
 				aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
 				onkeydown={onListKeydown}
+				{@attach containWheel}
 			>
 				{#each items as item, i (key(item))}
 					{@const selected = key(item) === value}
@@ -224,15 +236,25 @@
 		box-shadow: 0 2px 6px rgba(60, 64, 67, 0.25);
 		padding: 4px 0;
 		color: #202124;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+	}
+	.menu.up {
+		top: auto;
+		bottom: 30px;
 	}
 	.note {
+		flex: none;
 		padding: 6px 12px;
 		font-size: 12px;
 		color: #5f6368;
 	}
 	.list {
 		max-height: min(420px, 60vh);
+		min-height: 0;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		outline: none;
 	}
 	.opt {
@@ -252,6 +274,7 @@
 		box-shadow: inset 2px 0 0 #1967d2;
 	}
 	.footer {
+		flex: none;
 		border-top: 1px solid #dadce0;
 		margin-top: 4px;
 		padding: 8px 12px;

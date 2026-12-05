@@ -11,6 +11,7 @@
 	import { tick } from 'svelte';
 	import { withParams } from '#lib/url.ts';
 	import Chevron from './Chevron.svelte';
+	import { containWheel, placeMenu } from './menu.ts';
 
 	interface Tab {
 		key: string;
@@ -42,18 +43,30 @@
 		return t.key === active || (t.menu?.some((m) => m.key === active) ?? false);
 	}
 
-	// The open menu, placed under its tab. It is fixed to the window because
-	// the bar scrolls sideways on phones and would clip it.
-	let open: { tab: Tab; button: HTMLButtonElement; left: number; top: number } | null =
-		$state(null);
+	// The open menu, placed under its tab, or over it when there is more room
+	// there. It is fixed to the window because the bar scrolls sideways on
+	// phones and would clip it; a menu taller than the room scrolls in itself.
+	let open: {
+		tab: Tab;
+		button: HTMLButtonElement;
+		left: number;
+		rect: DOMRect;
+		up: boolean;
+		maxHeight: number | null;
+	} | null = $state(null);
 	let menu: HTMLDivElement | undefined = $state();
 
 	async function toggle(tab: Tab, button: HTMLButtonElement) {
 		if (open?.tab.key === tab.key) return close();
-		const r = button.getBoundingClientRect();
-		open = { tab, button, left: Math.min(r.left, window.innerWidth - 200), top: r.bottom };
+		const rect = button.getBoundingClientRect();
+		const left = Math.min(rect.left, window.innerWidth - 200);
+		open = { tab, button, left, rect, up: false, maxHeight: null };
 		await tick();
-		menu?.querySelector('a')?.focus();
+		if (!menu || !open) return;
+		open = { ...open, ...placeMenu(rect, menu.scrollHeight) };
+		await tick();
+		const links = menuLinks();
+		focusLink(links.find((a) => a.classList.contains('on')) ?? links[0], 'center');
 	}
 
 	function close(focusButton = false) {
@@ -61,13 +74,44 @@
 		open = null;
 	}
 
+	function menuLinks(): HTMLAnchorElement[] {
+		return [...(menu?.querySelectorAll('a') ?? [])];
+	}
+
+	/** Focuses a link and scrolls the menu, not the page, to show it. */
+	function focusLink(a: HTMLAnchorElement | undefined, block: 'center' | 'nearest' = 'nearest') {
+		if (!a || !menu) return;
+		a.focus({ preventScroll: true });
+		const top = a.offsetTop;
+		const bottom = top + a.offsetHeight;
+		if (block === 'center') menu.scrollTop = top - (menu.clientHeight - a.offsetHeight) / 2;
+		else if (top < menu.scrollTop) menu.scrollTop = top;
+		else if (bottom > menu.scrollTop + menu.clientHeight) {
+			menu.scrollTop = bottom - menu.clientHeight;
+		}
+	}
+
+	/** The next link after the focused one whose label starts with the typed letter. */
+	function linkByLetter(links: HTMLAnchorElement[], i: number, letter: string) {
+		const l = letter.toLowerCase();
+		for (let n = 1; n <= links.length; n++) {
+			const a = links[(i + n) % links.length];
+			if (a.textContent?.trim().toLowerCase().startsWith(l)) return a;
+		}
+		return undefined;
+	}
+
 	function onMenuKeydown(e: KeyboardEvent) {
-		const links = [...(menu?.querySelectorAll('a') ?? [])];
+		const links = menuLinks();
 		const i = links.indexOf(document.activeElement as HTMLAnchorElement);
 		if (e.key === 'Escape') close(true);
-		else if (e.key === 'ArrowDown') links[Math.min(i + 1, links.length - 1)]?.focus();
-		else if (e.key === 'ArrowUp') links[Math.max(i - 1, 0)]?.focus();
-		else return;
+		else if (e.key === 'ArrowDown') focusLink(links[Math.min(i + 1, links.length - 1)]);
+		else if (e.key === 'ArrowUp') focusLink(links[Math.max(i - 1, 0)]);
+		else if (e.key === 'Home') focusLink(links[0]);
+		else if (e.key === 'End') focusLink(links[links.length - 1]);
+		else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			focusLink(linkByLetter(links, i, e.key));
+		} else return;
 		e.preventDefault();
 	}
 
@@ -123,8 +167,12 @@
 		bind:this={menu}
 		id="{id}-menu"
 		class="menu"
+		class:up={open.up}
 		style:left="{open.left}px"
-		style:top="{open.top}px"
+		style:top={open.up ? undefined : `${open.rect.bottom}px`}
+		style:bottom={open.up ? `${window.innerHeight - open.rect.top}px` : undefined}
+		style:max-height={open.maxHeight === null ? undefined : `${open.maxHeight}px`}
+		{@attach containWheel}
 		onkeydown={onMenuKeydown}
 		onfocusout={(e) => {
 			const to = e.relatedTarget as Node | null;
@@ -197,6 +245,12 @@
 		border-radius: 4px;
 		box-shadow: 0 2px 6px rgba(60, 64, 67, 0.25);
 		padding: 4px 0;
+		box-sizing: border-box;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.menu.up {
+		margin: 0 0 2px;
 	}
 	.menu a {
 		display: block;

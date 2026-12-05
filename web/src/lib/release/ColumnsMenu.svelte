@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import Chevron from '#lib/ui/Chevron.svelte';
+	import { containWheel, placeMenu } from '#lib/ui/menu.ts';
 
 	interface Props {
 		columns: readonly { key: string; label: string }[];
@@ -20,11 +21,15 @@
 	let root: HTMLSpanElement;
 	let trigger: HTMLButtonElement;
 	let panel: HTMLDivElement | undefined = $state();
+	let placement = $state<{ up: boolean; maxHeight: number } | null>(null);
 
 	async function show() {
+		placement = null;
 		open = true;
 		await tick();
-		panel?.querySelector('input')?.focus();
+		if (panel) placement = placeMenu(trigger.getBoundingClientRect(), panel.scrollHeight);
+		await tick();
+		panel?.querySelector('input')?.focus({ preventScroll: true });
 	}
 
 	function close(focusButton: boolean) {
@@ -68,7 +73,15 @@
 	</button>
 	{#if open}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="panel" {id} bind:this={panel} {onkeydown}>
+		<div
+			class="panel"
+			class:up={placement?.up}
+			{id}
+			bind:this={panel}
+			style:max-height={placement ? `${placement.maxHeight}px` : undefined}
+			{@attach containWheel}
+			{onkeydown}
+		>
 			{#each columns as c (c.key)}
 				<label>
 					<input
@@ -104,6 +117,13 @@
 		border-radius: 4px;
 		box-shadow: 0 2px 6px rgba(60, 64, 67, 0.25);
 		padding: 4px 0;
+		box-sizing: border-box;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.panel.up {
+		top: auto;
+		bottom: 28px;
 	}
 	label {
 		display: flex;
