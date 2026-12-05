@@ -1,7 +1,85 @@
 package main
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/lynxbase/nsop/internal/api"
+	"github.com/lynxbase/nsop/internal/catalog"
+	"github.com/lynxbase/nsop/internal/store"
+)
 
 func cmdServe(args []string) error {
-	return errors.New("serve: not implemented")
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), `Usage:
+  nsop serve [--data dir] [--addr host:port]
+
+Serve the site and its API from the results store. POST /api/v1/runs
+imports bundles when NSOP_UPLOAD_TOKEN is set; requests must send it as a
+bearer token.
+
+`)
+		fs.PrintDefaults()
+	}
+	data := fs.String("data", "./data", "results store `directory`")
+	addr := fs.String("addr", ":8080", "`address` to listen on")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	st, err := store.Open(*data)
+	if err != nil {
+		return err
+	}
+	cat, err := catalog.New(st, log)
+	if err != nil {
+		return err
+	}
+	snap, err := cat.Snapshot()
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           api.New(cat, st, log, os.Getenv("NSOP_UPLOAD_TOKEN")),
+		ReadHeaderTimeout: 10 * time.Second,
+		// Uploads and zip downloads of whole runs can take minutes.
+		ReadTimeout:  5 * time.Minute,
+		WriteTimeout: 5 * time.Minute,
+		IdleTimeout:  2 * time.Minute,
+		ErrorLog:     slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	log.Info("serving", "addr", ln.Addr().String(), "data", *data, "runs", len(snap.Runs()))
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
 }
