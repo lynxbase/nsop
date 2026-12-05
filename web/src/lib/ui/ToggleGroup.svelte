@@ -1,8 +1,8 @@
 <!--
 	A row of .tg toggles with one choice on ("All / Releases / Nightly",
 	"sec/op / MB/s / B/op"). With param, the toggles are links that set that
-	query parameter and keep the others, the first option leaving it out;
-	with onchange, they are buttons.
+	query parameter and keep the others, the default option (the first unless
+	defaultValue names another) leaving it out; with onchange, they are buttons.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -22,6 +22,8 @@
 		label: string;
 		/** Renders links that set this query parameter. */
 		param?: string;
+		/** The option the URL leaves out; the first option when not given. */
+		defaultValue?: string;
 		/** Renders buttons that call this. */
 		onchange?: (value: string) => void;
 		/** The tighter toggles of the search panel (2 px vertical padding). */
@@ -30,11 +32,23 @@
 		wrap?: boolean;
 	}
 
-	let { options, value, label, param, onchange, small = false, wrap = false }: Props = $props();
+	let {
+		options,
+		value,
+		label,
+		param,
+		defaultValue,
+		onchange,
+		small = false,
+		wrap = false
+	}: Props = $props();
 
 	function href(o: Option): string {
 		return (
-			o.href ?? withParams(page.url, { [param!]: o.value === options[0].value ? null : o.value })
+			o.href ??
+			withParams(page.url, {
+				[param!]: o.value === (defaultValue ?? options[0].value) ? null : o.value
+			})
 		);
 	}
 </script>
