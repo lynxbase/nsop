@@ -85,7 +85,14 @@ func Run(ctx context.Context, opts Options) (bundleDir string, err error) {
 		}()
 	}
 	r.checkout = filepath.Join(work, "src")
-	r.binDir = filepath.Join(work, "bin")
+	// Test binaries are built from the checkout and run in their package
+	// directory, so the paths given to them must be absolute.
+	if r.binDir, err = filepath.Abs(filepath.Join(work, "bin")); err != nil {
+		return "", err
+	}
+	if r.outAbs, err = filepath.Abs(opts.Out); err != nil {
+		return "", err
+	}
 
 	info, err := r.prepare(ctx)
 	if err != nil {
@@ -125,6 +132,7 @@ type run struct {
 	repo     string // Repo as git accepts it: an absolute path or a URL
 	checkout string
 	binDir   string
+	outAbs   string // opts.Out as an absolute path
 	env      environment
 
 	pkgs     []*testPackage // packages with benchmarks
@@ -449,12 +457,12 @@ func (r *run) measureLeaf(l leaf) model.ManifestEntry {
 		"-test.count", strconv.Itoa(r.opts.Count),
 		"-test.benchtime", r.opts.Benchtime,
 		"-test.timeout", r.opts.Timeout.String(),
-		"-test.cpuprofile", r.bundlePath(e.Profiles["cpu"]),
-		"-test.memprofile", r.bundlePath(e.Profiles["mem"]),
+		"-test.cpuprofile", filepath.Join(r.outAbs, filepath.FromSlash(e.Profiles["cpu"])),
+		"-test.memprofile", filepath.Join(r.outAbs, filepath.FromSlash(e.Profiles["mem"])),
 		"-test.v",
 	}
 	if r.opts.MutexProfile {
-		args = append(args, "-test.mutexprofile", r.bundlePath(e.Profiles["mutex"]))
+		args = append(args, "-test.mutexprofile", filepath.Join(r.outAbs, filepath.FromSlash(e.Profiles["mutex"])))
 	}
 
 	start := time.Now()
