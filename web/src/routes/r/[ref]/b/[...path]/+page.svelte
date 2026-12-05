@@ -131,7 +131,9 @@
 	/**
 	 * The run the profile diff compares with: the run of the base parameter
 	 * when it is another run with results, otherwise the previous run when it
-	 * has this benchmark. The rest of the page compares with the previous run.
+	 * has this benchmark, otherwise the newest earlier release of the history
+	 * that measured it; a base without the profile type answers 404, which
+	 * the panel reports. The rest of the page compares with the previous run.
 	 * undefined while the base parameter waits for the runs list.
 	 */
 	const profileBase = $derived.by((): RunRef | null | undefined => {
@@ -140,7 +142,12 @@
 		if (ref && !runsKnown) return undefined;
 		const base = ref ? findRun(ref) : null;
 		if (base && base.id !== detail.run.id && base.benchmarks > 0) return base;
-		return detail.vsPrevious ? detail.previous : null;
+		if (detail.vsPrevious) return detail.previous;
+		const id = detail.run.id;
+		return (
+			detail.history.findLast((h) => h.run.id !== id && h.metrics['sec/op'] !== undefined)?.run ??
+			null
+		);
 	});
 
 	// --- links ---
