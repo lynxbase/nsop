@@ -3,7 +3,6 @@
 // LYNXDB_BENCH_PROFILE, as a call tree in the shape of the API's profiles.
 
 import type { FlameNode, ProfileFunction } from '#lib/api/types.ts';
-import { lynxdbCommit } from './fixture.ts';
 import type { QueryInsight, QueryProfile, Stage } from './types.ts';
 
 interface FunctionDef {
@@ -17,6 +16,9 @@ interface FunctionDef {
 }
 
 const lynxdb = 'github.com/lynxbase/lynxdb';
+const version = '26.12.2.9';
+/** The release tag of version, which source links point at. */
+const tag = `v${version}-stable`;
 const lz4 = 'github.com/pierrec/lz4/v4@v4.1.21';
 
 function repo(pkgPath: string, recv: string, file: string, line: number): FunctionDef {
@@ -84,7 +86,7 @@ function link(f: FunctionDef): ProfileFunction['link'] {
 	const file = f.path.slice(f.path.lastIndexOf('/') + 1);
 	let url: string;
 	if (f.origin === 'repo') {
-		url = `https://${lynxdb}/blob/${lynxdbCommit}/${f.path.slice(lynxdb.length + 1)}#L${f.line}`;
+		url = `https://${lynxdb}/blob/${tag}/${f.path.slice(lynxdb.length + 1)}#L${f.line}`;
 	} else if (f.origin === 'std') {
 		url = `https://github.com/golang/go/blob/go1.27.0/src/${f.path}#L${f.line}`;
 	} else {
@@ -149,7 +151,7 @@ function insight(
 	explain: string,
 	profile: QueryProfile
 ): QueryInsight {
-	return { suite: 'jsonbench', query, version: '26.12.2.9', stages, explain, profile };
+	return { suite: 'jsonbench', query, version, stages, explain, profile };
 }
 
 export const insights: QueryInsight[] = [
