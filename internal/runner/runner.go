@@ -189,11 +189,14 @@ func (r *run) prepare(ctx context.Context) (*release.Info, error) {
 	if _, err := command(r.checkout, "git", "clean", "-ffdxq"); err != nil {
 		return nil, err
 	}
-	parent := "none"
-	if info.Parent != nil {
-		parent = info.Parent.Tag
+	tag, parent := "none", "none"
+	if info.Tag != "" {
+		tag = info.Tag
 	}
-	r.log.printf("git", "%s is %s, tag %q, parent release %s, %d commits since", r.opts.Ref, info.Commit, info.Tag, parent, len(info.Commits))
+	if info.Parent != nil {
+		parent = fmt.Sprintf("%s, %d commits since", info.Parent.Tag, len(info.Commits))
+	}
+	r.log.printf("git", "%s is %s; release tag %s; parent release %s", r.opts.Ref, info.Commit, tag, parent)
 	return info, nil
 }
 
