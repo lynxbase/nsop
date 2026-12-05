@@ -486,17 +486,25 @@ func (r *run) writeTest(p *testPackage, out string, stdout *bytes.Buffer, args .
 	return stderr, err
 }
 
-// test runs the test binary of p in its package directory and logs what it
-// writes to standard error.
+// test runs the test binary of p in its package directory, kills it after
+// the timeout of a call and logs what it writes to standard error. The
+// binary's own -test.timeout does not cover benchmarks: go test enforces
+// it from outside.
 func (r *run) test(p *testPackage, stdout io.Writer, args ...string) ([]byte, error) {
-	cmd := exec.Command(p.bin, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), r.opts.Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, p.bin, args...)
 	cmd.Dir = p.Dir
 	cmd.Env = append(os.Environ(), "GOMAXPROCS="+strconv.Itoa(r.env.gomaxprocs))
 	cmd.Stdout = stdout
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	cmd.WaitDelay = 5 * time.Second
 	detach(cmd)
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		err = fmt.Errorf("%w after %s", errTimedOut, r.opts.Timeout)
+	}
 	r.log.printf(p.rel, "%s", stderr.String())
 	return stderr.Bytes(), err
 }

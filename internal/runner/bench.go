@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -184,10 +185,15 @@ func countResults(stdout []byte, name string, procs int) int {
 	return n
 }
 
-// failureLine returns one line saying why a go test call failed: the panic
-// (a timeout panics), else the message under the first --- FAIL line, else
-// the exit status.
+var errTimedOut = errors.New("timed out")
+
+// failureLine returns one line saying why a go test call failed: the
+// timeout, else the panic, else the message under the first --- FAIL line,
+// else the exit status.
 func failureLine(stdout, stderr []byte, err error) string {
+	if errors.Is(err, errTimedOut) {
+		return err.Error()
+	}
 	for _, text := range [][]byte{stderr, stdout} {
 		for line := range strings.Lines(string(text)) {
 			if msg, ok := strings.CutPrefix(line, "panic: "); ok {
