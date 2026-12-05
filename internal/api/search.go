@@ -137,7 +137,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	for _, h := range res.Commits {
 		c := corpus.Commits[h.ID]
 		hit := CommitHit{Commit: commitInfo(run.Repo, c), Matches: matches(h)}
-		if rel := snap.Shipped(c.SHA); rel != nil {
+		if rel := snap.Shipped(run, c.SHA); rel != nil {
 			hit.Release = ptr(runRef(rel))
 			hit.Before = runRefPtr(snap.Previous(rel))
 		} else {

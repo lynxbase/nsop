@@ -160,13 +160,14 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	}
 	s := newSnapshot(hex.EncodeToString(h.Sum(nil)), data)
 
-	current := make(map[*runData]bool, len(data))
-	for _, d := range data {
-		current[d] = true
+	current := make(map[*runData]*Run, len(s.runs))
+	for _, r := range s.runs {
+		current[r.data] = r
 	}
-	c.comparisons.keep(func(k pairKey) bool { return current[k.base] && current[k.head] })
+	c.comparisons.keep(func(k pairKey) bool { return current[k.base] != nil && current[k.head] != nil })
 	c.corpora.keep(func(k corpusKey) bool {
-		return current[k.run] && (k.prev == nil || current[k.prev]) && k.releases == s.releasesKey
+		r := current[k.run]
+		return r != nil && (k.prev == nil || current[k.prev] != nil) && k.releases == r.repo.releasesKey
 	})
 	c.snap, c.token, c.pending = s, token, pending
 	c.log.Info("catalog loaded", "runs", len(s.runs), "incomplete", len(pending), "duration", time.Since(start))

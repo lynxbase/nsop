@@ -22,17 +22,18 @@ type Corpus struct {
 }
 
 // corpusKey names what a corpus is built from: the run, the run it compares
-// with, and the releases, which decide the commits and where they shipped.
+// with, and the releases of its repository, which decide the commits and
+// where they shipped.
 type corpusKey struct {
 	run, prev *runData
 	releases  string
 }
 
 // Corpus returns the search corpus of r, built once per state of r, its
-// previous run and the releases of s.
+// previous run and the releases of its repository.
 func (c *Catalog) Corpus(s *Snapshot, r *Run) (*Corpus, error) {
 	prev := s.Previous(r)
-	key := corpusKey{run: r.data, releases: s.releasesKey}
+	key := corpusKey{run: r.data, releases: r.repo.releasesKey}
 	if prev != nil {
 		key.prev = prev.data
 	}
@@ -90,7 +91,7 @@ func (c *Catalog) buildCorpus(s *Snapshot, r, prev *Run) (*Corpus, error) {
 		// Matches are ranges of the subject the API returns, the changelog's.
 		_, subject := changelog.ParseSubject(cm.Subject)
 		docs[i] = search.Commit{ID: i, SHA: cm.SHA, Subject: subject, Date: cm.Date}
-		if rel := s.Shipped(cm.SHA); rel != nil {
+		if rel := s.Shipped(r, cm.SHA); rel != nil {
 			docs[i].Version = rel.Version
 		}
 	}

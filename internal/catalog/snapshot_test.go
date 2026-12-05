@@ -62,6 +62,21 @@ func testSnapshot() *Snapshot {
 		other("c1b", model.KindCommit, "", 23, "e1", r3, failed, commits("e1", "d2", "d1")),
 		other("q1", model.KindCommit, "feat/x", 24, "aaaaaaa1", nil, model.StatusQueued, nil),
 	}
+	for _, r := range runs {
+		r.Repo = model.Repo{Module: "github.com/lynxbase/lynxdb", GitHub: "lynxbase/lynxdb"}
+	}
+
+	// A second repository has the versions and branch names of the first,
+	// and its first release is at the commit of r2, as in a fork.
+	s1 := release("s1", "0.2.0", 5, "b2", nil, ok, commits("b2", "x1"))
+	s2 := release("s2", "0.3.0", 6, "s2", s1, ok, commits("s2"))
+	m1 := other("m1", model.KindNightly, "main", 30, "e9", s2, ok, commits("e9"))
+	for _, r := range []*model.Run{s1, s2, m1} {
+		r.Repo = model.Repo{Module: "example.com/acme/two", Origin: "/src/two"}
+		runs = append(runs, r)
+	}
+	m1.Repo.Module = "example.com/Acme/Two"
+
 	var data []*runData
 	for _, r := range runs {
 		data = append(data, &runData{id: r.ID, token: "t", run: r})
@@ -79,6 +94,7 @@ func ids(runs []*Run) string {
 
 func TestResolve(t *testing.T) {
 	s := testSnapshot()
+	lynx := s.Repository("lynxbase/lynxdb")
 	tests := []struct{ ref, want string }{
 		{"r2b", "r2b"},
 		{"0.2.0", "r2"}, // r2b is newer but failed
@@ -96,14 +112,79 @@ func TestResolve(t *testing.T) {
 		{"dev", "n0"},
 		{"stable", "r1"},
 		{"feat/x", ""},
+		{"s1", ""}, // an id resolves in its own repository only
 	}
 	for _, tt := range tests {
 		got := ""
-		if r := s.Resolve(tt.ref); r != nil {
+		if r := lynx.Resolve(tt.ref); r != nil {
 			got = r.ID
 		}
 		if got != tt.want {
 			t.Errorf("Resolve(%q) = %q, want %q", tt.ref, got, tt.want)
+		}
+	}
+}
+
+func TestResolveAcrossRepositories(t *testing.T) {
+	s := testSnapshot()
+	two := s.Repository("EXAMPLE.com/acme/TWO")
+	if two == nil || two.Slug != "example.com/Acme/Two" {
+		t.Fatalf("Repository(example.com/acme/two) = %v, want the slug of its newest run", two)
+	}
+	// Without a repository the newest run any repository resolves to wins.
+	tests := []struct{ ref, any, two string }{
+		{"0.2.0", "s1", "s1"},
+		{"v0.3.0", "s2", "s2"},
+		{"0.1.0", "r1", ""},
+		{"latest", "s2", "s2"},
+		{"b200000", "s1", "s1"},
+		{"main", "m1", "m1"},
+		{"dev", "n0", ""},
+		{"r2", "r2", ""},
+	}
+	for _, tt := range tests {
+		got, gotTwo := "", ""
+		if r := s.Resolve(tt.ref); r != nil {
+			got = r.ID
+		}
+		if r := two.Resolve(tt.ref); r != nil {
+			gotTwo = r.ID
+		}
+		if got != tt.any || gotTwo != tt.two {
+			t.Errorf("Resolve(%q) = %q, in two %q; want %q, %q", tt.ref, got, gotTwo, tt.any, tt.two)
+		}
+	}
+	var repos []string
+	for _, repo := range s.Repositories() {
+		repos = append(repos, repo.Slug+": "+ids(repo.Runs()))
+	}
+	want := "example.com/Acme/Two: m1 s2 s1, lynxbase/lynxdb: q1 c1b c1 n2 n1 n0 r3 r2b r2 r1"
+	if got := strings.Join(repos, ", "); got != want {
+		t.Errorf("Repositories() = %s, want %s", got, want)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	tests := []struct {
+		repo model.Repo
+		want string
+	}{
+		{model.Repo{Module: "github.com/lynxbase/lynxdb", GitHub: "lynxbase/lynxdb"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "https://github.com/lynxbase/lynxdb.git"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "https://github.com/lynxbase/lynxdb"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "git@github.com:lynxbase/lynxdb.git"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "git@github.com:lynxbase/lynxdb"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "ssh://git@github.com/lynxbase/lynxdb.git"}, "lynxbase/lynxdb"},
+		{model.Repo{Origin: "ssh://git@github.com:22/lynxbase/lynxdb"}, "lynxbase/lynxdb"},
+		{model.Repo{Module: "gitlab.com/group/project", Origin: "git@gitlab.com:group/project.git"}, "gitlab.com/group/project"},
+		{model.Repo{Origin: "https://gitlab.com/group/sub/project.git"}, "sub/project"},
+		{model.Repo{Origin: "/src/acme/filetrace/"}, "acme/filetrace"},
+		{model.Repo{Origin: `C:\src\acme\pq`}, "acme/pq"},
+		{model.Repo{Origin: "pq"}, "pq"},
+	}
+	for _, tt := range tests {
+		if got := Slug(tt.repo); got != tt.want {
+			t.Errorf("Slug(%+v) = %q, want %q", tt.repo, got, tt.want)
 		}
 	}
 }
@@ -116,14 +197,17 @@ func TestRefAndLabel(t *testing.T) {
 		{"c1", "e100000", "main @ e100000"},
 		{"c1b", "c1b", "main @ e100000"},
 		{"q1", "aaaaaaa", "feat/x @ aaaaaaa"},
+		// A ref is unique within its repository only.
+		{"s1", "0.2.0", "0.2.0"},
+		{"m1", "e900000", "main @ e900000"},
 	}
 	for _, tt := range tests {
-		r := s.byID[tt.id]
+		r := s.refs.ids[tt.id]
 		if r.Ref != tt.ref || r.Label != tt.label {
 			t.Errorf("run %s: ref %q label %q, want %q %q", tt.id, r.Ref, r.Label, tt.ref, tt.label)
 		}
 	}
-	if got := ids(s.Runs()); got != "q1 c1b c1 n2 n1 n0 r3 r2b r2 r1" {
+	if got := ids(s.Runs()); got != "m1 q1 c1b c1 n2 n1 n0 s2 s1 r3 r2b r2 r1" {
 		t.Errorf("Runs() = %s", got)
 	}
 }
@@ -140,9 +224,12 @@ func TestPreviousAndHistory(t *testing.T) {
 		{"n0", "r3", "r1 r2 r3 n0"},
 		{"c1", "r3", "r1 r2 r3 c1"},
 		{"q1", "", "r1 r2 r3 q1"},
+		{"s1", "", "s1"},
+		{"s2", "s1", "s1 s2"},
+		{"m1", "s2", "s1 s2 m1"},
 	}
 	for _, tt := range tests {
-		r := s.byID[tt.id]
+		r := s.refs.ids[tt.id]
 		got := ""
 		if p := s.Previous(r); p != nil {
 			got = p.ID
@@ -168,10 +255,10 @@ func TestHistoryLength(t *testing.T) {
 	c := other("c", model.KindCommit, "", 30, "c", prev, model.StatusOK, nil)
 	data = append(data, &runData{id: "c", token: "t", run: c})
 	s := newSnapshot("token", data)
-	if got := ids(s.History(s.byID["r7"])); got != "r2 r3 r4 r5 r6 r7" {
+	if got := ids(s.History(s.refs.ids["r7"])); got != "r2 r3 r4 r5 r6 r7" {
 		t.Errorf("History(r7) = %s", got)
 	}
-	if got := ids(s.History(s.byID["c"])); got != "r3 r4 r5 r6 r7 c" {
+	if got := ids(s.History(s.refs.ids["c"])); got != "r3 r4 r5 r6 r7 c" {
 		t.Errorf("History(c) = %s", got)
 	}
 }
@@ -191,9 +278,13 @@ func TestCommits(t *testing.T) {
 		{"c1", "c1b", ""},
 		{"r3", "r1", "nil"},
 		{"n0", "n2", "nil"},
+		{"s1", "m1", "e9 s2"},
+		// s2's parent is at the commit of r2, in another repository.
+		{"r2", "s2", "nil"},
+		{"r1", "m1", "nil"},
 	}
 	for _, tt := range tests {
-		cs := s.Commits(s.byID[tt.base], s.byID[tt.head])
+		cs := s.Commits(s.refs.ids[tt.base], s.refs.ids[tt.head])
 		got := "nil"
 		if cs != nil {
 			var names []string
@@ -206,10 +297,21 @@ func TestCommits(t *testing.T) {
 			t.Errorf("Commits(%s, %s) = %q, want %q", tt.base, tt.head, got, tt.want)
 		}
 	}
-	if r := s.Shipped(sha("b1")); r == nil || r.ID != "r2" {
-		t.Errorf("Shipped(b1) = %v, want r2", r)
-	}
-	if r := s.Shipped(sha("d1")); r != nil {
-		t.Errorf("Shipped(d1) = %s, want none", r.ID)
+	for _, tt := range []struct{ run, commit, want string }{
+		{"r1", "b1", "r2"},
+		{"r1", "b2", "r2"},
+		{"r1", "d1", ""},
+		{"r1", "x1", ""},
+		{"m1", "b2", "s1"},
+		{"m1", "s2", "s2"},
+		{"m1", "c3", ""},
+	} {
+		got := ""
+		if r := s.Shipped(s.refs.ids[tt.run], sha(tt.commit)); r != nil {
+			got = r.ID
+		}
+		if got != tt.want {
+			t.Errorf("Shipped(%s) in the repository of %s = %q, want %q", tt.commit, tt.run, got, tt.want)
+		}
 	}
 }

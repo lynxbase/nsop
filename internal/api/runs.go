@@ -28,7 +28,10 @@ import (
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 	snap := snapshot(r)
 	runs := snap.Runs()
-	resp := RunsResponse{Repo: repoInfo(snap.Repo()), Runs: make([]RunSummary, 0, len(runs))}
+	resp := RunsResponse{Runs: make([]RunSummary, 0, len(runs))}
+	if len(runs) > 0 {
+		resp.Repo = repoInfo(runs[0].Repo)
+	}
 	for _, run := range runs {
 		sum := RunSummary{
 			RunRef:             runRef(run),

@@ -19,7 +19,8 @@ import (
 type Run struct {
 	*model.Run
 	// Ref is what URLs carry: the version of a release, the short commit
-	// otherwise, or the id when that would resolve to another run.
+	// otherwise, or the id when that would resolve to another run of its
+	// repository.
 	Ref string
 	// Label is the version, or "<branch> @ <short commit>".
 	Label string
@@ -27,8 +28,12 @@ type Run struct {
 	Date   time.Time
 	HasLog bool
 
+	repo *Repository
 	data *runData
 }
+
+// Repository returns the repository the run belongs to.
+func (r *Run) Repository() *Repository { return r.repo }
 
 // ShortCommit is the first seven characters of the commit.
 func (r *Run) ShortCommit() string { return shortSHA(r.Commit) }
