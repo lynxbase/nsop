@@ -1,4 +1,7 @@
+goos: darwin
+goarch: arm64
 pkg: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter
+cpu: Apple M4 Pro
 BenchmarkPhrase/literal-12  	     363	    163049 ns/op	6987.60 MB/s	         0 values	       0 B/op	       0 allocs/op
 BenchmarkPhrase/literal-12  	     368	    162718 ns/op	7001.79 MB/s	         0 values	       0 B/op	       0 allocs/op
 BenchmarkPhrase/literal-12  	     368	    163976 ns/op	6948.08 MB/s	         0 values	       0 B/op	       0 allocs/op
@@ -141,7 +144,10 @@ BenchmarkAppendHashes/cjk-12           	  477548	       125.3 ns/op	 566.68 MB/s
 BenchmarkAppendHashes/cjk-12           	  500869	       123.4 ns/op	 575.43 MB/s	       0 B/op	       0 allocs/op
 PASS
 ok  	github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter	9.122s
+goos: darwin
+goarch: arm64
 pkg: github.com/lynxbase/lynxdb/pkg/vec
+cpu: Apple M4 Pro
 BenchmarkHash128-12          	14865894	         4.021 ns/op	7958.46 MB/s	       0 B/op	       0 allocs/op
 BenchmarkHash128-12          	14850874	         4.027 ns/op	7946.57 MB/s	       0 B/op	       0 allocs/op
 BenchmarkHash128-12          	14975664	         4.018 ns/op	7963.29 MB/s	       0 B/op	       0 allocs/op
@@ -254,7 +260,10 @@ BenchmarkHash/bytes=1000-12                                	 2350425	        25.
 BenchmarkHash/bytes=1000-12                                	 2343566	        26.36 ns/op	37934.70 MB/s	       0 B/op	       0 allocs/op
 PASS
 ok  	github.com/lynxbase/lynxdb/pkg/vec	8.682s
+goos: darwin
+goarch: arm64
 pkg: github.com/lynxbase/lynxdb/pkg/query
+cpu: Apple M4 Pro
 BenchmarkCompile/FilterStatsBy-12         	 1000000	        51.05 ns/op	     144 B/op	       3 allocs/op
 BenchmarkCompile/FilterStatsBy-12         	 1257046	        47.81 ns/op	     144 B/op	       3 allocs/op
 BenchmarkCompile/FilterStatsBy-12         	 1209477	        46.68 ns/op	     144 B/op	       3 allocs/op

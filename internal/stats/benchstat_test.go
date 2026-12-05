@@ -20,10 +20,10 @@ func TestWriteBenchstat(t *testing.T) {
 		{"edge-base.txt", "edge-head.txt", "edge-benchstat.txt", "base", "head", "example.com/m"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
-			base := readGoTest(t, "testdata/"+tc.base, tc.module)
-			head := readGoTest(t, "testdata/"+tc.head, tc.module)
+			base := benchstatRun(t, "testdata/"+tc.base, tc.baseLabel, tc.module)
+			head := benchstatRun(t, "testdata/"+tc.head, tc.headLabel, tc.module)
 			var got strings.Builder
-			if err := WriteBenchstat(&got, base, head, tc.baseLabel, tc.headLabel, tc.module); err != nil {
+			if err := WriteBenchstat(&got, base, head, tc.module); err != nil {
 				t.Fatal(err)
 			}
 			want, err := os.ReadFile("testdata/" + tc.golden)
@@ -46,5 +46,42 @@ func TestWriteBenchstat(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// benchstatRun reads a go test output file with the values of its goos,
+// goarch and cpu lines.
+func benchstatRun(t *testing.T, path, label, module string) BenchstatRun {
+	r := BenchstatRun{Label: label, Results: readGoTest(t, path, module)}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(src)) {
+		key, val, _ := strings.Cut(strings.TrimSpace(line), ": ")
+		switch key {
+		case "goos":
+			r.GOOS = val
+		case "goarch":
+			r.GOARCH = val
+		case "cpu":
+			r.CPU = val
+		}
+	}
+	return r
+}
+
+// Runs on different machines get no line for the value they differ in.
+func TestWriteBenchstatDifferentCPU(t *testing.T) {
+	base := benchstatRun(t, "testdata/old.txt", "26.12.1.106", lynxdb)
+	head := benchstatRun(t, "testdata/new.txt", "26.12.2.9", lynxdb)
+	head.CPU = "AMD EPYC 9R14"
+	var got strings.Builder
+	if err := WriteBenchstat(&got, base, head, lynxdb); err != nil {
+		t.Fatal(err)
+	}
+	want := "goos: darwin\ngoarch: arm64\npkg: " + lynxdb + "/pkg/colstore/tokenfilter\n "
+	if out := got.String(); !strings.HasPrefix(out, want) {
+		t.Errorf("header:\n%s\nwant:\n%s", out[:min(len(out), len(want))], want)
 	}
 }

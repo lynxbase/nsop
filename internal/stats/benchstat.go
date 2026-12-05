@@ -16,23 +16,41 @@ import (
 	"github.com/lynxbase/nsop/internal/model"
 )
 
+// BenchstatRun is one side of WriteBenchstat.
+type BenchstatRun struct {
+	Label   string
+	Results *model.Results
+	// GOOS, GOARCH and CPU are the values of the goos, goarch and cpu lines
+	// go test prints; empty when not known.
+	GOOS, GOARCH, CPU string
+}
+
 // WriteBenchstat writes head against base as "benchstat base.txt head.txt"
 // prints it when base.txt and head.txt hold the go test output of the two
-// runs: a "pkg:" line per package, then one table per unit with baseLabel
-// and headLabel as column headers.
+// runs: the goos, goarch, pkg and cpu lines, then one table per unit with
+// the labels of base and head as column headers, and a "pkg:" line before
+// the tables of each further package.
 //
 // The text follows benchstat's defaults: packages in alphabetical order,
 // units and rows in order of first appearance in base then head, rows
 // named like go test without the "Benchmark" prefix ("Phrase/phrase-16"),
 // footnotes for benchstat's warnings. module is prefixed to package paths
-// in the "pkg:" lines. The goos, goarch and cpu lines benchstat copies from
-// the files are not written.
-func WriteBenchstat(w io.Writer, base, head *model.Results, baseLabel, headLabel, module string) error {
-	labels := [2]string{baseLabel, headLabel}
+// in the "pkg:" lines. A goos, goarch or cpu line is written only when base
+// and head have the same value: benchstat puts runs whose values differ in
+// tables of their own, which this text does not have.
+func WriteBenchstat(w io.Writer, base, head BenchstatRun, module string) error {
+	labels := [2]string{base.Label, head.Label}
+	shared := func(b, h string) string {
+		if b != h {
+			return ""
+		}
+		return b
+	}
+	goos, goarch, cpu := shared(base.GOOS, head.GOOS), shared(base.GOARCH, head.GOARCH), shared(base.CPU, head.CPU)
 	unitOrder := make(map[string]int)
 	nameOrder := make(map[string]int)
 	tables := make(map[[2]string]*bsTable)
-	for side, r := range [2]*model.Results{base, head} {
+	for side, r := range [2]*model.Results{base.Results, head.Results} {
 		for _, b := range r.Benchmarks {
 			name := fullName(b)
 			if _, ok := nameOrder[name]; !ok {
@@ -85,11 +103,24 @@ func WriteBenchstat(w io.Writer, base, head *model.Results, baseLabel, headLabel
 				return err
 			}
 		}
+		// benchstat prints the configuration of the first table and then
+		// the values that change; only pkg changes between packages.
+		var config [][2]string
+		if i == 0 {
+			config = append(config, [2]string{"goos", goos}, [2]string{"goarch", goarch})
+		}
 		if i == 0 || t.pkg != sorted[i-1].pkg {
-			if path := strings.Trim(module+"/"+t.pkg, "/"); path != "" {
-				if _, err := fmt.Fprintf(w, "pkg: %s\n", path); err != nil {
-					return err
-				}
+			config = append(config, [2]string{"pkg", strings.Trim(module+"/"+t.pkg, "/")})
+		}
+		if i == 0 {
+			config = append(config, [2]string{"cpu", cpu})
+		}
+		for _, kv := range config {
+			if kv[1] == "" {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "%s: %s\n", kv[0], kv[1]); err != nil {
+				return err
 			}
 		}
 		if err := t.write(w, labels); err != nil {

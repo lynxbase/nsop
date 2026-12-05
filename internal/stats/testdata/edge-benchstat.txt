@@ -1,3 +1,5 @@
+goos: linux
+goarch: amd64
 pkg: example.com/m/pkg/a
        │     base     │             head              │
        │    sec/op    │    sec/op     vs base         │

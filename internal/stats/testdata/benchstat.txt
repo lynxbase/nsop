@@ -1,4 +1,7 @@
+goos: darwin
+goarch: arm64
 pkg: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter
+cpu: Apple M4 Pro
                          │ 26.12.1.106 │              26.12.2.9              │
                          │   sec/op    │    sec/op     vs base               │
 Phrase/literal-12          164.6µ ± 1%   163.6µ ±  1%       ~ (p=0.579 n=10)

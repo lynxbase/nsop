@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/lynxbase/nsop/internal/catalog"
+	"github.com/lynxbase/nsop/internal/model"
 	"github.com/lynxbase/nsop/internal/stats"
 )
 
@@ -144,7 +145,10 @@ func (s *Server) benchstat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var buf bytes.Buffer
-	if err := stats.WriteBenchstat(&buf, b, h, base.Label, head.Label, head.Repo.Module); err != nil {
+	side := func(r *catalog.Run, res *model.Results) stats.BenchstatRun {
+		return stats.BenchstatRun{Label: r.Label, Results: res, GOOS: r.Go.GOOS, GOARCH: r.Go.GOARCH, CPU: r.Machine.CPU}
+	}
+	if err := stats.WriteBenchstat(&buf, side(base, b), side(head, h), head.Repo.Module); err != nil {
 		return err
 	}
 	writeBody(w, r, "text/plain; charset=utf-8", buf.Bytes())
