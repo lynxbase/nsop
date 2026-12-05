@@ -137,13 +137,22 @@
 	label:focus-within input {
 		color: #202124;
 	}
+	/* A tint of the header that keeps 5.2:1 on the field; #5f6368 keeps 6:1 on white. */
+	input::placeholder,
+	.key {
+		color: #a3b1cc;
+		opacity: 1;
+	}
+	label:focus-within input::placeholder,
+	label:focus-within .key {
+		color: #5f6368;
+	}
 	.key {
 		font-size: 12px;
 		line-height: 14px;
 		border: 1px solid currentColor;
 		border-radius: 3px;
 		padding: 0 5px;
-		opacity: 0.8;
 	}
 	@media (max-width: 760px) {
 		.search {
