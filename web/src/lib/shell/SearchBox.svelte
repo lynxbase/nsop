@@ -1,17 +1,26 @@
 <!--
-	The search field of the header. "/" anywhere on the page focuses it,
-	unless the reader is typing in another field; Esc leaves it. The results
-	belong to SearchPanel, which gets the query and the keys typed here.
+	The search field of the header, a combobox over the results of
+	SearchPanel. "/" anywhere on the page focuses it, unless the reader is
+	typing in another field; Esc leaves it. The panel gets the query and the
+	keys typed here. On the full results page the field shows the page's q.
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import SearchIcon from '#lib/ui/SearchIcon.svelte';
 	import SearchPanel from './SearchPanel.svelte';
 
+	const id = $props.id();
 	let query = $state('');
 	let open = $state(false);
+	let expanded = $state(false);
+	let activeId: string | undefined = $state();
 	let root: HTMLDivElement;
 	let input: HTMLInputElement;
 	let panel: SearchPanel | undefined = $state();
+
+	$effect(() => {
+		if (page.url.pathname === '/search') query = page.url.searchParams.get('q') ?? '';
+	});
 
 	function typingIn(target: EventTarget | null): boolean {
 		return (
@@ -56,17 +65,31 @@
 			bind:this={input}
 			bind:value={query}
 			type="search"
+			role="combobox"
 			aria-label="Search benchmarks, functions, releases and queries"
+			aria-autocomplete="list"
+			aria-expanded={expanded}
+			aria-controls="{id}-results"
+			aria-activedescendant={activeId}
 			placeholder="Search benchmarks, functions, releases, queries"
 			autocomplete="off"
 			spellcheck="false"
-			onfocus={() => (open = true)}
+			onfocus={() => (open = query.trim() !== '')}
 			oninput={() => (open = true)}
 			{onkeydown}
 		/>
 		<span class="m key" aria-hidden="true">/</span>
 	</label>
-	<SearchPanel bind:this={panel} bind:query {open} onclose={close} />
+	<SearchPanel
+		bind:this={panel}
+		bind:query
+		bind:expanded
+		bind:activeId
+		id="{id}-results"
+		{open}
+		onclose={close}
+		onrefocus={() => input.focus()}
+	/>
 </div>
 
 <style>
