@@ -172,15 +172,23 @@
 
 	// --- pickers ---------------------------------------------------------------------
 
-	let pickError = $state<{ side: 'base' | 'head'; message: string } | null>(null);
+	// A picker error belongs to the base and head it was made at and goes when either changes.
+	const sides = $derived(`${baseParam}\n${headParam}`);
+	let picked = $state<{ sides: string; side: 'base' | 'head'; message: string } | null>(null);
+	const pickError = $derived(picked?.sides === sides ? picked : null);
 
 	async function pick(side: 'base' | 'head', ref: string, run: RunRef | null) {
-		pickError = null;
+		picked = null;
 		if (run) return setParams({ [side]: run.ref });
+		const at = sides;
 		try {
 			const detail = await getRun(ref);
 			if (detail.run.benchmarks === 0 || !['ok', 'partial'].includes(detail.run.status)) {
-				pickError = { side, message: `${detail.run.label} has no results (${detail.run.status})` };
+				picked = {
+					sides: at,
+					side,
+					message: `${detail.run.label} has no results (${detail.run.status})`
+				};
 				return;
 			}
 			await setParams({ [side]: detail.run.ref });
@@ -191,7 +199,7 @@
 					: e instanceof Error
 						? e.message
 						: String(e);
-			pickError = { side, message };
+			picked = { sides: at, side, message };
 		}
 	}
 
