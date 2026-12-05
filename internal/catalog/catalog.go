@@ -23,6 +23,8 @@ const (
 	maxProfiles = 64
 	// loadConcurrency bounds the runs read at once when the store changed.
 	loadConcurrency = 16
+	// maxObjectBytes bounds the files of an object store kept in memory.
+	maxObjectBytes = 64 << 20
 )
 
 // Catalog serves snapshots of a store and the values derived from its runs.
@@ -42,6 +44,7 @@ type Catalog struct {
 	comparisons lazyMap[pairKey, *stats.Comparison]
 	corpora     lazyMap[corpusKey, *Corpus]
 	profiles    *lru
+	objects     *objectCache // nil for a local store
 }
 
 type pairKey struct{ base, head *runData }
@@ -51,6 +54,9 @@ type pairKey struct{ base, head *runData }
 // changed at most once per poll.
 func New(st *store.Store, log *slog.Logger, poll time.Duration) (*Catalog, error) {
 	c := &Catalog{st: st, log: log, poll: poll, profiles: newLRU(maxProfiles)}
+	if st.Remote() {
+		c.objects = newObjectCache(maxObjectBytes)
+	}
 	if _, err := c.Reload(); err != nil {
 		return nil, err
 	}
@@ -193,7 +199,7 @@ func (c *Catalog) loadRun(id string, prev *runData) (d *runData, pending bool, e
 		c.log.Warn("skip run", "id", id, "err", fmt.Sprintf("run.json names id %q", run.ID))
 		return nil, false, nil
 	}
-	return &runData{st: c.st, id: id, token: rs.Token, hasLog: rs.HasLog, run: run}, false, nil
+	return &runData{st: c.st, objects: c.objects, id: id, token: rs.Token, hasLog: rs.HasLog, run: run}, false, nil
 }
 
 // warm computes the comparison of every run with its previous run, which

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"io/fs"
@@ -44,11 +45,14 @@ func (r *Run) HasResults() bool {
 // runData holds what is read from a run directory, shared by the snapshots
 // in which the run has the same change token.
 type runData struct {
-	st     *store.Store
-	id     string
-	token  string
-	hasLog bool
-	run    *model.Run
+	st *store.Store
+	// objects is nil for a local store, where the operating system caches
+	// files.
+	objects *objectCache
+	id      string
+	token   string
+	hasLog  bool
+	run     *model.Run
 
 	results   lazy[*results]
 	functions lazy[*model.FunctionIndex]
@@ -147,11 +151,45 @@ func (r *Run) Source(p string) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("run %s has no source %s: %w", r.ID, p, fs.ErrNotExist)
 	}
-	return r.data.st.Blob(sum)
+	c := r.data.objects
+	if c == nil {
+		return r.data.st.Blob(sum)
+	}
+	if b, ok := c.get(sum); ok {
+		return b, nil
+	}
+	b, err := r.data.st.Blob(sum)
+	if err == nil {
+		c.add(sum, b)
+	}
+	return b, err
 }
 
 // Open opens a file of the run directory by its relative path, such as
 // "raw/0001.txt".
 func (r *Run) Open(rel string) (io.ReadCloser, error) {
-	return r.data.st.OpenFile(r.ID, rel)
+	c := r.data.objects
+	if c == nil {
+		return r.data.st.OpenFile(r.ID, rel)
+	}
+	key := fileKey{r.data, rel}
+	if b, ok := c.get(key); ok {
+		return io.NopCloser(bytes.NewReader(b)), nil
+	}
+	f, err := r.data.st.OpenFile(r.ID, rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return nil, fmt.Errorf("read file of run %s: %s: %w", r.ID, rel, err)
+	}
+	c.add(key, b)
+	return io.NopCloser(bytes.NewReader(b)), nil
+}
+
+type fileKey struct {
+	run *runData
+	rel string
 }
