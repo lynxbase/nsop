@@ -16,6 +16,8 @@
 		href?: string;
 		/** Why the option cannot be picked; the option is then shown disabled. */
 		disabled?: string;
+		/** With href: keeps scroll position and focus, as the param links do, for a view of the same page. */
+		keep?: boolean;
 	}
 
 	interface Props {
@@ -70,7 +72,7 @@
 				class:small
 				href={href(o)}
 				aria-current={on ? 'true' : undefined}
-				data-sveltekit-reset={o.href ? undefined : 'false'}
+				data-sveltekit-reset={o.href && !o.keep ? undefined : 'false'}
 			>
 				{o.label}{#if o.count !== undefined && o.count !== null}{' '}{o.count}{/if}
 			</a>
