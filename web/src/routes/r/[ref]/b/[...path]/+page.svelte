@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, getBenchmark, getRuns } from '#lib/api/client.ts';
+	import { ApiError, getBenchmark, getRun, getRuns } from '#lib/api/client.ts';
 	import type { BenchmarkDetail, RunSummary } from '#lib/api/types.ts';
 	import History from '#lib/benchmark/History.svelte';
 	import OutputSource from '#lib/benchmark/OutputSource.svelte';
@@ -49,12 +49,37 @@
 		const controller = new AbortController();
 		getBenchmark(ref, pkg, name, { signal: controller.signal, fresh }).then(
 			(detail) => (loaded = { key: k, detail, error: null }),
-			(error) => {
-				if (!controller.signal.aborted) loaded = { key: k, detail: null, error };
+			async (error) => {
+				const sub =
+					error instanceof ApiError && error.status === 404
+						? await firstSub(ref, pkg, name, controller.signal)
+						: null;
+				if (controller.signal.aborted) return;
+				if (sub) goto(benchmarkUrl(ref, pkg, sub) + page.url.search, { replaceState: true });
+				else loaded = { key: k, detail: null, error };
 			}
 		);
 		return () => controller.abort();
 	});
+
+	/**
+	 * The first sub-benchmark of name in the run, for a URL that names a
+	 * parent benchmark, which has no results of its own; null when there is none.
+	 */
+	async function firstSub(
+		ref: string,
+		pkg: string,
+		name: string,
+		signal: AbortSignal
+	): Promise<string | null> {
+		try {
+			const run = await getRun(ref, { signal });
+			const group = run.packages.find((g) => g.pkg === pkg);
+			return group?.benchmarks.find((b) => b.name.startsWith(name + '/'))?.name ?? null;
+		} catch {
+			return null;
+		}
+	}
 
 	let runs: RunSummary[] = $state([]);
 	$effect(() => {
@@ -218,12 +243,7 @@
 </svelte:head>
 <svelte:window onscroll={onScroll} />
 
-<TitleRow
-	kind="Benchmark"
-	title={detail?.name ?? data.name}
-	mono
-	suffix={detail?.pkg ?? data.pkg}
->
+<TitleRow kind="Benchmark" title={detail?.name ?? data.name} mono suffix={detail?.pkg ?? data.pkg}>
 	{#snippet picker()}
 		<RunPicker size="title" {runs} value={runSummary?.ref ?? data.ref} onselect={pickRun} />
 		{#if runSummary && runSummary.status !== 'ok'}
