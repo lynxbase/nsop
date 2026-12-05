@@ -32,6 +32,25 @@ describe('api client', () => {
 		expect(fetchSignal!.aborted).toBe(true);
 	});
 
+	it('starts a new fetch for a request made right after every caller gave up', async () => {
+		const fetch = vi.fn(
+			(_url: string, init: RequestInit) =>
+				new Promise<Response>((resolve, reject) => {
+					init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+					setTimeout(() => resolve(respond({ runs: [] })), 0);
+				})
+		);
+		vi.stubGlobal('fetch', fetch);
+
+		const a = new AbortController();
+		const pa = getRun('again', { signal: a.signal });
+		a.abort();
+		const pb = getRun('again');
+		await expect(pa).rejects.toThrow();
+		await expect(pb).resolves.toEqual({ runs: [] });
+		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
 	it('answers a repeated request from the cache', async () => {
 		const fetch = vi.fn(async () => respond({ runs: [] }));
 		vi.stubGlobal('fetch', fetch);

@@ -166,8 +166,9 @@ function getJSON<T>(url: string, opts: RequestOptions = {}): Promise<T> {
 	if (!f) {
 		const controller = new AbortController();
 		const promise = fetchJSON(url, controller.signal);
-		f = { promise, controller, waiters: 0 };
-		inflight.set(url, f);
+		const entry: Inflight = { promise, controller, waiters: 0 };
+		f = entry;
+		inflight.set(url, entry);
 		promise.then(
 			(value) => {
 				cache.delete(url);
@@ -176,17 +177,26 @@ function getJSON<T>(url: string, opts: RequestOptions = {}): Promise<T> {
 			},
 			() => {}
 		);
-		promise.finally(() => inflight.delete(url)).catch(() => {});
+		promise.finally(() => forget(url, entry)).catch(() => {});
 	}
-	return wait(f, opts.signal) as Promise<T>;
+	return wait(url, f, opts.signal) as Promise<T>;
 }
 
-function wait(f: Inflight, signal?: AbortSignal): Promise<unknown> {
+/** Removes a fetch from the ones in flight, unless a newer one for the same URL took its place. */
+function forget(url: string, f: Inflight) {
+	if (inflight.get(url) === f) inflight.delete(url);
+}
+
+function wait(url: string, f: Inflight, signal?: AbortSignal): Promise<unknown> {
 	if (signal?.aborted) return Promise.reject(signal.reason);
 	f.waiters++;
 	return new Promise((resolve, reject) => {
 		const onAbort = () => {
-			if (--f.waiters === 0) f.controller.abort();
+			if (--f.waiters === 0) {
+				// At once, so that a request made right after starts a fetch of its own.
+				forget(url, f);
+				f.controller.abort();
+			}
 			reject(signal!.reason);
 		};
 		signal?.addEventListener('abort', onAbort, { once: true });
