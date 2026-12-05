@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
+	import { getRuns } from '#lib/api/client.ts';
 	import { compareUrl, releasesUrl, sectionOf, systemsUrl } from '#lib/url.ts';
 	import ExternalIcon from '#lib/ui/ExternalIcon.svelte';
 	import Logo from './Logo.svelte';
@@ -16,6 +17,18 @@
 		{ key: 'compare', label: 'Compare', href: compareUrl({}) },
 		{ key: 'systems', label: 'Systems', href: systemsUrl() }
 	] as const;
+
+	// The repository the store's runs benchmark; unknown until the run list
+	// has loaded and when the store is empty.
+	let repoUrl = $state('');
+	$effect(() => {
+		const ac = new AbortController();
+		getRuns({ signal: ac.signal }).then(
+			(r) => (repoUrl = r.repo.url),
+			() => {}
+		);
+		return () => ac.abort();
+	});
 </script>
 
 <header>
@@ -33,13 +46,13 @@
 				{s.label}
 			</a>
 		{/each}
-		<a class="ext" href="https://github.com/lynxbase/lynxdb/blob/main/BENCHMARKS.md">
+		<a class="ext" href="https://github.com/lynxbase/nsop#readme">
 			Docs <ExternalIcon />
 		</a>
 	</nav>
 	<div class="gap"></div>
 	<SearchBox />
-	<a class="gh" href="https://github.com/lynxbase/lynxdb">GitHub</a>
+	{#if repoUrl}<a class="gh" href={repoUrl}>GitHub</a>{/if}
 </header>
 
 <style>
