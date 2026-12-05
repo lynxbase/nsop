@@ -104,22 +104,71 @@ bin/nsop serve --data ./data --addr :8080
 
 The server notices new runs in the store without a restart. `POST /api/v1/runs`
 accepts uploads only when `NSOP_UPLOAD_TOKEN` is set in its environment. An upload may
-hold up to 1 GiB of files.
+hold up to 1 GiB of files, unpacked in the temporary directory (`TMPDIR`)
+during the import.
+
+## Store in S3
+
+The store can live in an Amazon S3 bucket, or in a bucket of another service
+with the S3 API such as MinIO, Cloudflare R2 or Backblaze B2, instead of a
+directory. Every command takes `s3://bucket/prefix` wherever it takes a
+store:
+
+```sh
+bin/nsop run    --repo <path or URL> --ref <ref> --data s3://bucket/prefix
+bin/nsop import --data s3://bucket/prefix <bundle dir>
+bin/nsop serve  --data s3://bucket/prefix
+bin/nsop sync   ./data s3://bucket/prefix
+```
+
+The bucket holds the same files as a directory, so `nsop sync` works in both
+directions, between two buckets too, and so does `aws s3 sync`. `nsop sync`
+copies only what the target lacks, never deletes, and can be run again after
+an interruption. `nsop serve` checks a bucket for new runs every 30 seconds
+(`--poll`).
+
+Credentials come from the usual AWS sources: `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), `AWS_PROFILE` with the
+shared config and credentials files, SSO, or the role of the container or
+instance. Set the region with `AWS_REGION`. On AWS:
+
+```sh
+export AWS_PROFILE=nsop AWS_REGION=eu-central-1
+bin/nsop serve --data s3://my-bucket/nsop
+```
+
+For another service, give its endpoint in the location or in
+`AWS_ENDPOINT_URL_S3`:
+
+```sh
+export AWS_ACCESS_KEY_ID=<key> AWS_SECRET_ACCESS_KEY=<secret>
+bin/nsop serve --data 's3://nsop/data?endpoint=https://minio.example.com:9000'
+```
+
+The location also takes `region`, `path_style=true|false` and `profile`.
+Keys never go in the location.
+
+The runner, `nsop import` and the target of `nsop sync` need `s3:ListBucket`
+on the bucket for the prefix, and `s3:GetObject`, `s3:PutObject`,
+`s3:DeleteObject` and `s3:AbortMultipartUpload` on the objects under the
+prefix. The server needs `s3:ListBucket` and `s3:GetObject`, and the write
+actions too when it accepts uploads.
 
 ## Deploy
 
-The server is one binary and one directory, so any host or container platform with a
-persistent disk will do. Mount the disk at the `--data` path. One
-instance is enough: parsed runs, comparisons and profile trees are cached in memory.
+The server is one binary and one store. On a host or container platform with
+a persistent disk, mount the disk at the `--data` path. Without one, point
+`--data` at a bucket; the server then keeps no state of its own. One instance
+is enough: parsed runs, comparisons and profile trees are cached in memory.
 
 The binary speaks plain HTTP. Put a reverse proxy or a load balancer in front for
 TLS. Hashed assets are served as `immutable` and API responses carry ETags, so a CDN
 in front needs no extra rules.
 
 A run of 277 benchmarks, 10 samples each, with CPU and heap profiles takes about
-18 MB. Back the store up by copying the directory. Files are never rewritten, which makes
-`rclone sync` or `aws s3 sync` to a bucket incremental. The server reads a local
-directory, so restoring means syncing back to disk.
+18 MB. Back the store up with `nsop sync` to another directory or bucket, and
+restore it the same way. Files of stored runs change only when a run is
+imported again or reindexed, so the copy is incremental.
 
 Run benchmarks on a different machine from the server, and on the same machine every
 time. Numbers from two machines are not comparable. A dedicated host or a fixed cloud

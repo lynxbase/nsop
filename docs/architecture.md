@@ -1,10 +1,11 @@
 # Architecture
 
-nsop is one Go binary and one directory of files. The binary runs benchmarks
-(`nsop run`), imports their output (`nsop import`) and serves the site
-(`nsop serve`): a JSON API under `/api/v1` and the Svelte app embedded in the
-binary. [product.md](product.md) describes what the site shows;
-[design/](design/) holds the mockups.
+nsop is one Go binary and one store of plain files, in a directory or a
+bucket. The binary runs benchmarks (`nsop run`), imports their output
+(`nsop import`), serves the site (`nsop serve`) and copies stores
+(`nsop sync`). The site is a JSON API under `/api/v1` and the Svelte app
+embedded in the binary. [product.md](product.md) describes what the site
+shows; [design/](design/) holds the mockups.
 
 ```
 LynxDB repo at a commit
@@ -13,7 +14,7 @@ LynxDB repo at a commit
    run bundle (a directory)
         │  nsop import     parse output, index profiles, store sources
         ▼
-   results store (a directory)
+   results store (a directory or a bucket)
         │  nsop serve      statistics, profile views, search
         ▼
    /api/v1 (JSON)  ──►  Svelte app
@@ -24,12 +25,14 @@ drawn from fixture data in the web app until their runner exists.
 
 ## Results store
 
-The store is a directory tree with no database. Every file is written once,
-through a temporary name and a rename, and keys never depend on directory
-listing order, so the same layout can move to an object store.
+The store is a tree of plain files with no database, in a local directory or
+in an S3 bucket under a prefix. Both kinds hold the same files at the same
+paths, so a directory copied to a bucket with `aws s3 sync` or `rclone sync`
+is a store, and so is a bucket copied back to disk.
 
 ```
 <data>/
+  changes.txt         one line naming the last write; rewritten by every writer
   runs/<id>/
     run.json          what was run, where and how; commits since the parent release   (runner)
     benchmarks.json   one entry per go test call: output file, profiles, status       (runner)
@@ -47,12 +50,91 @@ short commit, `20261205T174702Z-e394d3a`, so ids sort by time and a commit can b
 run again. Everything the importer writes can be rebuilt from what the runner
 wrote (`nsop import --reindex`).
 
+### Locations
+
+Every command that takes a store (`--data`, both arguments of `nsop sync`)
+takes a local path or `s3://bucket[/prefix]`. Options that are not secrets
+ride in the query: `?endpoint=https://host`, `?region=`, `?path_style=true|false`
+and `?profile=`, as in `s3://nsop/data?endpoint=https://minio.lan:9000`.
+Credentials come from the standard AWS chain (environment, shared config and
+credentials files, SSO, container and instance roles, web identity), and
+`AWS_REGION`, `AWS_ENDPOINT_URL_S3` and `AWS_ENDPOINT_URL` work as in the AWS
+SDK; the query overrides them. A location never carries a secret, and logs
+name the bucket, prefix, endpoint host and region only.
+
+With a custom endpoint, addressing is path-style and the region defaults to
+`us-east-1`; on AWS the region must be set. Request checksums are sent only
+when an operation requires them, because several S3-compatible services
+reject the CRC32 trailers the SDK sends by default. The store uses GET, HEAD,
+PUT, DELETE and ListObjectsV2 with a delimiter; objects under 16 MiB go up in
+one PUT and larger ones in parts. It needs no versioning, tagging, ACLs,
+object lock or conditional writes.
+
+### Complete runs
+
+A run is present when its `run.json` exists. Every writer writes `run.json`
+as the last file of a run, and every reader skips a run directory without it,
+so a reader never sees a run in part, on disk or in a bucket. An interrupted
+import or sync leaves a directory without `run.json`, which stays invisible
+until the next import or sync of that run completes it. Stores written before
+this rule hold `run.json` in every run, so they read as before.
+
+Blobs are content-addressed and written before the runs that name them. Each
+file is written whole: on disk through a temporary name and a rename, in a
+bucket by a single PUT or a completed multipart upload.
+
+An import writes blobs first, builds the derived files from the bundle, then
+removes the `run.json` of an existing run of the same id, so that run
+disappears at once, writes the run's files, deletes the files of the old run
+that the new one lacks, and writes `run.json` last. Imports of the same run
+id within one process wait for each other, and the last one wins. Two
+processes that import the same run id into one store at the same time can
+mix the files of their bundles, which is harmless when the bundles are the
+same, as with a retried upload. There is no lock across processes: it would
+need conditional writes, which nsop does not require of a service. An import
+that fails after it started writing the run removes the run's files, so a run
+it was replacing is gone.
+
+`nsop sync <from> <to>` copies blobs first, then the files of each complete
+run, `run.json` last. Blobs and the files the runner wrote are written once,
+so a file that `to` has with the same size is skipped. The derived files and
+`run.json` are compared by MD5 (an object's ETag when it is one, otherwise
+the content) and replaced when they differ. Sync never deletes a file that
+`from` lacks. When it must replace a file the runner wrote in a complete run
+of `to` (a run imported again in `from`), it removes that run's `run.json`
+first and writes it again last.
+
+### Change detection
+
+`nsop serve` rereads the list of runs when the store changes, at most once
+per `--poll` (2 s for a directory, 30 s for a bucket). For a directory the
+change token is a listing of `runs/` and a read of each run directory. For a
+bucket it is the ETag of `changes.txt`, one HEAD request, which every import,
+reindex and sync rewrites after it wrote `run.json` or the derived files. A
+bucket without `changes.txt`, filled by other tools, falls back to listing
+the run directories with a delimiter, one request per thousand runs; that
+notices new and removed runs but not rewritten derived files.
+
+When the token changed, the server lists the top-level files of each run, one
+request per run, and reads again only the runs whose `run.json`,
+`benchmarks.json` or derived files changed. A run directory without
+`run.json` is checked again on every poll until it is complete, because tools
+that copy files in no particular order, such as `aws s3 sync`, can rewrite
+`changes.txt` before the run's `run.json` arrives.
+
+Objects are fetched lazily: a run's `results.json` when a page or the
+summary needs it, profiles and raw outputs when a page asks for them. Parsed
+runs, comparisons and profile trees stay in memory while the run is unchanged.
+Over a bucket the server also keeps the small files it read (logs, raw
+outputs, profiles, source files) in memory, up to 64 MiB, so a second view of
+a page sends no request.
+
 ### Bundle
 
 `nsop run` writes a bundle: the run directory as the runner leaves it, with the
 captured source files under `sources/<path>` instead of in `blobs/`. `nsop
 import <bundle>` copies it into the store, moves the sources into blobs and
-writes the derived files. `nsop run --data <dir>` does both.
+writes the derived files. `nsop run --data <store>` does both.
 
 ### Source capture
 
@@ -186,9 +268,9 @@ is percent-encoded.
 ## Code layout
 
 ```
-cmd/nsop            the binary: run, import, serve, version
+cmd/nsop            the binary: run, import, serve, sync, version
 internal/model      types of the store's JSON files
-internal/store      the results store: layout, atomic writes, blobs, listing
+internal/store      the results store: layout, directory and S3 backends, complete runs, blobs, sync
 internal/bench      go test output → model.Results; benchmark functions in test files
 internal/stats      medians, intervals, comparisons, geomeans, benchstat text
 internal/profile    .pprof → call tree, functions, per-line source, diff, function index
