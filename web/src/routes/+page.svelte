@@ -68,6 +68,24 @@
 		return twice;
 	});
 
+	/** JSONBench and ClickBench figures of each release, by run id. */
+	const scores = $derived(
+		new Map(
+			runs.flatMap((r) =>
+				r.kind === 'release' && r.version ? [[r.id, releaseScores(r.version)] as const] : []
+			)
+		)
+	);
+	const isLink = (s: SuiteScore) => s.state === 'ok' && s.href !== null;
+	/** Suites with a figure that links to the suite among the rows shown. */
+	const linkedSuites = $derived.by(() => {
+		const shown = groups.flatMap((g) => g.runs.map((r) => scores.get(r.id))).filter((s) => !!s);
+		return [
+			shown.some((s) => isLink(s.jsonbench)) ? 'JSONBench' : null,
+			shown.some((s) => isLink(s.clickbench)) ? 'ClickBench' : null
+		].filter((n) => n !== null);
+	});
+
 	function tick(ref: string) {
 		setParams({ sel: toggleSelection(sel, ref) }, { replace: true });
 	}
@@ -77,7 +95,7 @@
 
 {#snippet score(s: SuiteScore)}
 	{#if s.state === 'ok'}
-		{#if s.href}<a href={s.href}>{formatRatio(s.score)}</a>{:else}{formatRatio(s.score)}{/if}
+		{#if isLink(s)}<a href={s.href}>{formatRatio(s.score)}</a>{:else}{formatRatio(s.score)}{/if}
 	{:else if s.state === 'queued'}
 		<Chip status="queued" />
 	{:else}
@@ -88,7 +106,7 @@
 {#snippet row(run: RunSummary)}
 	{@const ticked = sel.includes(run.ref)}
 	{@const geo = geomeanCell(run.geomeanPct)}
-	{@const scores = run.kind === 'release' && run.version ? releaseScores(run.version) : null}
+	{@const suites = scores.get(run.id)}
 	<tr class:ticked>
 		<td>
 			<input
@@ -124,14 +142,14 @@
 		</td>
 		<td class="good">{run.faster ?? ''}</td>
 		<td class="bad">{run.slower ?? ''}</td>
-		{#if scores}
-			<td>{@render score(scores.jsonbench)}</td>
+		{#if suites}
+			<td>{@render score(suites.jsonbench)}</td>
 			<td class="sans muted">
-				{scores.jsonbench.state === 'ok'
-					? `${scores.jsonbench.place} of ${scores.jsonbench.of}`
+				{suites.jsonbench.state === 'ok'
+					? `${suites.jsonbench.place} of ${suites.jsonbench.of}`
 					: ''}
 			</td>
-			<td>{@render score(scores.clickbench)}</td>
+			<td>{@render score(suites.clickbench)}</td>
 		{:else}
 			<td class="muted">–</td>
 			<td></td>
@@ -236,8 +254,8 @@
 		</table>
 	</div>
 	<div class="foot">
-		Open a release for its micro benchmarks. Tick two rows to compare them. Click a JSONBench or
-		ClickBench figure to open that suite at this release.
+		Open a release for its micro benchmarks. Tick two rows to compare them.{#if linkedSuites.length > 0}{' '}Click
+			a {linkedSuites.join(' or ')} figure to open that suite at this release.{/if}
 	</div>
 {/if}
 <div style="height: 24px"></div>
