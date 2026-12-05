@@ -1,0 +1,249 @@
+// Package api serves the JSON API under /api/v1 and the embedded web app.
+// docs/architecture.md lists the endpoints; types.go holds the Go side of
+// web/src/lib/api/types.ts.
+package api
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/lynxbase/nsop/internal/catalog"
+	"github.com/lynxbase/nsop/internal/importer"
+	"github.com/lynxbase/nsop/internal/profile"
+	"github.com/lynxbase/nsop/internal/store"
+	"github.com/lynxbase/nsop/web"
+)
+
+// Prefix is the path every API endpoint starts with.
+const Prefix = "/api/v1"
+
+// minGzip is the smallest body worth compressing.
+const minGzip = 1024
+
+// Server serves the API over a catalog and the web app for every other
+// path.
+type Server struct {
+	cat *catalog.Catalog
+	log *slog.Logger
+	imp *importer.Importer
+	// uploadToken is the bearer token of POST /runs; uploads are off when
+	// it is empty.
+	uploadToken string
+	// etagSalt makes ETags of one process differ from those of another,
+	// whose responses may have another shape.
+	etagSalt string
+	mux      *http.ServeMux
+}
+
+// New returns the server over cat, which reads st. uploadToken enables
+// POST /api/v1/runs when it is not empty.
+func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken string) *Server {
+	s := &Server{
+		cat:         cat,
+		log:         log,
+		imp:         &importer.Importer{Store: st, Functions: profile.IndexFunctions},
+		uploadToken: uploadToken,
+		etagSalt:    rand.Text(),
+		mux:         http.NewServeMux(),
+	}
+	get := func(pattern string, h handlerFunc) {
+		s.mux.Handle("GET "+Prefix+pattern, s.cached(h))
+	}
+	get("/runs", s.listRuns)
+	get("/runs/{ref}", s.runDetail)
+	get("/runs/{ref}/benchmark", s.benchmarkDetail)
+	get("/runs/{ref}/profile", s.profile)
+	get("/runs/{ref}/profile/source", s.profileSource)
+	get("/runs/{ref}/source", s.source)
+	get("/runs/{ref}/raw", s.raw)
+	get("/runs/{ref}/log", s.runLog)
+	get("/runs/{ref}/csv", s.runCSV)
+	get("/runs/{ref}/profiles.zip", s.profilesZip)
+	get("/runs/{ref}/pprof", s.pprof)
+	get("/compare", s.compare)
+	get("/compare/benchstat", s.benchstat)
+	get("/compare/csv", s.compareCSV)
+	get("/search", s.search)
+	s.mux.Handle("POST "+Prefix+"/runs", s.handle(s.upload))
+	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
+		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
+	}))
+	s.mux.Handle("/", web.Handler())
+	return s
+}
+
+// ServeHTTP logs the request and turns a panic into a 500.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	rec := &recorder{ResponseWriter: w}
+	defer func() {
+		if v := recover(); v != nil {
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
+			s.log.Error("panic", "method", r.Method, "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
+			if rec.status == 0 {
+				writeError(rec, http.StatusInternalServerError, "internal server error")
+			}
+		}
+		s.log.Info("request", "method", r.Method, "path", r.URL.RequestURI(), "status", rec.code(), "duration", time.Since(start))
+	}()
+	s.mux.ServeHTTP(rec, r)
+}
+
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+func (r *recorder) code() int {
+	if r.status == 0 {
+		return http.StatusOK
+	}
+	return r.status
+}
+
+// handlerFunc is an API handler. A returned *httpError becomes its status
+// and message; any other error a logged 500.
+type handlerFunc func(w http.ResponseWriter, r *http.Request) error
+
+type httpError struct {
+	status int
+	msg    string
+}
+
+func (e *httpError) Error() string { return e.msg }
+
+func badRequest(format string, args ...any) error {
+	return &httpError{http.StatusBadRequest, fmt.Sprintf(format, args...)}
+}
+
+func notFound(format string, args ...any) error {
+	return &httpError{http.StatusNotFound, fmt.Sprintf(format, args...)}
+}
+
+func (s *Server) handle(h handlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		err := h(w, r)
+		if err == nil {
+			return
+		}
+		w.Header().Del("ETag")
+		var he *httpError
+		if errors.As(err, &he) {
+			writeError(w, he.status, he.msg)
+			return
+		}
+		s.log.Error("request failed", "method", r.Method, "path", r.URL.RequestURI(), "err", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	})
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	b, _ := json.Marshal(APIError{Error: msg})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(b)
+}
+
+type snapshotKey struct{}
+
+// cached gives h the current snapshot and answers a request whose
+// If-None-Match holds the ETag of the store state and URL with 304.
+func (s *Server) cached(h handlerFunc) http.Handler {
+	return s.handle(func(w http.ResponseWriter, r *http.Request) error {
+		snap, err := s.cat.Snapshot()
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256([]byte(s.etagSalt + "\n" + snap.Token + "\n" + r.URL.RequestURI()))
+		etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+		w.Header().Set("ETag", etag)
+		if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return nil
+		}
+		return h(w, r.WithContext(context.WithValue(r.Context(), snapshotKey{}, snap)))
+	})
+}
+
+func etagMatch(header, etag string) bool {
+	for t := range strings.SplitSeq(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func snapshot(r *http.Request) *catalog.Snapshot {
+	return r.Context().Value(snapshotKey{}).(*catalog.Snapshot)
+}
+
+func writeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	writeBody(w, r, "application/json", b)
+	return nil
+}
+
+// writeBody writes a complete body, gzipped when the client accepts it.
+func writeBody(w http.ResponseWriter, r *http.Request, contentType string, body []byte) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Add("Vary", "Accept-Encoding")
+	if len(body) >= minGzip && acceptsGzip(r) {
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		zw.Write(body)
+		zw.Close()
+		h.Set("Content-Encoding", "gzip")
+		body = buf.Bytes()
+	}
+	if r.Method == http.MethodHead {
+		return
+	}
+	w.Write(body)
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for enc := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+		name, params, _ := strings.Cut(strings.TrimSpace(enc), ";")
+		if strings.TrimSpace(name) == "gzip" && strings.ReplaceAll(params, " ", "") != "q=0" {
+			return true
+		}
+	}
+	return false
+}
