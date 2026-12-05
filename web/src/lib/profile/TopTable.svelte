@@ -76,7 +76,7 @@
 		return {
 			delta: sign + fmt(Math.abs(d)),
 			pct: base === 0 ? 'new' : level === 0 ? '~' : formatDelta((f.flat / base - 1) * 100),
-			cls: level > 0 || base === 0 ? 'bad' : level < 0 ? 'good' : 'muted'
+			cls: level > 0 ? 'bad' : level < 0 ? 'good' : 'muted'
 		};
 	}
 </script>
