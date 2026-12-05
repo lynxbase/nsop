@@ -132,9 +132,8 @@ func trimProcs(name string, procs int) string {
 // discovered is what one run of a top-level benchmark with -benchtime 1x
 // printed.
 type discovered struct {
-	leaves  []string // in the order go test ran them
-	failed  []string // leaves that reported --- FAIL
-	skipped bool
+	leaves []string // in the order go test ran them
+	failed []string // leaves that reported --- FAIL
 }
 
 func parseDiscovery(stdout []byte, procs int) discovered {
@@ -153,8 +152,6 @@ func parseDiscovery(stdout []byte, procs int) discovered {
 		if name, ok := strings.CutPrefix(trimmed, "--- FAIL: "); ok {
 			name, _, _ = strings.Cut(name, " ")
 			failed = append(failed, trimProcs(name, procs))
-		} else if strings.HasPrefix(trimmed, "--- SKIP: ") {
-			d.skipped = true
 		}
 	}
 	// A parent fails with its sub-benchmarks; only the leaves are kept.

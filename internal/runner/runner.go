@@ -370,20 +370,18 @@ func (r *run) discover(ctx context.Context, p *testPackage) {
 		for _, name := range d.leaves {
 			r.leaves = append(r.leaves, leaf{pkg: p, name: name})
 		}
-		if err == nil && len(d.leaves) == 0 && d.skipped {
-			r.log.printf(p.rel, "%s skipped", top)
-			continue
-		}
-		if err == nil && len(d.leaves) > 0 && len(d.failed) == 0 {
+		if err == nil && len(d.failed) == 0 {
+			if len(d.leaves) == 0 {
+				// Without -test.v go test prints nothing for a
+				// benchmark that calls b.Skip.
+				r.log.printf(p.rel, "%s printed no result: skipped", top)
+			}
 			continue
 		}
 		msg := failureLine(stdout.Bytes(), stderr, err)
-		if msg == "" {
-			msg = "printed no result"
-		}
 		r.log.printf(p.rel, "discover %s: %s\n%s", top, msg, stdout.String())
 		failed := d.failed
-		if len(d.leaves) == 0 && len(failed) == 0 {
+		if len(failed) == 0 {
 			failed = []string{top}
 		}
 		r.failFuncs(p, failed, msg)

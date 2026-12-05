@@ -62,7 +62,6 @@ BenchmarkHash/size-12-12         	       1	      1250 ns/op
 --- FAIL: BenchmarkHash
     --- FAIL: BenchmarkHash/bad-12
         hash_test.go:40: boom
---- SKIP: BenchmarkHash/skipped-12
 FAIL
 `
 	d := parseDiscovery([]byte(out), 12)
