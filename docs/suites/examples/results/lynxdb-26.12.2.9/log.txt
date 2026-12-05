@@ -1,0 +1,12 @@
+2026-12-05T06:02:11Z nsop suite jsonbench at scale 1000m of lynxbase/lynxdb v26.12.2.9-stable (e394d3ab395c9349a2d738b6d3d7fcd45acdf3be)
+2026-12-05T06:02:11Z nsop environment 7004ce3f6e02: m6i.8xlarge, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, 32 cores, 125 GiB, linux/amd64
+2026-12-05T06:02:11Z nsop run ./run.sh in bench/jsonbench, timeout 12h0m0s
+2026-12-05T06:02:12Z harness building lynxdb
+2026-12-05T06:03:40Z harness loading 1000 files from /data/bluesky
+2026-12-05T07:08:59Z harness loaded 999999258 rows in 3920.0 s, 141304768922 bytes
+2026-12-05T07:09:05Z harness q1: cold 1.134, hot 0.316 0.312 0.315, 333 rows, match
+2026-12-05T07:09:28Z harness q2: cold 9.237, hot 3.002 2.904 3.061, 129 rows, match
+2026-12-05T07:09:44Z harness q3: cold 4.247, hot 1.479 1.437 1.402, 72 rows, match
+2026-12-05T07:09:53Z harness q4: cold 2.251, hot 0.745 0.711 0.730, 3 rows, match
+2026-12-05T07:10:02Z harness q5: cold 2.140, hot 0.702 0.682 0.664, 3 rows, match
+2026-12-05T07:14:52Z nsop harness exited with status 0; result ok, 5 of 5 queries

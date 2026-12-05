@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "repository": "lynxbase/lynxdb",
+  "suite": "jsonbench",
+  "scale": {
+    "key": "1000m",
+    "rows": 1000000000
+  },
+  "system": {
+    "key": "victorialogs",
+    "name": "VictoriaLogs",
+    "version": "1.38",
+    "tags": [
+      "Go",
+      "time-series",
+      "search"
+    ]
+  },
+  "environment": {
+    "machineType": "m6i.8xlarge",
+    "cpu": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+    "cores": 32,
+    "memoryBytes": 133984256000,
+    "os": "linux",
+    "arch": "amd64",
+    "osVersion": "Ubuntu 24.04",
+    "kernel": "6.8.0-1021-aws",
+    "disk": "gp3 1.5 TB"
+  },
+  "date": "2026-11-02",
+  "status": "ok",
+  "source": {
+    "kind": "import",
+    "format": "nsop",
+    "scripts": "https://github.com/lynxbase/ClickBench/tree/main/json/victorialogs"
+  },
+  "load": {
+    "seconds": 1078,
+    "rows": 999999241
+  },
+  "storage": {
+    "bytes": 121354300948
+  },
+  "queries": [
+    {
+      "key": "q1",
+      "cold": [
+        0.083
+      ],
+      "hot": [
+        0.049,
+        0.051,
+        0.052
+      ],
+      "answer": {
+        "rows": 333,
+        "check": "match"
+      }
+    },
+    {
+      "key": "q2",
+      "cold": [
+        39.09
+      ],
+      "hot": [
+        20.6,
+        19.694,
+        20.92
+      ],
+      "answer": {
+        "rows": 129,
+        "check": "match"
+      }
+    },
+    {
+      "key": "q3",
+      "cold": [
+        2.926
+      ],
+      "hot": [
+        1.653,
+        1.643,
+        1.559
+      ],
+      "answer": {
+        "rows": 72,
+        "check": "match"
+      }
+    },
+    {
+      "key": "q4",
+      "cold": [
+        12.49
+      ],
+      "hot": [
+        6.415,
+        6.49,
+        6.208
+      ],
+      "answer": {
+        "rows": 3,
+        "check": "match"
+      }
+    },
+    {
+      "key": "q5",
+      "cold": [
+        17.67
+      ],
+      "hot": [
+        8.883,
+        8.846,
+        8.551
+      ],
+      "answer": {
+        "rows": 3,
+        "check": "match"
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+source=bluesky
+| where kind = 'commit' and commit.operation = 'create'
+| stats count() as count, distinct_count(did) as users by commit.collection
+| fields commit.collection, count, users
+| sort - count, commit.collection

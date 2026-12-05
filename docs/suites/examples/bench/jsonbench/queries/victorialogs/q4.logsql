@@ -1,0 +1,3 @@
+{kind=commit, commit.operation=create, commit.collection=app.bsky.feed.post}
+| by (did) min(_time) first_post_ts
+| first 3 (first_post_ts)

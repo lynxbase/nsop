@@ -1,0 +1,501 @@
+{
+  "schema": 1,
+  "repository": "lynxbase/lynxdb",
+  "suite": "clickbench",
+  "scale": {
+    "key": "100m",
+    "rows": 99997497
+  },
+  "system": {
+    "key": "clickhouse",
+    "name": "ClickHouse",
+    "tags": [
+      "C++",
+      "column-oriented",
+      "ClickHouse derivative"
+    ],
+    "proprietary": false,
+    "tuned": false,
+    "hardware": "cpu"
+  },
+  "environment": {
+    "machineType": "c6a.4xlarge",
+    "nodes": 1
+  },
+  "date": "2026-12-05",
+  "status": "ok",
+  "source": {
+    "kind": "import",
+    "format": "clickbench",
+    "url": "https://github.com/ClickHouse/ClickBench/blob/main/clickhouse/results/20261205/c6a.4xlarge.json",
+    "scripts": "https://github.com/ClickHouse/ClickBench/tree/main/clickhouse",
+    "license": "CC-BY-NC-SA-4.0",
+    "original": "original.json"
+  },
+  "load": {
+    "seconds": 160
+  },
+  "storage": {
+    "bytes": 9420179532
+  },
+  "measures": [
+    {
+      "key": "concurrentQps",
+      "title": "Concurrent queries per second",
+      "unit": "per-second",
+      "better": "higher",
+      "scope": "result"
+    },
+    {
+      "key": "concurrentErrorRatio",
+      "title": "Errors under concurrent load",
+      "unit": "ratio",
+      "better": "lower",
+      "scope": "result"
+    },
+    {
+      "key": "startupSeconds",
+      "title": "Startup time",
+      "unit": "seconds",
+      "better": "lower",
+      "scope": "result"
+    }
+  ],
+  "values": {
+    "concurrentErrorRatio": 0,
+    "concurrentQps": 3.873,
+    "startupSeconds": 2.048
+  },
+  "queries": [
+    {
+      "key": "q1",
+      "cold": [
+        0.111
+      ],
+      "hot": [
+        0.001,
+        0.001
+      ]
+    },
+    {
+      "key": "q2",
+      "cold": [
+        0.08
+      ],
+      "hot": [
+        0.001,
+        0.001
+      ]
+    },
+    {
+      "key": "q3",
+      "cold": [
+        0.166
+      ],
+      "hot": [
+        0.002,
+        0.002
+      ]
+    },
+    {
+      "key": "q4",
+      "cold": [
+        0.161
+      ],
+      "hot": [
+        0.001,
+        0.002
+      ]
+    },
+    {
+      "key": "q5",
+      "cold": [
+        0.713
+      ],
+      "hot": [
+        0.064,
+        0.058
+      ]
+    },
+    {
+      "key": "q6",
+      "cold": [
+        0.998
+      ],
+      "hot": [
+        0.179,
+        0.174
+      ]
+    },
+    {
+      "key": "q7",
+      "cold": [
+        0.363
+      ],
+      "hot": [
+        0.002,
+        0.002
+      ]
+    },
+    {
+      "key": "q8",
+      "cold": [
+        0.373
+      ],
+      "hot": [
+        0.007,
+        0.008
+      ]
+    },
+    {
+      "key": "q9",
+      "cold": [
+        1.033
+      ],
+      "hot": [
+        0.32,
+        0.321
+      ]
+    },
+    {
+      "key": "q10",
+      "cold": [
+        1.133
+      ],
+      "hot": [
+        0.377,
+        0.366
+      ]
+    },
+    {
+      "key": "q11",
+      "cold": [
+        0.876
+      ],
+      "hot": [
+        0.061,
+        0.06
+      ]
+    },
+    {
+      "key": "q12",
+      "cold": [
+        0.949
+      ],
+      "hot": [
+        0.072,
+        0.067
+      ]
+    },
+    {
+      "key": "q13",
+      "cold": [
+        1.127
+      ],
+      "hot": [
+        0.253,
+        0.24
+      ]
+    },
+    {
+      "key": "q14",
+      "cold": [
+        1.616
+      ],
+      "hot": [
+        0.272,
+        0.259
+      ]
+    },
+    {
+      "key": "q15",
+      "cold": [
+        1.344
+      ],
+      "hot": [
+        0.244,
+        0.236
+      ]
+    },
+    {
+      "key": "q16",
+      "cold": [
+        0.48
+      ],
+      "hot": [
+        0.103,
+        0.101
+      ]
+    },
+    {
+      "key": "q17",
+      "cold": [
+        1.127
+      ],
+      "hot": [
+        0.37,
+        0.352
+      ]
+    },
+    {
+      "key": "q18",
+      "cold": [
+        0.35
+      ],
+      "hot": [
+        0.009,
+        0.008
+      ]
+    },
+    {
+      "key": "q19",
+      "cold": [
+        1.862
+      ],
+      "hot": [
+        0.719,
+        0.71
+      ]
+    },
+    {
+      "key": "q20",
+      "cold": [
+        0.291
+      ],
+      "hot": [
+        0.002,
+        0.003
+      ]
+    },
+    {
+      "key": "q21",
+      "cold": [
+        4.772
+      ],
+      "hot": [
+        0.27,
+        0.291
+      ]
+    },
+    {
+      "key": "q22",
+      "cold": [
+        5.794
+      ],
+      "hot": [
+        0.073,
+        0.07
+      ]
+    },
+    {
+      "key": "q23",
+      "cold": [
+        7.242
+      ],
+      "hot": [
+        0.459,
+        0.445
+      ]
+    },
+    {
+      "key": "q24",
+      "cold": [
+        1.71
+      ],
+      "hot": [
+        0.035,
+        0.033
+      ]
+    },
+    {
+      "key": "q25",
+      "cold": [
+        0.866
+      ],
+      "hot": [
+        0.012,
+        0.012
+      ]
+    },
+    {
+      "key": "q26",
+      "cold": [
+        0.778
+      ],
+      "hot": [
+        0.007,
+        0.005
+      ]
+    },
+    {
+      "key": "q27",
+      "cold": [
+        0.831
+      ],
+      "hot": [
+        0.315,
+        0.013
+      ]
+    },
+    {
+      "key": "q28",
+      "cold": [
+        0.506
+      ],
+      "hot": [
+        0.119,
+        0.116
+      ]
+    },
+    {
+      "key": "q29",
+      "cold": [
+        5.145
+      ],
+      "hot": [
+        1.37,
+        1.295
+      ]
+    },
+    {
+      "key": "q30",
+      "cold": [
+        0.388
+      ],
+      "hot": [
+        0.008,
+        0.008
+      ]
+    },
+    {
+      "key": "q31",
+      "cold": [
+        0.99
+      ],
+      "hot": [
+        0.151,
+        0.142
+      ]
+    },
+    {
+      "key": "q32",
+      "cold": [
+        3.202
+      ],
+      "hot": [
+        0.206,
+        0.198
+      ]
+    },
+    {
+      "key": "q33",
+      "cold": [
+        3.511
+      ],
+      "hot": [
+        1.019,
+        1.068
+      ]
+    },
+    {
+      "key": "q34",
+      "cold": [
+        5.301
+      ],
+      "hot": [
+        1.406,
+        1.206
+      ]
+    },
+    {
+      "key": "q35",
+      "cold": [
+        5.384
+      ],
+      "hot": [
+        1.42,
+        1.189
+      ]
+    },
+    {
+      "key": "q36",
+      "cold": [
+        0.983
+      ],
+      "hot": [
+        0.094,
+        0.09
+      ]
+    },
+    {
+      "key": "q37",
+      "cold": [
+        0.9
+      ],
+      "hot": [
+        0.028,
+        0.027
+      ]
+    },
+    {
+      "key": "q38",
+      "cold": [
+        0.824
+      ],
+      "hot": [
+        0.017,
+        0.016
+      ]
+    },
+    {
+      "key": "q39",
+      "cold": [
+        0.964
+      ],
+      "hot": [
+        0.019,
+        0.018
+      ]
+    },
+    {
+      "key": "q40",
+      "cold": [
+        0.975
+      ],
+      "hot": [
+        0.061,
+        0.056
+      ]
+    },
+    {
+      "key": "q41",
+      "cold": [
+        0.995
+      ],
+      "hot": [
+        0.012,
+        0.011
+      ]
+    },
+    {
+      "key": "q42",
+      "cold": [
+        0.923
+      ],
+      "hot": [
+        0.01,
+        0.01
+      ]
+    },
+    {
+      "key": "q43",
+      "cold": [
+        0.992
+      ],
+      "hot": [
+        0.009,
+        0.01
+      ]
+    }
+  ]
+}

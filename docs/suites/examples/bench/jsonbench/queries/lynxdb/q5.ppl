@@ -1,0 +1,8 @@
+source=bluesky
+| where kind = 'commit' and commit.operation = 'create'
+    and commit.collection = 'app.bsky.feed.post'
+| stats min(_time) as tmin, max(_time) as tmax by did
+| eval activity_span = timestampdiff(MILLISECOND, tmin, tmax)
+| fields did, activity_span
+| sort - activity_span
+| head 3

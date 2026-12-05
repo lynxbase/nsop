@@ -1,0 +1,8 @@
+scan bluesky: 412 parts, 61,208 blocks
+  token filter: kind='commit', commit.operation='create'
+    blocks read 23,904 of 61,208 (39%)
+  columns: kind, commit.operation, commit.collection, did
+hash aggregate by commit.collection
+  count(), distinct_count(did) over 128-bit hashes
+sort - count, commit.collection
+rows 129 · read 41.6 GiB · peak memory 6.1 GiB

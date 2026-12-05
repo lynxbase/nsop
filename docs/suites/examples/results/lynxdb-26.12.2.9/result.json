@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "repository": "lynxbase/lynxdb",
+  "suite": "jsonbench",
+  "scale": {
+    "key": "1000m",
+    "rows": 1000000000
+  },
+  "system": {
+    "key": "lynxdb",
+    "name": "LynxDB",
+    "version": "26.12.2.9",
+    "tags": [
+      "Go",
+      "column-oriented",
+      "search"
+    ],
+    "settings": "default; PPL over HTTP; parts sorted by kind, commit.collection, did"
+  },
+  "revision": {
+    "commit": "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be",
+    "tag": "v26.12.2.9-stable",
+    "version": "26.12.2.9",
+    "branch": "main",
+    "commitDate": "2026-12-05T11:47:21Z"
+  },
+  "environment": {
+    "machineType": "m6i.8xlarge",
+    "cpu": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+    "cores": 32,
+    "memoryBytes": 133984256000,
+    "os": "linux",
+    "arch": "amd64",
+    "osVersion": "Ubuntu 24.04",
+    "kernel": "6.8.0-1021-aws",
+    "disk": "gp3 1.5 TB"
+  },
+  "date": "2026-12-05",
+  "startedAt": "2026-12-05T06:02:11Z",
+  "finishedAt": "2026-12-05T07:14:52Z",
+  "status": "ok",
+  "source": {
+    "kind": "run",
+    "format": "nsop"
+  },
+  "load": {
+    "seconds": 3920,
+    "rows": 999999258
+  },
+  "storage": {
+    "bytes": 141304424038
+  },
+  "measures": [
+    {
+      "key": "memory",
+      "title": "Peak memory",
+      "unit": "bytes",
+      "better": "lower",
+      "scope": "query"
+    }
+  ],
+  "queries": [
+    {
+      "key": "q1",
+      "cold": [
+        1.134
+      ],
+      "hot": [
+        0.316,
+        0.312,
+        0.315
+      ],
+      "answer": {
+        "rows": 333,
+        "check": "match"
+      },
+      "values": {
+        "memory": 1503238554
+      }
+    },
+    {
+      "key": "q2",
+      "cold": [
+        9.237
+      ],
+      "hot": [
+        3.002,
+        2.904,
+        3.061
+      ],
+      "answer": {
+        "rows": 129,
+        "check": "match"
+      },
+      "values": {
+        "memory": 6549825126
+      },
+      "stages": [
+        {
+          "label": "scan and decode",
+          "seconds": 1.104
+        },
+        {
+          "label": "filter kind, operation",
+          "seconds": 0.407
+        },
+        {
+          "label": "hash group by collection",
+          "seconds": 0.552
+        },
+        {
+          "label": "distinct_count(did)",
+          "seconds": 0.726
+        },
+        {
+          "label": "sort, output",
+          "seconds": 0.116
+        }
+      ],
+      "files": {
+        "explain": "files/q2.explain.txt"
+      }
+    },
+    {
+      "key": "q3",
+      "cold": [
+        4.247
+      ],
+      "hot": [
+        1.479,
+        1.437,
+        1.402
+      ],
+      "answer": {
+        "rows": 72,
+        "check": "match"
+      },
+      "values": {
+        "memory": 2362232013
+      }
+    },
+    {
+      "key": "q4",
+      "cold": [
+        2.251
+      ],
+      "hot": [
+        0.745,
+        0.711,
+        0.73
+      ],
+      "answer": {
+        "rows": 3,
+        "check": "match"
+      },
+      "values": {
+        "memory": 3865470566
+      }
+    },
+    {
+      "key": "q5",
+      "cold": [
+        2.14
+      ],
+      "hot": [
+        0.702,
+        0.682,
+        0.664
+      ],
+      "answer": {
+        "rows": 3,
+        "check": "match"
+      },
+      "values": {
+        "memory": 4187593114
+      }
+    }
+  ],
+  "log": "log.txt"
+}

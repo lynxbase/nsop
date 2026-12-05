@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "key": "jsonbench",
+  "title": "JSONBench",
+  "dataset": "Bluesky events as JSON",
+  "methodology": "https://github.com/ClickHouse/ClickBench/tree/main/json",
+  "dir": "bench/jsonbench",
+  "command": [
+    "./run.sh"
+  ],
+  "defaultScale": "1000m",
+  "scales": [
+    {
+      "key": "1m",
+      "rows": 1000000
+    },
+    {
+      "key": "10m",
+      "rows": 10000000
+    },
+    {
+      "key": "100m",
+      "rows": 100000000
+    },
+    {
+      "key": "1000m",
+      "rows": 1000000000
+    }
+  ],
+  "system": {
+    "key": "lynxdb",
+    "name": "LynxDB",
+    "language": "PPL",
+    "tags": [
+      "Go",
+      "column-oriented",
+      "search"
+    ]
+  },
+  "systems": [
+    {
+      "key": "clickhouse",
+      "name": "ClickHouse",
+      "language": "SQL",
+      "source": "https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/queries.sql"
+    },
+    {
+      "key": "victorialogs",
+      "name": "VictoriaLogs",
+      "language": "LogsQL",
+      "source": "https://github.com/ClickHouse/ClickBench/tree/main/json/victorialogs"
+    }
+  ],
+  "queries": [
+    {
+      "key": "q1",
+      "title": "Events by collection",
+      "kind": "aggregation query"
+    },
+    {
+      "key": "q2",
+      "title": "Events and distinct users by collection, creates only",
+      "kind": "aggregation query"
+    },
+    {
+      "key": "q3",
+      "title": "Posts, reposts and likes by hour of day",
+      "kind": "aggregation query"
+    },
+    {
+      "key": "q4",
+      "title": "First three users to post",
+      "kind": "top-n query"
+    },
+    {
+      "key": "q5",
+      "title": "Three users with the longest posting activity",
+      "kind": "top-n query"
+    }
+  ],
+  "measures": [
+    {
+      "key": "memory",
+      "title": "Peak memory",
+      "unit": "bytes",
+      "better": "lower",
+      "scope": "query"
+    }
+  ],
+  "texts": [
+    {
+      "system": "lynxdb",
+      "query": "q1",
+      "path": "bench/jsonbench/queries/lynxdb/q1.ppl",
+      "text": "source=bluesky\n| stats count() as count by commit.collection\n| sort - count"
+    },
+    {
+      "system": "lynxdb",
+      "query": "q2",
+      "path": "bench/jsonbench/queries/lynxdb/q2.ppl",
+      "text": "source=bluesky\n| where kind = 'commit' and commit.operation = 'create'\n| stats count() as count, distinct_count(did) as users by commit.collection\n| fields commit.collection, count, users\n| sort - count, commit.collection"
+    },
+    {
+      "system": "lynxdb",
+      "query": "q3",
+      "path": "bench/jsonbench/queries/lynxdb/q3.ppl",
+      "text": "source=bluesky\n| where kind = 'commit' and commit.operation = 'create'\n    and commit.collection in ('app.bsky.feed.post', 'app.bsky.feed.repost', 'app.bsky.feed.like')\n| eval hour_of_day = hour(_time)\n| stats count() as count by commit.collection, hour_of_day\n| sort hour_of_day, commit.collection"
+    },
+    {
+      "system": "lynxdb",
+      "query": "q4",
+      "path": "bench/jsonbench/queries/lynxdb/q4.ppl",
+      "text": "source=bluesky\n| where kind = 'commit' and commit.operation = 'create'\n    and commit.collection = 'app.bsky.feed.post'\n| stats min(_time) as first_post_ts by did\n| sort first_post_ts\n| head 3"
+    },
+    {
+      "system": "lynxdb",
+      "query": "q5",
+      "path": "bench/jsonbench/queries/lynxdb/q5.ppl",
+      "text": "source=bluesky\n| where kind = 'commit' and commit.operation = 'create'\n    and commit.collection = 'app.bsky.feed.post'\n| stats min(_time) as tmin, max(_time) as tmax by did\n| eval activity_span = timestampdiff(MILLISECOND, tmin, tmax)\n| fields did, activity_span\n| sort - activity_span\n| head 3"
+    },
+    {
+      "system": "clickhouse",
+      "query": "q1",
+      "path": "bench/jsonbench/queries/clickhouse.sql",
+      "line": 1,
+      "text": "SELECT data.commit.collection AS event, count() AS count FROM bluesky GROUP BY event ORDER BY count DESC;"
+    },
+    {
+      "system": "clickhouse",
+      "query": "q2",
+      "path": "bench/jsonbench/queries/clickhouse.sql",
+      "line": 2,
+      "text": "SELECT data.commit.collection AS event, count() AS count, uniqExact(data.did) AS users FROM bluesky WHERE data.kind = 'commit' AND data.commit.operation = 'create' GROUP BY event ORDER BY count DESC;"
+    },
+    {
+      "system": "clickhouse",
+      "query": "q3",
+      "path": "bench/jsonbench/queries/clickhouse.sql",
+      "line": 3,
+      "text": "SELECT data.commit.collection AS event, toHour(fromUnixTimestamp64Micro(data.time_us)) AS hour_of_day, count() AS count FROM bluesky WHERE data.kind = 'commit' AND data.commit.operation = 'create' AND data.commit.collection IN ['app.bsky.feed.post', 'app.bsky.feed.repost', 'app.bsky.feed.like'] GROUP BY event, hour_of_day ORDER BY hour_of_day, event;"
+    },
+    {
+      "system": "clickhouse",
+      "query": "q4",
+      "path": "bench/jsonbench/queries/clickhouse.sql",
+      "line": 4,
+      "text": "SELECT data.did::String AS user_id, min(fromUnixTimestamp64Micro(data.time_us)) AS first_post_ts FROM bluesky WHERE data.kind = 'commit' AND data.commit.operation = 'create' AND data.commit.collection = 'app.bsky.feed.post' GROUP BY user_id ORDER BY first_post_ts ASC LIMIT 3;"
+    },
+    {
+      "system": "clickhouse",
+      "query": "q5",
+      "path": "bench/jsonbench/queries/clickhouse.sql",
+      "line": 5,
+      "text": "SELECT data.did::String AS user_id, date_diff('milliseconds', min(fromUnixTimestamp64Micro(data.time_us)), max(fromUnixTimestamp64Micro(data.time_us))) AS activity_span FROM bluesky WHERE data.kind = 'commit' AND data.commit.operation = 'create' AND data.commit.collection = 'app.bsky.feed.post' GROUP BY user_id ORDER BY activity_span DESC LIMIT 3;"
+    },
+    {
+      "system": "victorialogs",
+      "query": "q1",
+      "path": "bench/jsonbench/queries/victorialogs/q1.logsql",
+      "text": "*\n| by (commit.collection) count() count\n| sort (count desc)"
+    },
+    {
+      "system": "victorialogs",
+      "query": "q2",
+      "path": "bench/jsonbench/queries/victorialogs/q2.logsql",
+      "text": "{kind=commit, commit.operation=create}\n| by (commit.collection) count() count, count_uniq(did) users\n| sort (count desc)"
+    },
+    {
+      "system": "victorialogs",
+      "query": "q3",
+      "path": "bench/jsonbench/queries/victorialogs/q3.logsql",
+      "text": "{kind=commit, commit.operation=create, commit.collection=~\"app\\\\.bsky\\\\.feed\\\\.(post|repost|like)\"}\n| math floor(_time / 1h) % 24 hour_of_day\n| by (commit.collection, hour_of_day) count() count\n| sort (hour_of_day, commit.collection)"
+    },
+    {
+      "system": "victorialogs",
+      "query": "q4",
+      "path": "bench/jsonbench/queries/victorialogs/q4.logsql",
+      "text": "{kind=commit, commit.operation=create, commit.collection=app.bsky.feed.post}\n| by (did) min(_time) first_post_ts\n| first 3 (first_post_ts)"
+    },
+    {
+      "system": "victorialogs",
+      "query": "q5",
+      "path": "bench/jsonbench/queries/victorialogs/q5.logsql",
+      "text": "{kind=commit, commit.operation=create, commit.collection=app.bsky.feed.post}\n| by (did) min(_time) tmin, max(_time) tmax\n| math round((tmax - tmin) / 1e6) activity_span\n| keep did, activity_span\n| first 3 (activity_span desc)"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "repository": "lynxbase/lynxdb",
+  "suite": "jsonbench",
+  "scale": {
+    "key": "1000m",
+    "rows": 1000000000
+  },
+  "system": {
+    "key": "clickhouse",
+    "name": "ClickHouse",
+    "version": "25.11",
+    "retainsStructure": true
+  },
+  "environment": {
+    "machineType": "m6i.8xlarge",
+    "os": "linux",
+    "osVersion": "Ubuntu 24.04",
+    "disk": "10000gib gp3"
+  },
+  "date": "2025-11-15",
+  "status": "ok",
+  "source": {
+    "kind": "import",
+    "format": "jsonbench",
+    "url": "https://github.com/ClickHouse/JSONBench/blob/main/clickhouse/results/m6i.8xlarge_bluesky_1000m.json",
+    "scripts": "https://github.com/ClickHouse/JSONBench/tree/main/clickhouse",
+    "license": "CC-BY-NC-SA-4.0",
+    "original": "original.json"
+  },
+  "load": {
+    "rows": 999999258
+  },
+  "storage": {
+    "bytes": 99560268152,
+    "dataBytes": 99068986216,
+    "indexBytes": 491281201
+  },
+  "queries": [
+    {
+      "key": "q1",
+      "cold": [
+        0.492
+      ],
+      "hot": [
+        0.617,
+        0.225
+      ]
+    },
+    {
+      "key": "q2",
+      "cold": [
+        16.298
+      ],
+      "hot": [
+        3.241,
+        3.236
+      ]
+    },
+    {
+      "key": "q3",
+      "cold": [
+        31.711
+      ],
+      "hot": [
+        2.136,
+        2.174
+      ]
+    },
+    {
+      "key": "q4",
+      "cold": [
+        6.985
+      ],
+      "hot": [
+        0.48,
+        0.479
+      ]
+    },
+    {
+      "key": "q5",
+      "cold": [
+        7.393
+      ],
+      "hot": [
+        0.518,
+        0.514
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+source=bluesky
+| where kind = 'commit' and commit.operation = 'create'
+    and commit.collection in ('app.bsky.feed.post', 'app.bsky.feed.repost', 'app.bsky.feed.like')
+| eval hour_of_day = hour(_time)
+| stats count() as count by commit.collection, hour_of_day
+| sort hour_of_day, commit.collection

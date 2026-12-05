@@ -1,0 +1,6 @@
+source=bluesky
+| where kind = 'commit' and commit.operation = 'create'
+    and commit.collection = 'app.bsky.feed.post'
+| stats min(_time) as first_post_ts by did
+| sort first_post_ts
+| head 3

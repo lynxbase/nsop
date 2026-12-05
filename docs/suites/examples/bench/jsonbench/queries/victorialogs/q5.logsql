@@ -1,0 +1,5 @@
+{kind=commit, commit.operation=create, commit.collection=app.bsky.feed.post}
+| by (did) min(_time) tmin, max(_time) tmax
+| math round((tmax - tmin) / 1e6) activity_span
+| keep did, activity_span
+| first 3 (activity_span desc)

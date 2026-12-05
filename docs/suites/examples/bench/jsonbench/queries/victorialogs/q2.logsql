@@ -1,0 +1,3 @@
+{kind=commit, commit.operation=create}
+| by (commit.collection) count() count, count_uniq(did) users
+| sort (count desc)

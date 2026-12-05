@@ -1,0 +1,4 @@
+{kind=commit, commit.operation=create, commit.collection=~"app\\.bsky\\.feed\\.(post|repost|like)"}
+| math floor(_time / 1h) % 24 hour_of_day
+| by (commit.collection, hour_of_day) count() count
+| sort (hour_of_day, commit.collection)
