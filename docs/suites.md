@@ -316,19 +316,20 @@ that have them, and only for those.
 ### Releases
 
 The Releases page has a column per suite of the repositories it shows,
-headed by the suite and its default scale ("JSONBench 1000m"), and a Place
-column after the first suite's column, as in the mockup. Each row shows the
-result that [matches](#matching) its run at the default scale:
+headed by the suite and its default scale ("JSONBench 1000m"). Each row
+shows the result that [matches](#matching) its run at the default scale, and
+the cell holds its place, so that every place sits next to the score of its
+suite:
 
-| The run and the store | Score cell | Place cell |
-|---|---|---|
-| A matching result, ok | `×1.83`, linked to the Systems screen at that version and machine | `2 of 9` |
-| A matching result, partial | `×1.83` and the chip `partial`, whose title names the failure | `2 of 9` |
-| A matching result, failed | the chip `failed`, whose title names the failure | empty |
-| Results of the run's revision exist, in other environments only | `on m6i.8xlarge` in grey, linked to the Systems screen at that version and machine, titled "measured in another environment than this run" | empty |
-| No result of the run's revision, release run | `not run` | empty |
-| No result of the run's revision, nightly or commit run | `-` | empty |
-| The run's repository has no suite results | `no suites` | empty |
+| The run and the store | Cell |
+|---|---|
+| A matching result, ok | `×1.83`, linked to the Systems screen at that version and machine, then `2 of 9` in grey |
+| A matching result, partial | `×1.83`, `2 of 9` and the chip `partial`, whose title names the failure |
+| A matching result, failed | the chip `failed`, whose title names the failure |
+| Results of the run's revision exist, in other environments only | `on m6i.8xlarge` in grey, linked to the Systems screen at that version and machine, titled "measured in another environment than this run" |
+| No result of the run's revision, release run | `not run` |
+| No result of the run's revision, nightly or commit run | `-` |
+| The run's repository has no suite results | `no suites`, in the first suite column |
 
 There is no "queued" state: nsop does not schedule suites, so it knows of a
 run only once its result is stored.

@@ -65,12 +65,12 @@ search opens over any of them.
 Shows every release and the nightly runs on `main` as one list, newest first:
 version, date, commit, number of micro benchmarks, geomean change against the
 previous run, counts of faster and slower benchmarks, a column per suite of the
-repositories shown with the score of that commit's suite result and, after the
-first suite, its place, and the run status (ok, partial, failed with its log,
-queued).
+repositories shown with the score and place of that commit's suite result, and
+the run status (ok, partial, failed with its log, queued).
 
 A suite cell shows the score of a result measured at the run's commit in the
-run's environment, with a partial or failed chip when the result is one; "on
+run's environment and its place in grey after it ("×1.95 2 of 4"), with a
+partial or failed chip when the result is one; "on
 m6i.8xlarge" in grey when the commit was measured only in another environment;
 "not run" for a release without a result; "–" for other runs; "no suites" for a
 repository without suite results. A figure opens the Systems screen at that

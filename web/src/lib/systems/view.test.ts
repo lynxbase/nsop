@@ -48,6 +48,24 @@ describe('figureCell', () => {
 		});
 	});
 
+	it('gives each suite column the place of its own figure', () => {
+		const click = figure({
+			suite: 'clickbench',
+			scale: '100m',
+			state: 'other-environment',
+			machine: m6i
+		});
+		const json = figure({ state: 'ok', score: 1.95, place: 2, of: 4, machine: m6i });
+		const r = run('release', [click, json]);
+		const clickColumn = { repo: 'lynxbase/lynxdb', suite: 'clickbench', scale: '100m' };
+		expect(figureCell(r, clickColumn, true)).toMatchObject({ kind: 'elsewhere' });
+		expect(figureCell(r, column, false)).toMatchObject({
+			kind: 'score',
+			text: '×1.95',
+			place: '2 of 4'
+		});
+	});
+
 	it('names the failure, the other machine, or why there is nothing', () => {
 		const failed = figure({ state: 'failed', failure: 'load ran out of disk', machine: m6i });
 		expect(figureCell(run('release', [failed]), column, true)).toEqual({

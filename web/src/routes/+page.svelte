@@ -61,9 +61,9 @@
 		if (type !== 'goto') q = param.string(page.url, 'q');
 	});
 
-	/** One column per suite of the repositories shown, and Place after the first. */
+	/** One column per suite of the repositories shown. */
 	const suiteColumns = $derived(data?.suites ?? []);
-	const columns = $derived(9 + suiteColumns.length + (suiteColumns.length > 0 ? 1 : 0));
+	const columns = $derived(9 + suiteColumns.length);
 
 	const runs = $derived(data?.runs ?? []);
 	const groups = $derived(groupRuns(runs, q, show, several));
@@ -110,9 +110,10 @@
 <svelte:head><title>Releases · nsop</title></svelte:head>
 
 {#snippet figure(run: RunSummary, suite: string, c: FigureCell)}
-	<td>
+	<td class="figure">
 		{#if c.kind === 'score'}
 			<a href={figureHref(run, suite, c.machine)} title={c.where}>{c.text}</a>
+			{#if c.place}<span class="sans muted place">{c.place}</span>{/if}
 			{#if c.chip}<span title={c.title ?? undefined}><Chip status="partial" /></span>{/if}
 		{:else if c.kind === 'failed'}
 			<span title={c.title ?? undefined}><Chip status="failed" /></span>
@@ -176,9 +177,6 @@
 		<td class="bad">{run.slower ?? ''}</td>
 		{#each suiteColumns as col, i (col.repo + ' ' + col.suite)}
 			{@render figure(run, col.suite, cells[i])}
-			{#if i === 0}
-				<td class="sans muted">{cells[0].kind === 'score' ? cells[0].place : ''}</td>
-			{/if}
 		{/each}
 		<td class="l">
 			<span title={run.failure ?? undefined}><Chip status={run.status} /></span>
@@ -282,9 +280,8 @@
 					<th>Geomean vs previous</th>
 					<th>Faster</th>
 					<th>Slower</th>
-					{#each suiteColumns as col, i (col.repo + ' ' + col.suite)}
+					{#each suiteColumns as col (col.repo + ' ' + col.suite)}
 						<th title={several ? col.repo : undefined}>{col.title} {col.scale}</th>
-						{#if i === 0}<th>Place</th>{/if}
 					{/each}
 					<th class="l">Run</th>
 				</tr>
@@ -361,6 +358,14 @@
 	.repo {
 		font-size: 12px;
 		color: #5f6368;
+	}
+	/* A suite figure keeps its score, place and chip on one line. */
+	.figure {
+		white-space: nowrap;
+	}
+	.place {
+		font-size: 12px;
+		margin-left: 4px;
 	}
 	/* A figure of another environment: grey, as the doc's table has it, and still a link. */
 	.elsewhere {
