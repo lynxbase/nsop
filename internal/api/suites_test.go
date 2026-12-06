@@ -290,9 +290,16 @@ func TestSuiteAnswers(t *testing.T) {
 		t.Errorf("scripts of the LynxDB result %v, want %s", got, want)
 	}
 	// Without a run, the store does not know the repository's GitHub name.
-	alone := getJSON(t, storeServer(t, resultsStore(t, []string{exampleResult}), ""), "/suites/jsonbench")
+	aloneSrv := storeServer(t, resultsStore(t, []string{exampleResult}), "")
+	alone := getJSON(t, aloneSrv, "/suites/jsonbench")
 	if got := at(t, alone, "ranked.0.result.source.scripts"); got != nil {
 		t.Errorf("scripts of a result of a repository without runs %v, want null", got)
+	}
+	// ClickHouse has no result there, and its text is still in the language
+	// and with the source that the suite declares.
+	if got, want := fmt.Sprint(at(t, getJSON(t, aloneSrv, "/suites/jsonbench/queries/q2"), "texts.1")),
+		"map[language:SQL source:https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/queries.sql system:clickhouse"; !strings.HasPrefix(got, want) {
+		t.Errorf("text of a declared system without results %s, want %s ...]", got, want)
 	}
 
 	q := getJSON(t, srv, "/suites/jsonbench/queries/q2")

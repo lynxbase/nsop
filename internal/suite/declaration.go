@@ -204,6 +204,20 @@ type Definition struct {
 	Texts        []Text        `json:"texts"`
 }
 
+// Declared returns what d declares of system key: the language of its
+// texts, and for another system where they are published.
+func (d *Definition) Declared(key string) (language, source string) {
+	if key == d.System.Key {
+		return d.System.Language, ""
+	}
+	for _, o := range d.Systems {
+		if o.Key == key {
+			return o.Language, o.Source
+		}
+	}
+	return "", ""
+}
+
 // Text is the text of one query in one system's language, and where in the
 // repository it is.
 type Text struct {

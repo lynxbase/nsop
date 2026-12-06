@@ -149,9 +149,11 @@ type QueryView struct {
 	// Shown is the own result whose texts, stages and files show; nil when
 	// the field has no own result.
 	Shown *SuiteResult
-	// Texts are from the suite.json of Shown, else of the suite; the own
-	// system's first.
-	Texts []suite.Text
+	// Definition is the suite.json of Shown, else of the suite; nil when
+	// neither has one. Texts are its texts of the query, the own system's
+	// first.
+	Definition *suite.Definition
+	Texts      []suite.Text
 	// Systems are those of View.Systems, then the systems with a result
 	// elsewhere that only a text names.
 	Systems []*SuiteSystem
@@ -212,6 +214,7 @@ func (st *Suite) QueryView(f *Field, key, ref string) (*QueryView, error) {
 	if v.Shown != nil && v.Shown.Definition != nil {
 		def = v.Shown.Definition
 	}
+	v.Definition = def
 	if def != nil {
 		for _, t := range def.Texts {
 			if t.Query == key {

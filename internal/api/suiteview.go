@@ -155,7 +155,7 @@ func (s *Server) suiteQuery(w http.ResponseWriter, r *http.Request) error {
 		resp.Systems = append(resp.Systems, suiteSystem(sys))
 	}
 	for _, t := range v.Texts {
-		resp.Texts = append(resp.Texts, queryText(st, v.Shown, t))
+		resp.Texts = append(resp.Texts, queryText(st, v, t))
 	}
 	for _, row := range v.Rows {
 		out := QueryRow{
@@ -477,16 +477,15 @@ func attempts(as []*float64) []*float64 {
 	return as
 }
 
-// queryText is a text of the suite.json of own result r, with where it is
-// published: for the own system the file at r's revision on GitHub, for
-// another system its declared source.
-func queryText(st *catalog.Suite, r *catalog.SuiteResult, t suite.Text) QueryText {
+// queryText is a text of the suite.json of v, with its language and where
+// it is published as the suite.json declares them: for the own system the
+// file at the revision of the result shown on GitHub, for another system
+// its declared source.
+func queryText(st *catalog.Suite, v *catalog.QueryView, t suite.Text) QueryText {
 	out := QueryText{System: t.System, Text: t.Text}
-	sys := st.Systems[t.System]
-	if sys != nil {
-		out.Language, out.Source = optString(sys.Language), optString(sys.Source)
-	}
-	if sys != nil && sys.Own && r != nil && t.Path != "" {
+	language, source := v.Definition.Declared(t.System)
+	out.Language, out.Source = optString(language), optString(source)
+	if r := v.Shown; t.System == v.Definition.System.Key && r != nil && t.Path != "" {
 		if repo := st.Repo().Repository; repo != nil && repo.Repo.GitHub != "" {
 			at := r.Revision.Commit
 			if at == "" {
