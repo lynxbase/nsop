@@ -1276,13 +1276,15 @@ Each step ships on its own and leaves the site working.
    timeout, interrupt and log, the assembly and validation of the result,
    `suite.json`. It is a package of its own because it names the repository
    as `internal/catalog` does, and the catalogue will read `internal/suite`.
-5. Serve results. Scores in Go, the catalogue of results with slots and
-   matching against runs, the endpoints above, `suites` in the runs
+5. Serve results (done). Scores in Go, the catalogue of results with slots
+   and matching against runs, the endpoints above, `suites` in the runs
    responses, the Systems group of search. Files: `internal/suite/score.go`,
-   `internal/catalog/suites.go`, `internal/api/suites.go`,
-   `internal/api/runs.go`, `internal/api/types.go`, `internal/search/`,
-   `web/src/lib/api/types.ts`, `docs/architecture.md`. Tests: the figures of
-   the examples, ×1.80 and 2 of 3 for LynxDB.
+   `internal/catalog/suites.go`, `internal/catalog/suiteview.go`,
+   `internal/api/suiteview.go`, `internal/api/runs.go`,
+   `internal/api/search.go`, `internal/api/types.go`,
+   `internal/search/suites.go`, `web/src/lib/api/types.ts`,
+   `docs/architecture.md`. Tests: the figures of the examples, ×1.80 and 2
+   of 3 for LynxDB.
 6. Show results. `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
    instead of answering null; the Systems and Query screens, the Releases
    columns, the Release page's figures and environment and the search group

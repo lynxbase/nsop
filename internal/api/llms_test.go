@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,6 +43,7 @@ var llmsExamples = []string{
 	"{pkg}", "pkg/a",
 	"{name}", "BenchmarkPhrase/phrase",
 	"{path}", "example.com/m/pkg/a/a.go",
+	"{id}", exampleResultID,
 }
 
 // llmsPath finds a server path in llms.txt: after the start of a line, a
@@ -175,7 +177,8 @@ func find(s string) int {
 // llmsServer is testServer with two more releases of o/m, 0.3.0 and
 // 0.4.0 (commit 6666666), whose BenchmarkPhrase has CPU and heap profiles
 // that name the function find of pkg/a/a.go, and which have a benchmark of
-// the module's root package.
+// the module's root package, and with the three example suite results of
+// lynxbase/lynxdb.
 func llmsServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	cpu := fakeProfile(t, []*profile.ValueType{{Type: "samples", Unit: "count"}, {Type: "cpu", Unit: "nanoseconds"}})
@@ -200,7 +203,10 @@ func llmsServer(t *testing.T) *httptest.Server {
 		}
 	}
 	c2, c5, c6 := strings.Repeat("2", 40), strings.Repeat("5", 40), strings.Repeat("6", 40)
-	return testServer(t, release("r3", "0.3.0", c5, c2, 4), release("r4", "0.4.0", c6, c5, 5))
+	dir := filepath.Dir(exampleResult)
+	return resultsServer(t, "",
+		[]string{exampleResult, filepath.Join(dir, "clickhouse-25.11"), filepath.Join(dir, "victorialogs-1.38")},
+		release("r3", "0.3.0", c5, c2, 4), release("r4", "0.4.0", c6, c5, 5))
 }
 
 // fakeProfile returns a profile file with the sample types types and one
