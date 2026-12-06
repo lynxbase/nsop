@@ -447,6 +447,11 @@ and what `files/` holds besides directories and regular files, such as
 symbolic links, are left out, with a line in the log. A query in `result.json` that is not
 in `NSOP_QUERIES` makes the result invalid.
 
+nsop stops only what stays in the harness's process group. A process that
+leaves it, as one started with `setsid` or as a daemon does, keeps running
+after nsop. A second SIGINT or SIGTERM stops nsop before the SIGKILL, so a
+harness that ignores SIGTERM keeps running too.
+
 The harness writes these fields of [result.json](#resultjson): `schema`,
 `load`, `storage`, `queries`, `values`, `measures` (merged with the
 declared ones), `notes`, `failure`, `system.version` (default the revision's
