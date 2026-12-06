@@ -97,10 +97,10 @@ that box is cleared) or of those matching the typed text. The choice is the
 
 When the runs were measured on several machines, the list shows one machine at
 a time, so that every geomean, faster and slower count is against a run of the
-same machine. The Machine selector names each machine with its number of runs,
-says how many runs and machines there are, and starts on the machine of the
-newest run; the choice is the `machine` parameter. A store with one machine
-shows no selector.
+same machine. Chips between the filter field and the All, Releases, Nightly,
+Failed chips name the machines, each with its number of runs in its tooltip,
+and start on the machine of the newest run; the choice is the `machine`
+parameter. With one machine there are no machine chips.
 
 ### Release: micro benchmarks
 

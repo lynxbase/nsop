@@ -13,6 +13,8 @@
 		value: string;
 		label: string;
 		count?: number | string | null;
+		/** Shown on hover and read as the option's description: "3 runs". */
+		title?: string;
 		href?: string;
 		/** Why the option cannot be picked; the option is then shown disabled. */
 		disabled?: string;
@@ -71,6 +73,7 @@
 				class:on
 				class:small
 				href={href(o)}
+				title={o.title}
 				aria-current={on ? 'true' : undefined}
 				data-sveltekit-reset={o.href && !o.keep ? undefined : 'false'}
 			>
@@ -82,6 +85,7 @@
 				class="tg"
 				class:on
 				class:small
+				title={o.title}
 				aria-pressed={on}
 				onclick={() => onchange?.(o.value)}
 			>
