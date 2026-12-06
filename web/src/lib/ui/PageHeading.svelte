@@ -1,6 +1,6 @@
 <!--
-	The large page title of the start page ("Releases") with its note and an
-	action on the right; deeper pages use TitleRow.
+	The page title of the start page ("Releases") with its note and an action
+	on the right, set as the titles of TitleRow; deeper pages use TitleRow.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -33,8 +33,8 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: 18px;
-		font-weight: 400;
+		font-size: 14px;
+		font-weight: 600;
 	}
 	.note {
 		font-size: 12px;
