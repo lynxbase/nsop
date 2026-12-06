@@ -1,15 +1,10 @@
 package suite
 
 import (
-	"cmp"
+	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
-	"strconv"
-	"strings"
 	"testing"
-
-	"github.com/lynxbase/nsop/internal/model"
 )
 
 var exampleQueries = []string{"q1", "q2", "q3", "q4", "q5"}
@@ -27,64 +22,19 @@ func exampleResult(t testing.TB, name string) *Result {
 	return r
 }
 
-// fixtureResults converts the JSONBench runs of the Systems screen's
-// fixture, web/src/lib/systems/fixture.ts, into results: every system at
-// 1000m on m6i.8xlarge, LynxDB at four versions.
+// fixtureResults returns the JSONBench results that the Systems screen's
+// fixture held before the screens read the API, one per line of
+// testdata/fixture-jsonbench.json: every system at 1000m on m6i.8xlarge,
+// LynxDB at four versions, Quickwit failed.
 func fixtureResults(t testing.TB) []*Result {
 	t.Helper()
-	b, err := os.ReadFile("../../web/src/lib/systems/fixture.ts")
+	b, err := os.ReadFile("testdata/fixture-jsonbench.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	field := func(block, name string) string {
-		m := regexp.MustCompile(name + `: '([^']*)'`).FindStringSubmatch(block)
-		if m == nil {
-			return ""
-		}
-		return m[1]
-	}
-	num := func(s string) float64 {
-		f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return f
-	}
-	measured := regexp.MustCompile(`measured\(([\d.]+), ([\d.]+), (\d+),`)
-	query := regexp.MustCompile(`(q\d): q\(([\d.]+), \[([\d., ]+)\]`)
 	var out []*Result
-	for _, block := range strings.Split(string(b), "jsonbenchRun({")[1:] {
-		r := &Result{
-			Schema:      SchemaVersion,
-			Repository:  "lynxbase/lynxdb",
-			Suite:       "jsonbench",
-			Scale:       Scale{Key: "1000m", Rows: 1e9},
-			System:      System{Key: field(block, "system"), Version: field(block, "version")},
-			Environment: model.Environment{MachineType: "m6i.8xlarge"},
-			Date:        field(block, "date"),
-			Status:      Status(cmp.Or(field(block, "status"), "ok")),
-		}
-		if r.System.Key == "lynxdb" {
-			r.Revision = &Revision{Version: r.System.Version, Tag: "v" + r.System.Version}
-		}
-		if m := measured.FindStringSubmatch(block); m != nil {
-			load, rows := num(m[1]), int64(num(m[3]))
-			bytes := int64(num(m[2]) * (1 << 30))
-			r.Load = &Load{Seconds: &load, Rows: &rows}
-			r.Storage = &Storage{Bytes: &bytes}
-			for _, q := range query.FindAllStringSubmatch(block, -1) {
-				cold := num(q[2])
-				qr := QueryResult{Key: q[1], Cold: []*float64{&cold}}
-				for h := range strings.SplitSeq(q[3], ",") {
-					v := num(h)
-					qr.Hot = append(qr.Hot, &v)
-				}
-				r.Queries = append(r.Queries, qr)
-			}
-		} else if r.Status != StatusFailed {
-			continue // queued: nsop has no such state
-		}
-		out = append(out, r)
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
