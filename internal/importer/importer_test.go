@@ -296,3 +296,52 @@ func TestImportReportsEveryProblem(t *testing.T) {
 		t.Errorf("store holds runs %v after a refused import", ids)
 	}
 }
+
+// TestImportBenchmarkMeasuredInAnotherCall imports what nsop 0.3.0 wrote
+// for a leaf whose name is a prefix of another leaf's: the call of
+// BenchmarkOps/a also measured BenchmarkOps/a/b, which has its own call.
+// Reindexing a run stored with both results of BenchmarkOps/a/b keeps the
+// one of its own call.
+func TestImportBenchmarkMeasuredInAnotherCall(t *testing.T) {
+	files := testBundle()
+	files["benchmarks.json"] = `{"schema":1,"benchmarks":[
+{"package":"pkg/a","name":"BenchmarkOps/a","output":"raw/0001.txt","status":"ok"},
+{"package":"pkg/a","name":"BenchmarkOps/a/b","output":"raw/0002.txt","profiles":{"cpu":"profiles/0002.cpu.pprof"},"status":"ok"}]}`
+	files["raw/0001.txt"] = "BenchmarkOps/a-8  100  500 ns/op\nBenchmarkOps/a/b-8  100  900 ns/op\n"
+	files["raw/0002.txt"] = "BenchmarkOps/a/b-8  100  700 ns/op\n"
+	bundle := t.TempDir()
+	writeBundle(t, bundle, files)
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := &Importer{Store: st}
+	for _, step := range []func() (*Imported, error){
+		func() (*Imported, error) { return im.Import(bundle) },
+		func() (*Imported, error) {
+			dirty := &model.Results{Schema: 1, Benchmarks: []model.Benchmark{
+				{Package: "pkg/a", Name: "BenchmarkOps/a", Output: "raw/0001.txt"},
+				{Package: "pkg/a", Name: "BenchmarkOps/a/b", Output: "raw/0001.txt"},
+				{Package: "pkg/a", Name: "BenchmarkOps/a/b", Output: "raw/0002.txt"}}}
+			if err := st.WriteRunJSON("20261205T174702Z-e394d3a", store.ResultsFile, dirty); err != nil {
+				t.Fatal(err)
+			}
+			return im.Reindex("20261205T174702Z-e394d3a")
+		},
+	} {
+		if _, err := step(); err != nil {
+			t.Fatal(err)
+		}
+		res, err := st.Results("20261205T174702Z-e394d3a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, b := range res.Benchmarks {
+			got = append(got, b.Name+" "+b.Output)
+		}
+		if want := []string{"BenchmarkOps/a raw/0001.txt", "BenchmarkOps/a/b raw/0002.txt"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("results %q, want %q", got, want)
+		}
+	}
+}

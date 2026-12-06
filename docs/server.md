@@ -59,3 +59,25 @@ A run of 277 benchmarks, 10 samples each, with CPU and heap profiles takes
 about 18 MB. Back the store up with `nsop sync` to another directory or bucket,
 and restore it the same way. Files of stored runs change only when a run is
 imported again or reindexed, so the copy is incremental.
+
+nsop 0.3.0 and older stored a benchmark whose name extends another's, such
+as `BenchmarkOps/And/Dense/ByRow` next to `BenchmarkOps/And/Dense`, twice:
+from its own go test call and from the call of the shorter name, which ran
+it too. The server shows each benchmark once, the result of its own call,
+and logs `run holds benchmarks twice; served once` with the run's id. To
+remove the other result from the store, reindex the run with nsop 0.3.1 or
+newer on a machine that can write to the store:
+
+```
+$ nsop import --data s3://<bucket> --reindex 20261206T194353Z-0a693a0
+20261206T194353Z-0a693a0	370 benchmarks	ok
+```
+
+The reindex rebuilds the run's `results.json` and `functions.json` from what
+the runner wrote. The run's id, `run.json`, `benchmarks.json`, log, go test
+output, profiles and sources stay as they are, and so does the result of
+every other benchmark; a second reindex changes nothing. A run whose
+`run.json` is not in the store yet, as one still being written, is refused:
+`nsop: reindex: read run <id>: ... run.json: no such file or directory`. A
+running server reads the run again within its `--poll` interval, without a
+restart.

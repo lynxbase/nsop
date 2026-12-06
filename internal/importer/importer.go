@@ -218,12 +218,20 @@ func (im *Importer) derive(run *model.Run, manifest *model.Manifest, sources *mo
 	return results, fi, nil
 }
 
-// buildResults parses the output of every manifest entry with status ok.
-// Benchmarks are sorted by package, then in manifest order.
+// buildResults parses the output of every manifest entry with status ok. A
+// benchmark with an entry of its own is taken from that entry's output only:
+// go test runs every benchmark whose name extends the pattern's, so the call
+// for "BenchmarkA/b" also prints "BenchmarkA/b/c". Benchmarks are sorted by
+// package, then in manifest order.
 func buildResults(run *model.Run, manifest *model.Manifest, sources *model.Sources,
 	open func(string) (io.ReadCloser, error), readSource func(string) ([]byte, error)) (*model.Results, error) {
 	results := &model.Results{Schema: model.SchemaVersion, Benchmarks: []model.Benchmark{}}
 	tests := map[string]map[string]model.Location{} // package → Benchmark function → declaration
+	type benchmark struct{ pkg, name string }
+	entries := map[benchmark]bool{}
+	for _, e := range manifest.Benchmarks {
+		entries[benchmark{e.Package, e.Name}] = true
+	}
 	for _, e := range manifest.Benchmarks {
 		if e.Status != model.EntryOK {
 			continue
@@ -246,6 +254,9 @@ func buildResults(run *model.Run, manifest *model.Manifest, sources *model.Sourc
 			tests[e.Package] = funcs
 		}
 		for _, b := range bs {
+			if b.Name != e.Name && entries[benchmark{e.Package, b.Name}] {
+				continue
+			}
 			b.Package = e.Package
 			b.Output = e.Output
 			b.Profiles = e.Profiles
