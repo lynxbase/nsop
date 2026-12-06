@@ -88,7 +88,7 @@ export function getRuns(
 
 /** One run: metadata, summary against its previous run, benchmark table. */
 export function getRun(run: RunAt, opts?: RequestOptions): Promise<RunDetail> {
-	return getJSON(runUrl(run), opts);
+	return getJSON(runUrl(run), opts, onceInRun);
 }
 
 export function getBenchmark(
@@ -97,7 +97,7 @@ export function getBenchmark(
 	name: string,
 	opts?: RequestOptions
 ): Promise<BenchmarkDetail> {
-	return getJSON(runUrl(run, '/benchmark', { pkg, name }), opts);
+	return getJSON(runUrl(run, '/benchmark', { pkg, name }), opts, onceInBenchmark);
 }
 
 /** A profile's call tree and functions; with base, a run of the same repository, both runs merged for a diff. */
@@ -132,7 +132,7 @@ export function getCompare(
 	q: { repo?: string | null; base: string; head: string; metric?: string | null },
 	opts?: RequestOptions
 ): Promise<CompareResponse> {
-	return getJSON(apiUrl('/compare', q), opts);
+	return getJSON(apiUrl('/compare', q), opts, onceInCompare);
 }
 
 /**
@@ -266,15 +266,60 @@ interface Inflight {
 const cache = new Map<string, { at: number; value: unknown }>();
 const inflight = new Map<string, Inflight>();
 
-function getJSON<T>(url: string, opts: RequestOptions = {}): Promise<T> {
-	return get(url, opts, 'json') as Promise<T>;
+function getJSON<T>(url: string, opts: RequestOptions = {}, once?: (v: T) => T): Promise<T> {
+	return get(url, opts, 'json', once as ((v: unknown) => unknown) | undefined) as Promise<T>;
+}
+
+// The pages key their lists of benchmarks by name, and a key that repeats
+// stops the page. The server lists each benchmark once, but a store can hold
+// a run with a benchmark twice (docs/server.md), so the client makes sure:
+// of entries with the same key, the last one stays, as the server keeps the
+// later of two it cannot tell apart.
+
+/** items with each key once, the last of the items with that key in its place. */
+export function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] {
+	const last = new Map<string, number>();
+	items.forEach((item, i) => last.set(key(item), i));
+	return last.size === items.length
+		? [...items]
+		: items.filter((item, i) => last.get(key(item)) === i);
+}
+
+function onceInRun(d: RunDetail): RunDetail {
+	if (!Array.isArray(d.packages)) return d;
+	return {
+		...d,
+		packages: uniqueBy(d.packages, (p) => p.pkg).map((p) => ({
+			...p,
+			benchmarks: uniqueBy(p.benchmarks, (b) => b.name)
+		}))
+	};
+}
+
+function onceInBenchmark(d: BenchmarkDetail): BenchmarkDetail {
+	if (!Array.isArray(d.siblings)) return d;
+	return { ...d, siblings: uniqueBy(d.siblings, (r) => r.name) };
+}
+
+function onceInCompare(d: CompareResponse): CompareResponse {
+	if (!Array.isArray(d.packages)) return d;
+	return {
+		...d,
+		packages: uniqueBy(d.packages, (p) => p.pkg).map((p) => ({
+			...p,
+			rows: uniqueBy(p.rows, (r) => r.name)
+		})),
+		onlyBase: uniqueBy(d.onlyBase, (s) => s),
+		onlyHead: uniqueBy(d.onlyHead, (s) => s)
+	};
 }
 
 /** A GET through the cache; text answers are kept apart from JSON ones of the same URL. */
 function get(
 	path: string,
 	opts: RequestOptions = {},
-	kind: 'json' | 'text' = 'json'
+	kind: 'json' | 'text' = 'json',
+	once?: (v: unknown) => unknown
 ): Promise<unknown> {
 	const url = kind === 'json' ? path : 'text:' + path;
 	if (!opts.fresh) {
@@ -289,7 +334,8 @@ function get(
 	let f = inflight.get(url);
 	if (!f) {
 		const controller = new AbortController();
-		const promise = fetchBody(path, controller.signal, kind);
+		const fetched = fetchBody(path, controller.signal, kind);
+		const promise = once ? fetched.then(once) : fetched;
 		const entry: Inflight = { promise, controller, waiters: 0 };
 		f = entry;
 		inflight.set(url, entry);

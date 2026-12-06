@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, getRun, getRuns } from './client';
+import { ApiError, getCompare, getRun, getRuns } from './client';
 
 function respond(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), { status });
@@ -67,5 +67,32 @@ describe('api client', () => {
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(404);
 		expect(err.message).toBe('run nope not found');
+	});
+
+	it('lists a benchmark the answer holds twice once, the later entry', async () => {
+		const row = (name: string, secPerOp: number) => ({ name, procs: 32, secPerOp });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) =>
+				respond(
+					url.startsWith('/api/v1/compare')
+						? {
+								packages: [{ pkg: 'pkg/a', rows: [row('B/a/b', 1), row('B/a/b', 2)] }],
+								onlyBase: ['pkg/a B/c', 'pkg/a B/c'],
+								onlyHead: []
+							}
+						: {
+								packages: [
+									{ pkg: 'pkg/a', benchmarks: [row('B/a', 1), row('B/a/b', 2), row('B/a/b', 3)] }
+								]
+							}
+				)
+			)
+		);
+		const run = await getRun({ ref: 'twice' });
+		expect(run.packages[0].benchmarks).toEqual([row('B/a', 1), row('B/a/b', 3)]);
+		const cmp = await getCompare({ base: 'a', head: 'twice' });
+		expect(cmp.packages[0].rows).toEqual([row('B/a/b', 2)]);
+		expect(cmp.onlyBase).toEqual(['pkg/a B/c']);
 	});
 });
