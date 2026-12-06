@@ -627,9 +627,10 @@
 		bottom: 3px;
 		background: #1a4fa0;
 	}
+	/* auto-fill keeps a lone chart in its half: stretched, its text would grow with it. */
 	.pair {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr));
 		gap: 32px;
 		padding: 16px;
 	}
