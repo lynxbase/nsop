@@ -118,6 +118,13 @@ const (
 	SourceImport SourceKind = "import" // nsop suite import
 )
 
+// Formats a result comes in.
+const (
+	FormatNsop       = "nsop"
+	FormatClickBench = "clickbench"
+	FormatJSONBench  = "jsonbench"
+)
+
 type Load struct {
 	Seconds *float64 `json:"seconds,omitempty"`
 	// Rows is the number of rows the system holds after the load.
@@ -296,7 +303,7 @@ func (s Source) validate(p *problems) {
 		p.add("source.kind", "%q is not run or import", s.Kind)
 	}
 	switch s.Format {
-	case "nsop", "clickbench", "jsonbench":
+	case FormatNsop, FormatClickBench, FormatJSONBench:
 	default:
 		p.add("source.format", "%q is not nsop, clickbench or jsonbench", s.Format)
 	}

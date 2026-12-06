@@ -14,6 +14,7 @@ Commands:
   import   import a bundle into the results store
   serve    serve the site and its API from the results store
   sync     copy runs from one results store to another
+  suite    run, import, list and check suites, which compare a project with other systems
   env      print the environment of this machine and its ID
   version  print the version, commit and build date
 
@@ -35,6 +36,8 @@ func main() {
 		err = cmdServe(args)
 	case "sync":
 		err = cmdSync(args)
+	case "suite":
+		err = cmdSuite(args)
 	case "env":
 		err = cmdEnv(args)
 	case "version", "-version", "--version":

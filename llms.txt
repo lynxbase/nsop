@@ -141,7 +141,7 @@ The upload (POST `/api/v1/runs`) takes a gzipped tar of the bundle, at most 1 Gi
 
 ## The nsop CLI
 
-One binary, six commands. A store argument is a directory or `s3://bucket/prefix` (options in the query: `?endpoint=https://host`, `region`, `path_style`, `profile`; credentials from the standard AWS environment and files, never in the location). `nsop <command> -h` prints every flag.
+One binary, seven commands. A store argument is a directory or `s3://bucket/prefix` (options in the query: `?endpoint=https://host`, `region`, `path_style`, `profile`; credentials from the standard AWS environment and files, never in the location). `nsop <command> -h` prints every flag.
 
 ### nsop run
 
@@ -184,13 +184,25 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 
 `nsop env --machine-type c7a.4xlarge` prints the environment of this machine as `nsop run` records it, with its id; give it the same `--machine-type`, `--env-name`, `--runner-note` and `--disk` as the runs. `--json` prints it as JSON.
 
+### nsop suite import
+
+`nsop suite import --data ./data <dir or file>...` stores suite results: result directories in nsop's format, and the result files ClickBench and JSONBench publish, which it converts and keeps next to the conversion. Flags: `--repo` (the slug the results join; required for ClickBench and JSONBench files), `--format` (`nsop`, `clickbench` or `jsonbench`; detected by default), `--suite`, `--system`, `--system-version`, `--scale` (`1000m` or `key=rows`), `--query-keys` (names of the file's queries, in order), `--url` and `--license` (where the file was published), `--commit` and `--tag` (make the result one of the repository's own system at that revision), `--env-from-run` (record the environment of that run of the store), `--replace` (replace a result of the same repository, suite, scale, system, environment, revision and date). Importing the same file again is skipped.
+
+### nsop suite list
+
+`nsop suite list --data ./data` prints the suite results of a store, one line each with its id; `--repo` and `--suite` filter, `--json` prints the results as JSON.
+
+### nsop suite check
+
+`nsop suite check --repo .` validates the `nsop.yaml` of a checkout and its query texts; `nsop suite check <result.json>...` validates result files. Every problem names its field path.
+
 ### nsop version
 
 Prints the version, commit and build date; `--short` prints the version alone.
 
 ## Suites
 
-A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.yaml`. The CLI has no suite commands yet and the API serves no suite results, so no store has any; the site's Systems pages say so. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API being built.
+A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.yaml`. `nsop suite import` stores results in the store's `suites/` directory, `nsop suite list` lists them and `nsop suite check` validates a declaration or result files; the CLI cannot run a suite yet. The API serves no suite results yet, and the site's Systems pages say there are none. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API.
 
 ## Reference
 
@@ -201,4 +213,4 @@ A suite compares a project with other database systems on one dataset and set of
 
 ## Optional
 
-- [Suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md): suites, `nsop.yaml`, result formats; not implemented yet.
+- [Suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md): suites, `nsop.yaml`, result formats; the API and the site do not serve suite results yet.

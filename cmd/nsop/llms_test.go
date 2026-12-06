@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/lynxbase/nsop"
@@ -11,6 +12,7 @@ import (
 
 var commands = map[string]func([]string) error{
 	"run": cmdRun, "import": cmdImport, "serve": cmdServe, "sync": cmdSync, "env": cmdEnv, "version": cmdVersion,
+	"suite import": cmdSuiteImport, "suite list": cmdSuiteList, "suite check": cmdSuiteCheck,
 }
 
 var (
@@ -18,9 +20,9 @@ var (
 	helpFlag = regexp.MustCompile(`(?m)^  -([a-z-]+)`)
 	// llmsCommand is a command line in llms.txt: at the start of a line or
 	// of a code span, up to the end of either.
-	llmsCommand = regexp.MustCompile("(?m)(?:^|`)nsop ([a-z]+)([^`\n]*)")
+	llmsCommand = regexp.MustCompile("(?m)(?:^|`)nsop ([a-z]+(?: [a-z]+)?)([^`\n]*)")
 	// llmsSection is the section of one command in llms.txt.
-	llmsSection = regexp.MustCompile(`(?m)^### nsop ([a-z]+)\n((?:[^#\n].*\n|\n)*)`)
+	llmsSection = regexp.MustCompile(`(?m)^### nsop ([a-z]+(?: [a-z]+)?)\n((?:[^#\n].*\n|\n)*)`)
 	llmsFlag    = regexp.MustCompile(`--([a-z][a-z-]*)`)
 )
 
@@ -52,7 +54,7 @@ func TestLLMsCLI(t *testing.T) {
 		}
 	}
 	for _, m := range llmsCommand.FindAllStringSubmatch(nsop.LLMs, -1) {
-		check(m[1], m[2])
+		check(splitCommand(m[1], m[2]))
 	}
 	sections := map[string]bool{}
 	for _, m := range llmsSection.FindAllStringSubmatch(nsop.LLMs, -1) {
@@ -64,6 +66,17 @@ func TestLLMsCLI(t *testing.T) {
 			t.Errorf("llms.txt has no section ### nsop %s", name)
 		}
 	}
+}
+
+// splitCommand takes the second word of "nsop suite list" as part of the
+// command, and that of "nsop sync ./data" as an argument.
+func splitCommand(name, rest string) (string, string) {
+	if first, second, ok := strings.Cut(name, " "); ok {
+		if _, ok := commands[name]; !ok {
+			return first, " " + second + rest
+		}
+	}
+	return name, rest
 }
 
 // helpOutput returns what cmd prints for -h, which the flag package writes
