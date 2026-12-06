@@ -1,20 +1,30 @@
 #!/bin/sh
-# usage: package.sh
+# usage: package.sh [<stage directory> <output directory>]
 # Turns every tree under dist/stage into the release archive
 # dist/nsop-<version>-<os>-<arch>.tar.gz, which holds the binary, the README
-# and the license, and lists them all in dist/SHA256SUMS. The same staged
-# binaries give the same archives. NSOP_VERSION overrides the version git
-# reports.
+# and the license. Adds the installer and dist/SHA256SUMS, which lists them
+# all. The same staged binaries give the same archives. With two arguments it
+# reads the trees and writes the files there instead. NSOP_VERSION overrides
+# the version git reports.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+case $# in
+0) set -- "$root/dist/stage" "$root/dist" ;;
+2) ;;
+*)
+    echo "usage: package.sh [<stage directory> <output directory>]" >&2
+    exit 2
+    ;;
+esac
+mkdir -p "$2"
+stages=$(CDPATH='' cd -- "$1" && pwd)
+dist=$(CDPATH='' cd -- "$2" && pwd)
 cd "$root"
 
 version=${NSOP_VERSION:-$(tools/release/version.sh)}
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
 export SOURCE_DATE_EPOCH
-
-dist=$root/dist
 
 # stamp <tree>: gives every file the time of the commit.
 stamp()
@@ -43,10 +53,10 @@ archive()
 }
 
 rm -rf "$dist/work"
-rm -f "$dist"/*.tar.gz "$dist/SHA256SUMS"
+rm -f "$dist"/*.tar.gz "$dist/install.sh" "$dist/SHA256SUMS"
 
 found=0
-for stage in "$dist"/stage/*; do
+for stage in "$stages"/*; do
     [ -d "$stage" ] || continue
     found=1
     name=nsop-$version-$(basename "$stage")
@@ -59,17 +69,19 @@ for stage in "$dist"/stage/*; do
     archive "$dist/work" "$name" "$dist/$name.tar.gz"
 done
 if [ "$found" -eq 0 ]; then
-    echo "package.sh: nothing is staged under dist/stage; run mise run dist first" >&2
+    echo "package.sh: nothing is staged under $stages; run mise run dist first" >&2
     exit 1
 fi
 rm -rf "$dist/work"
 
+install -m 0755 packaging/install.sh "$dist/install.sh"
+
 (
     cd "$dist"
     if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum nsop-*.tar.gz >SHA256SUMS
+        sha256sum nsop-*.tar.gz install.sh >SHA256SUMS
     else
-        shasum -a 256 nsop-*.tar.gz >SHA256SUMS
+        shasum -a 256 nsop-*.tar.gz install.sh >SHA256SUMS
     fi
 )
 

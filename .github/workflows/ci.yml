@@ -136,6 +136,7 @@ jobs:
           name: packages
           path: |
             dist/*.tar.gz
+            dist/install.sh
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
