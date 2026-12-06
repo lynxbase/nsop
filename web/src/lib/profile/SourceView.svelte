@@ -5,14 +5,14 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { ApiError, getProfileSource } from '#lib/api/client.ts';
+	import { ApiError, getProfileSource, type RunAt } from '#lib/api/client.ts';
 	import type { ProfileFunction, ProfileSourceResponse, ProfileType } from '#lib/api/types.ts';
 	import { formatProfileValue } from '#lib/format.ts';
 	import { tableUnit } from './flame.ts';
 
 	interface Props {
-		/** Run ref, pkg and name of the benchmark, and the profile's sample type. */
-		run: string;
+		/** The run, pkg and name of the benchmark, and the profile's sample type. */
+		run: RunAt;
 		pkg: string;
 		name: string;
 		type: ProfileType;

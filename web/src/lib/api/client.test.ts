@@ -20,8 +20,8 @@ describe('api client', () => {
 
 		const a = new AbortController();
 		const b = new AbortController();
-		const pa = getRun('shared', { signal: a.signal });
-		const pb = getRun('shared', { signal: b.signal });
+		const pa = getRun({ ref: 'shared' }, { signal: a.signal });
+		const pb = getRun({ ref: 'shared' }, { signal: b.signal });
 		expect(fetch).toHaveBeenCalledTimes(1);
 
 		a.abort();
@@ -43,9 +43,9 @@ describe('api client', () => {
 		vi.stubGlobal('fetch', fetch);
 
 		const a = new AbortController();
-		const pa = getRun('again', { signal: a.signal });
+		const pa = getRun({ ref: 'again' }, { signal: a.signal });
 		a.abort();
-		const pb = getRun('again');
+		const pb = getRun({ ref: 'again' });
 		await expect(pa).rejects.toThrow();
 		await expect(pb).resolves.toEqual({ runs: [] });
 		expect(fetch).toHaveBeenCalledTimes(2);
@@ -57,13 +57,13 @@ describe('api client', () => {
 		await getRuns();
 		await getRuns();
 		expect(fetch).toHaveBeenCalledTimes(1);
-		await getRuns({ fresh: true });
+		await getRuns({}, { fresh: true });
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 
 	it('carries the status and the server message', async () => {
 		vi.stubGlobal('fetch', async () => respond({ error: 'run nope not found' }, 404));
-		const err = await getRun('nope').catch((e) => e);
+		const err = await getRun({ ref: 'nope' }).catch((e) => e);
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(404);
 		expect(err.message).toBe('run nope not found');

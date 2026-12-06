@@ -5,15 +5,13 @@
 
 import { queryUrl, systemsUrl } from '#lib/url.ts';
 import { defaultFilters, findSuite, placeOf, queryView, suiteView } from './compute.ts';
-import { defaultMachine, defaultScale, runs, suites, summaries, systems } from './fixture.ts';
+import { defaultMachine, defaultScale, repo, runs, suites, summaries, systems } from './fixture.ts';
 import type { SuiteKey } from './types.ts';
 
 export { findQuery, findSuite } from './compute.ts';
 export { default as QueryScreen } from './QueryScreen.svelte';
 export { default as SuiteScreen } from './SuiteScreen.svelte';
-
-/** Slug of the repository whose releases the suites measure. */
-export const repo = 'lynxbase/lynxdb';
+export { repo } from './fixture.ts';
 
 /** The suite that /systems opens. */
 export const defaultSuite: SuiteKey = suites[0].key;

@@ -5,8 +5,8 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getRuns } from '#lib/api/client.ts';
-	import { compareUrl, releasesUrl, sectionOf, systemsUrl } from '#lib/url.ts';
+	import { findRepository } from '#lib/repos.ts';
+	import { compareUrl, param, releasesUrl, sectionOf, systemsUrl } from '#lib/url.ts';
 	import ExternalIcon from '#lib/ui/ExternalIcon.svelte';
 	import Logo from './Logo.svelte';
 	import SearchBox from './SearchBox.svelte';
@@ -18,16 +18,16 @@
 		{ key: 'systems', label: 'Systems', href: systemsUrl() }
 	] as const;
 
-	// The repository the store's runs benchmark; unknown until the run list
-	// has loaded and when the store is empty.
-	let repoUrl = $state('');
-	$effect(() => {
-		const ac = new AbortController();
-		getRuns({ signal: ac.signal }).then(
-			(r) => (repoUrl = r.repositories[0]?.url ?? ''),
-			() => {}
-		);
-		return () => ac.abort();
+	// The repository of the page: the only one of the store, else the one a
+	// run-scoped page or Compare names in repo, or the one Releases shows
+	// alone. Pages that span repositories have none.
+	const repoUrl = $derived.by(() => {
+		const repos = page.data.repositories ?? [];
+		if (repos.length === 1) return repos[0].url;
+		const id = page.route.id ?? '';
+		const chosen = param.list(page.url, 'repo');
+		if (id === '/' ? chosen.length !== 1 : !id.startsWith('/r/') && id !== '/compare') return '';
+		return findRepository(repos, chosen[0] ?? '')?.url ?? '';
 	});
 </script>
 

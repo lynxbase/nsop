@@ -1,14 +1,25 @@
-import { describe, expect, it } from 'vitest';
-import { benchmarkUrl, param, parseBenchmarkPath, sectionOf, withParams } from './url';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+	benchmarkUrl,
+	compareUrl,
+	param,
+	parseBenchmarkPath,
+	releasesUrl,
+	releaseUrl,
+	searchUrl,
+	sectionOf,
+	setRepositoryCount,
+	withParams
+} from './url';
 
 describe('benchmark route', () => {
 	it('keeps readable characters and encodes the rest', () => {
-		expect(benchmarkUrl('26.12.2.9', 'pkg/vec', 'BenchmarkHash/bytes=8')).toBe(
+		expect(benchmarkUrl({ ref: '26.12.2.9' }, 'pkg/vec', 'BenchmarkHash/bytes=8')).toBe(
 			'/r/26.12.2.9/b/pkg/vec/BenchmarkHash/bytes=8'
 		);
-		expect(benchmarkUrl('26.12.2.9', 'pkg/q', 'BenchmarkX/a b?#%', { tab: 'profile' })).toBe(
-			'/r/26.12.2.9/b/pkg/q/BenchmarkX/a%20b%3F%23%25?tab=profile'
-		);
+		expect(
+			benchmarkUrl({ ref: '26.12.2.9' }, 'pkg/q', 'BenchmarkX/a b?#%', { tab: 'profile' })
+		).toBe('/r/26.12.2.9/b/pkg/q/BenchmarkX/a%20b%3F%23%25?tab=profile');
 	});
 
 	it('splits package and name at the first Benchmark segment', () => {
@@ -24,11 +35,57 @@ describe('benchmark route', () => {
 	});
 
 	it('leaves the root package out of the path', () => {
-		expect(benchmarkUrl('1.0.4', '.', 'BenchmarkCacheGet')).toBe('/r/1.0.4/b/BenchmarkCacheGet');
+		expect(benchmarkUrl({ ref: '1.0.4' }, '.', 'BenchmarkCacheGet')).toBe(
+			'/r/1.0.4/b/BenchmarkCacheGet'
+		);
 		expect(parseBenchmarkPath('BenchmarkCacheGet/n=10')).toEqual({
 			pkg: '.',
 			name: 'BenchmarkCacheGet/n=10'
 		});
+	});
+});
+
+describe('repository of a link', () => {
+	afterEach(() => setRepositoryCount(1));
+
+	// Two repositories can tag the same version.
+	const mcache = { ref: '1.0.4', repo: 'OrlovEvgeny/go-mcache' };
+	const uncloud = { ref: '1.0.4', repo: 'psviderski/uncloud' };
+
+	it('leaves repo out when the store holds one repository', () => {
+		setRepositoryCount(1);
+		expect(releaseUrl(mcache)).toBe('/r/1.0.4');
+		expect(benchmarkUrl(mcache, 'pkg', 'BenchmarkGet')).toBe('/r/1.0.4/b/pkg/BenchmarkGet');
+		expect(compareUrl({ repo: mcache.repo, base: '1.0.3', head: '1.0.4' })).toBe(
+			'/compare?base=1.0.3&head=1.0.4'
+		);
+		expect(searchUrl({ q: 'get', repo: mcache.repo })).toBe('/search?q=get');
+		expect(releasesUrl({ repo: [mcache.repo] })).toBe('/');
+	});
+
+	it('names the repository of each run when the store holds several', () => {
+		setRepositoryCount(3);
+		expect(releaseUrl(mcache)).toBe('/r/1.0.4?repo=OrlovEvgeny%2Fgo-mcache');
+		expect(releaseUrl(uncloud, { tab: 'log' })).toBe('/r/1.0.4?repo=psviderski%2Funcloud&tab=log');
+		expect(benchmarkUrl(uncloud, 'pkg', 'BenchmarkGet')).toBe(
+			'/r/1.0.4/b/pkg/BenchmarkGet?repo=psviderski%2Funcloud'
+		);
+		expect(compareUrl({ repo: mcache.repo, base: '1.0.3', head: '1.0.4' })).toBe(
+			'/compare?repo=OrlovEvgeny%2Fgo-mcache&base=1.0.3&head=1.0.4'
+		);
+		expect(searchUrl({ q: 'get', repo: uncloud.repo })).toBe(
+			'/search?q=get&repo=psviderski%2Funcloud'
+		);
+		expect(releasesUrl({ repo: [mcache.repo, uncloud.repo] })).toBe(
+			'/?repo=OrlovEvgeny%2Fgo-mcache%2Cpsviderski%2Funcloud'
+		);
+	});
+
+	it('leaves repo out for a run whose repository is not known', () => {
+		setRepositoryCount(3);
+		expect(releaseUrl({ ref: '1.0.4' })).toBe('/r/1.0.4');
+		expect(releaseUrl({ ref: '1.0.4', repo: null })).toBe('/r/1.0.4');
+		expect(compareUrl({})).toBe('/compare');
 	});
 });
 

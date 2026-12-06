@@ -22,6 +22,7 @@
 		defaultMachine,
 		defaultScale,
 		machines,
+		repo,
 		scales,
 		suites,
 		summaries,
@@ -445,7 +446,9 @@
 						>
 							<td class="l sans">{r.system.name}</td>
 							<td class="l">
-								{#if r.system.key === 'lynxdb' && r.run.version}<a href={releaseUrl(r.run.version)}>
+								{#if r.system.key === 'lynxdb' && r.run.version}<a
+										href={releaseUrl({ ref: r.run.version, repo })}
+									>
 										{r.run.version}
 									</a>{:else}{r.run.version}{/if}
 							</td>

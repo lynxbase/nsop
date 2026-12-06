@@ -38,6 +38,9 @@ export const machines: Machine[] = [
 	{ key: 'c6a.metal', spec: '192 vCPU, 384 GiB, gp3 1.5 TB', vcpus: 192 }
 ];
 
+/** Slug of the repository whose releases the suites measure. */
+export const repo = 'lynxbase/lynxdb';
+
 /** The scale and machine every suite opens at. */
 export const defaultScale = '1000m';
 export const defaultMachine = 'm6i.8xlarge';

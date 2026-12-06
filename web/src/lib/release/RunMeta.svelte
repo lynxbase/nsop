@@ -21,7 +21,7 @@
 		run.tag && detail.repo.url ? `${detail.repo.url}/releases/tag/${run.tag}` : null
 	);
 	const compareWithPrevious = $derived(
-		compareUrl(previous ? { base: previous.ref, head: run.ref } : { head: run.ref })
+		compareUrl({ repo: run.repo, base: previous?.ref, head: run.ref })
 	);
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -136,7 +136,9 @@
 				<span><span class="m good">{summary.faster}</span> faster</span>
 				<span><span class="m">{summary.unchanged}</span> no change</span>
 				<span><span class="m bad">{summary.slower}</span> slower</span>
-				<a class="other" href={compareUrl({ head: run.ref })}>Compare with another release</a>
+				<a class="other" href={compareUrl({ repo: run.repo, head: run.ref })}>
+					Compare with another release
+				</a>
 			</div>
 		{:else if run.status === 'ok' || run.status === 'partial'}
 			<div class="muted">No previous run to compare with.</div>

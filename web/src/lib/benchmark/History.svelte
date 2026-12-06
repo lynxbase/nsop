@@ -74,7 +74,7 @@
 				: `${s.rangeSize} commits from ${base} to ${s.ref}`;
 		return {
 			text: `${n} commits: ${pct}`,
-			href: compareUrl({ base, head: s.ref }),
+			href: compareUrl({ repo: detail.run.repo, base, head: s.ref }),
 			title
 		};
 	}

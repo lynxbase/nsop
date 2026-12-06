@@ -34,9 +34,9 @@
 			if (!ac.signal.aborted) error = e;
 		};
 		if (pkg && name) {
-			getBenchmark(ref, pkg, name, { signal: ac.signal }).then((b) => (bench = b), done);
+			getBenchmark({ ref }, pkg, name, { signal: ac.signal }).then((b) => (bench = b), done);
 		} else {
-			getRun(ref, { signal: ac.signal }).then((r) => (run = r), done);
+			getRun({ ref }, { signal: ac.signal }).then((r) => (run = r), done);
 		}
 		return () => ac.abort();
 	});

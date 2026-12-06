@@ -54,67 +54,96 @@ export function apiUrl(path: string, query: Query = {}): string {
 	return base + path + (s ? '?' + s : '');
 }
 
-const ref = (r: string) => '/runs/' + encodeURIComponent(r);
+/**
+ * A run as the API names it: a ref, and the slug of its repository. Without
+ * repo the server looks the ref up in every repository and the newest match
+ * wins.
+ */
+export interface RunAt {
+	ref: string;
+	repo?: string | null;
+}
+
+/** The path and query of a run-scoped endpoint. */
+function runUrl(run: RunAt, path = '', query: Query = {}): string {
+	return apiUrl('/runs/' + encodeURIComponent(run.ref) + path, { repo: run.repo, ...query });
+}
 
 // --- JSON endpoints ------------------------------------------------------------
 
-/** Every run, newest first. */
-export function getRuns(opts?: RequestOptions): Promise<RunsResponse> {
-	return getJSON(apiUrl('/runs'), opts);
+/**
+ * Every repository, and the runs of those in repo, newest first; without
+ * repo the runs of the 20 most recently active repositories.
+ */
+export function getRuns(
+	q: { repo?: readonly string[] } = {},
+	opts?: RequestOptions
+): Promise<RunsResponse> {
+	return getJSON(apiUrl('/runs', { repo: q.repo?.length ? q.repo.join(',') : null }), opts);
 }
 
 /** One run: metadata, summary against its previous run, benchmark table. */
-export function getRun(r: string, opts?: RequestOptions): Promise<RunDetail> {
-	return getJSON(apiUrl(ref(r)), opts);
+export function getRun(run: RunAt, opts?: RequestOptions): Promise<RunDetail> {
+	return getJSON(runUrl(run), opts);
 }
 
 export function getBenchmark(
-	r: string,
+	run: RunAt,
 	pkg: string,
 	name: string,
 	opts?: RequestOptions
 ): Promise<BenchmarkDetail> {
-	return getJSON(apiUrl(ref(r) + '/benchmark', { pkg, name }), opts);
+	return getJSON(runUrl(run, '/benchmark', { pkg, name }), opts);
 }
 
-/** A profile's call tree and functions; with base, both runs merged for a diff. */
+/** A profile's call tree and functions; with base, a run of the same repository, both runs merged for a diff. */
 export function getProfile(
-	r: string,
+	run: RunAt,
 	q: { pkg: string; name: string; type: ProfileType; base?: string | null },
 	opts?: RequestOptions
 ): Promise<ProfileResponse> {
-	return getJSON(apiUrl(ref(r) + '/profile', q), opts);
+	return getJSON(runUrl(run, '/profile', q), opts);
 }
 
 /** The lines of one function with flat and cum values. func is the full symbol. */
 export function getProfileSource(
-	r: string,
+	run: RunAt,
 	q: { pkg: string; name: string; type: ProfileType; func: string },
 	opts?: RequestOptions
 ): Promise<ProfileSourceResponse> {
-	return getJSON(apiUrl(ref(r) + '/profile/source', q), opts);
+	return getJSON(runUrl(run, '/profile/source', q), opts);
 }
 
 /** Lines of a source file at the run's commit; start and end are 1-based and inclusive. */
 export function getSource(
-	r: string,
+	run: RunAt,
 	q: { path: string; start?: number; end?: number },
 	opts?: RequestOptions
 ): Promise<SourceResponse> {
-	return getJSON(apiUrl(ref(r) + '/source', q), opts);
+	return getJSON(runUrl(run, '/source', q), opts);
 }
 
-/** head against base in one metric (sec/op when left out). */
+/** head against base, two runs of repo, in one metric (sec/op when left out). */
 export function getCompare(
-	q: { base: string; head: string; metric?: string | null },
+	q: { repo?: string | null; base: string; head: string; metric?: string | null },
 	opts?: RequestOptions
 ): Promise<CompareResponse> {
 	return getJSON(apiUrl('/compare', q), opts);
 }
 
-/** Search; in names the run to search, the newest release when left out. */
+/**
+ * Search in the repositories of repo (a comma-separated list), all without
+ * it; in names the one run to search, the newest release of each repository
+ * when left out.
+ */
 export function search(
-	q: { q: string; in?: string | null; scope?: SearchScope | null; limit?: number | null },
+	q: {
+		q: string;
+		in?: string | null;
+		repo?: string | null;
+		scope?: SearchScope | null;
+		limit?: number | null;
+	},
 	opts?: RequestOptions
 ): Promise<SearchResponse> {
 	return getJSON(apiUrl('/search', q), opts);
@@ -122,23 +151,28 @@ export function search(
 
 // --- downloads -------------------------------------------------------------------
 
-/** All go test output of a run, text/plain. */
-export const rawUrl = (r: string) => apiUrl(ref(r) + '/raw');
+/** All go test output of a run, text/plain; inline shows it in the browser. */
+export const rawUrl = (run: RunAt, inline = false) =>
+	runUrl(run, '/raw', { inline: inline ? 1 : null });
 /** The runner log of a run, text/plain. */
-export const logUrl = (r: string) => apiUrl(ref(r) + '/log');
+export const logUrl = (run: RunAt) => runUrl(run, '/log');
 /** The benchmark table of a run, text/csv. */
-export const csvUrl = (r: string) => apiUrl(ref(r) + '/csv');
+export const csvUrl = (run: RunAt) => runUrl(run, '/csv');
 /** Every profile of a run as a zip file. */
-export const profilesZipUrl = (r: string) => apiUrl(ref(r) + '/profiles.zip');
+export const profilesZipUrl = (run: RunAt) => runUrl(run, '/profiles.zip');
 /** One .pprof file; type is cpu, mem or mutex. */
-export const pprofUrl = (r: string, pkg: string, name: string, type: 'cpu' | 'mem' | 'mutex') =>
-	apiUrl(ref(r) + '/pprof', { pkg, name, type });
+export const pprofUrl = (run: RunAt, pkg: string, name: string, type: 'cpu' | 'mem' | 'mutex') =>
+	runUrl(run, '/pprof', { pkg, name, type });
 /** The comparison in benchstat's text format, all units. */
-export const benchstatUrl = (baseRef: string, head: string) =>
-	apiUrl('/compare/benchstat', { base: baseRef, head });
+export const benchstatUrl = (q: { repo?: string | null; base: string; head: string }) =>
+	apiUrl('/compare/benchstat', q);
 /** The comparison table, text/csv. */
-export const compareCsvUrl = (baseRef: string, head: string, metric?: string | null) =>
-	apiUrl('/compare/csv', { base: baseRef, head, metric });
+export const compareCsvUrl = (q: {
+	repo?: string | null;
+	base: string;
+	head: string;
+	metric?: string | null;
+}) => apiUrl('/compare/csv', q);
 
 // --- fetching ----------------------------------------------------------------------
 

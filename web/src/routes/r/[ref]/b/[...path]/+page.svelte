@@ -2,14 +2,14 @@
 	import { tick } from 'svelte';
 	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, getBenchmark, getRun, getRuns } from '#lib/api/client.ts';
+	import { ApiError, getBenchmark, getRun, getRuns, type RunAt } from '#lib/api/client.ts';
 	import type { BenchmarkDetail, RunRef, RunSummary } from '#lib/api/types.ts';
 	import History from '#lib/benchmark/History.svelte';
 	import OutputSource from '#lib/benchmark/OutputSource.svelte';
 	import Overview from '#lib/benchmark/Overview.svelte';
 	import SiblingTable from '#lib/benchmark/SiblingTable.svelte';
 	import ProfilePanel from '#lib/profile/ProfilePanel.svelte';
-	import { benchmarkUrl, compareUrl, param, releasesUrl, releaseUrl } from '#lib/url.ts';
+	import { benchmarkUrl, compareUrl, param, releasesUrl, releaseUrl, setParams } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -29,8 +29,13 @@
 
 	// --- data ---
 
-	const keyOf = (ref: string, pkg: string, name: string) => `${ref}\n${pkg}\n${name}`;
-	const key = $derived(keyOf(data.ref, data.pkg, data.name));
+	/** The repository the URL names; without it the server looks in every repository. */
+	const repo = $derived(param.string(page.url, 'repo') || null);
+	const several = $derived(page.data.repositories.length > 1);
+
+	const keyOf = (repo: string, ref: string, pkg: string, name: string) =>
+		`${repo}\n${ref}\n${pkg}\n${name}`;
+	const key = $derived(keyOf(repo ?? '', data.ref, data.pkg, data.name));
 
 	interface Loaded {
 		key: string;
@@ -45,17 +50,18 @@
 	$effect(() => {
 		const k = key;
 		const fresh = attempt > 0;
-		const [ref, pkg, name] = k.split('\n');
+		const [slug, ref, pkg, name] = k.split('\n');
+		const at = { ref, repo: slug || null };
 		const controller = new AbortController();
-		getBenchmark(ref, pkg, name, { signal: controller.signal, fresh }).then(
+		getBenchmark(at, pkg, name, { signal: controller.signal, fresh }).then(
 			(detail) => (loaded = { key: k, detail, error: null }),
 			async (error) => {
 				const sub =
 					error instanceof ApiError && error.status === 404
-						? await firstSub(ref, pkg, name, controller.signal)
+						? await firstSub(at, pkg, name, controller.signal)
 						: null;
 				if (controller.signal.aborted) return;
-				if (sub) goto(benchmarkUrl(ref, pkg, sub) + page.url.search, { replaceState: true });
+				if (sub) goto(benchmarkUrl({ ref }, pkg, sub) + page.url.search, { replaceState: true });
 				else loaded = { key: k, detail: null, error };
 			}
 		);
@@ -67,13 +73,13 @@
 	 * parent benchmark, which has no results of its own; null when there is none.
 	 */
 	async function firstSub(
-		ref: string,
+		at: RunAt,
 		pkg: string,
 		name: string,
 		signal: AbortSignal
 	): Promise<string | null> {
 		try {
-			const run = await getRun(ref, { signal });
+			const run = await getRun(at, { signal });
 			const group = run.packages.find((g) => g.pkg === pkg);
 			return group?.benchmarks.find((b) => b.name.startsWith(name + '/'))?.name ?? null;
 		} catch {
@@ -81,12 +87,17 @@
 		}
 	}
 
+	const detail = $derived(loaded?.detail ?? null);
+
+	// The picker and the base parameter take the runs of the page's repository.
+	const runsRepo = $derived(several ? (repo ?? detail?.run.repo ?? null) : null);
 	let runs: RunSummary[] = $state([]);
 	/** The runs list has answered, or failed to. */
 	let runsKnown = $state(false);
 	$effect(() => {
+		if (several && !runsRepo) return;
 		const controller = new AbortController();
-		getRuns({ signal: controller.signal }).then(
+		getRuns({ repo: runsRepo ? [runsRepo] : [] }, { signal: controller.signal }).then(
 			(r) => {
 				runs = r.runs;
 				runsKnown = true;
@@ -104,7 +115,14 @@
 		return /[.!?]$/.test(s) ? s : s + '.';
 	}
 
-	const detail = $derived(loaded?.detail ?? null);
+	// A link without repo in a store of several repositories gets the one the
+	// run belongs to, so that the header, search and links name it.
+	$effect(() => {
+		if (several && !repo && detail) {
+			setParams({ repo: detail.run.repo }, { replace: true });
+		}
+	});
+
 	const failure = $derived(loaded && loaded.key === key && !loaded.detail ? loaded.error : null);
 	const notFound = $derived(failure instanceof ApiError && failure.status === 404);
 
@@ -154,7 +172,7 @@
 
 	/** A benchmark's page with the tab, metric, base and profile parameters of this one. */
 	function benchHref(ref: string, name: string): string {
-		return benchmarkUrl(ref, data.pkg, name) + page.url.search;
+		return benchmarkUrl({ ref }, data.pkg, name) + page.url.search;
 	}
 
 	function pickRun(ref: string) {
@@ -166,7 +184,8 @@
 	 * its first sub-benchmark. Before the benchmark loads, the URL gives them.
 	 */
 	const crumbs = $derived.by(() => {
-		const ref = detail?.run.ref ?? data.ref;
+		const run = detail?.run ?? { ref: data.ref, repo };
+		const ref = run.ref;
 		const pkg = detail?.pkg ?? data.pkg;
 		const name = detail?.name ?? data.name;
 		const cut = name.indexOf('/');
@@ -174,9 +193,9 @@
 		const sub = detail ? detail.sub : cut < 0 ? null : name.slice(cut + 1);
 		const first = detail?.siblings[0]?.name ?? name;
 		return [
-			{ label: 'Releases', href: releasesUrl() },
-			{ label: detail?.run.label ?? data.ref, href: releaseUrl(ref) },
-			{ label: pkg, href: releaseUrl(ref, { pkg }), mono: true },
+			{ label: 'Releases', href: releasesUrl({ repo: run.repo ? [run.repo] : undefined }) },
+			{ label: detail?.run.label ?? data.ref, href: releaseUrl(run) },
+			{ label: pkg, href: releaseUrl(run, { pkg }), mono: true },
 			{ label: parent, href: sub ? benchHref(ref, first) : undefined, mono: true },
 			...(sub ? [{ label: sub, mono: true }] : [])
 		];
@@ -308,7 +327,14 @@
 			{#if detail.githubSearchUrl}
 				<a class="btn" href={detail.githubSearchUrl}>Search on GitHub</a>
 			{/if}
-			<a class="btn" href={compareUrl({ base: detail.previous?.ref, head: detail.run.ref })}>
+			<a
+				class="btn"
+				href={compareUrl({
+					repo: detail.run.repo,
+					base: detail.previous?.ref,
+					head: detail.run.ref
+				})}
+			>
 				Compare versions
 			</a>
 		{/if}
@@ -323,9 +349,9 @@
 				: `Could not find ${data.name} in ${data.ref}`}
 		>
 			{sentence((failure as ApiError).message)} Open
-			{#if runOfUrl}the <a href={releaseUrl(runOfUrl.ref)}>release {runOfUrl.label}</a>, pick
-				another version above, or go to the{:else}the{/if}
-			<a href={releasesUrl()}>list of releases</a>.
+			{#if runOfUrl}the <a href={releaseUrl(runOfUrl)}>release {runOfUrl.label}</a>, pick another
+				version above, or go to the{:else}the{/if}
+			<a href={releasesUrl({ repo: repo ? [repo] : undefined })}>list of releases</a>.
 		</EmptyState>
 	{:else}
 		<ErrorState error={failure} what="this benchmark" onretry={() => attempt++} />

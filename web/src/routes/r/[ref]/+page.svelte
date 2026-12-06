@@ -43,6 +43,9 @@
 	const logTail = 5;
 
 	const ref = $derived(page.params.ref ?? '');
+	/** The repository the URL names; without it the server looks in every repository. */
+	const repo = $derived(param.string(page.url, 'repo') || null);
+	const several = $derived(page.data.repositories.length > 1);
 
 	let loaded = $state<{ ref: string; detail: RunDetail } | null>(null);
 	let failed = $state<{ ref: string; error: unknown } | null>(null);
@@ -51,9 +54,10 @@
 
 	$effect(() => {
 		const r = ref;
+		const at = { ref: r, repo };
 		void attempt;
 		const ac = new AbortController();
-		getRun(r, { signal: ac.signal }).then(
+		getRun(at, { signal: ac.signal }).then(
 			(detail) => {
 				loaded = { ref: r, detail };
 				failed = null;
@@ -65,16 +69,28 @@
 		return () => ac.abort();
 	});
 
+	const detail = $derived(loaded?.ref === ref ? loaded.detail : null);
+
+	// The picker offers the runs of the page's repository.
+	const pickerRepo = $derived(several ? (repo ?? detail?.run.repo ?? null) : null);
 	$effect(() => {
+		if (several && !pickerRepo) return;
 		const ac = new AbortController();
-		getRuns({ signal: ac.signal }).then(
+		getRuns({ repo: pickerRepo ? [pickerRepo] : [] }, { signal: ac.signal }).then(
 			(r) => (runs = r.runs),
 			() => {}
 		);
 		return () => ac.abort();
 	});
 
-	const detail = $derived(loaded?.ref === ref ? loaded.detail : null);
+	// A link without repo in a store of several repositories gets the one the
+	// run belongs to, so that the header, search and links name it.
+	$effect(() => {
+		if (several && !repo && detail) {
+			setParams({ repo: detail.run.repo }, { replace: true });
+		}
+	});
+
 	const error = $derived(failed?.ref === ref ? failed.error : null);
 	const run = $derived(detail?.run ?? null);
 	const kind = $derived(run?.kind ?? runs.find((r) => r.ref === ref)?.kind ?? 'release');
@@ -116,8 +132,9 @@
 
 	const previous = $derived(detail?.previous ?? null);
 	const compareHref = $derived(
-		compareUrl(previous ? { base: previous.ref, head: run?.ref ?? ref } : { head: run?.ref ?? ref })
+		compareUrl({ repo: run?.repo ?? repo, base: previous?.ref, head: run?.ref ?? ref })
 	);
+	const releasesHref = $derived(releasesUrl({ repo: several && run ? [run.repo] : undefined }));
 
 	function toggle(p: string) {
 		const next = new Set(closed);
@@ -131,7 +148,7 @@
 	}
 
 	function pickRun(r: string) {
-		goto(releaseUrl(r) + page.url.search);
+		goto(releaseUrl({ ref: r }) + page.url.search);
 	}
 
 	/** Ties the filter field inside the wrapper to the element with the given id. */
@@ -157,7 +174,7 @@
 					Full log ({log.length} entries)
 				</a>
 			{/if}
-			{#if log.length > 0}<a class="btn" href={logUrl(run?.ref ?? ref)} download>
+			{#if log.length > 0}<a class="btn" href={logUrl(run ?? { ref, repo })} download>
 					Download log
 				</a>{/if}
 		{/snippet}
@@ -182,7 +199,7 @@
 		<RunPicker size="title" {runs} value={run?.ref ?? ref} onselect={(r) => pickRun(r)} />
 	{/snippet}
 	{#snippet actions()}
-		<a class="btn" href={releasesUrl()}>All releases</a>
+		<a class="btn" href={releasesHref}>All releases</a>
 		{#if error}
 			<button type="button" class="btn" disabled title="There is no run to compare">
 				Compare versions
@@ -191,14 +208,14 @@
 			<a class="btn" href={compareHref}>Compare versions</a>
 		{/if}
 		{#if run && run.status !== 'queued' && run.status !== 'running'}
-			<a class="btn" href={rawUrl(run.ref)} download>Download raw output</a>
+			<a class="btn" href={rawUrl(run)} download>Download raw output</a>
 		{:else}
 			<button type="button" class="btn" disabled title="The run has no output yet">
 				Download raw output
 			</button>
 		{/if}
 		{#if run && withResults}
-			<a class="btn" href={profilesZipUrl(run.ref)} download>Download profiles</a>
+			<a class="btn" href={profilesZipUrl(run)} download>Download profiles</a>
 		{:else}
 			<button type="button" class="btn" disabled title="The run has no profiles">
 				Download profiles
@@ -214,7 +231,7 @@
 		onretry={error instanceof ApiError && error.status === 404 ? undefined : () => attempt++}
 	/>
 	<div class="foot">
-		Pick another run above or go back to <a href={releasesUrl()}>all releases</a>.
+		Pick another run above or go back to <a href={releasesHref}>all releases</a>.
 	</div>
 {:else if !detail || !run}
 	<div class="blocks pending"></div>
@@ -283,7 +300,7 @@
 				<!-- The file is the run's table: the tab, package and name filters do not apply. -->
 				<a
 					class="btn"
-					href={csvUrl(run.ref)}
+					href={csvUrl(run)}
 					download
 					title="All {totalBenchmarks} benchmarks of this run, without the filters"
 				>
@@ -327,7 +344,7 @@
 				</EmptyState>
 			{:else}
 				<BenchTable
-					ref={run.ref}
+					{run}
 					packages={shown}
 					historyRuns={detail.historyRuns}
 					previousLabel={previous?.label ?? null}

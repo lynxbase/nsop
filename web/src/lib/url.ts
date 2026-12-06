@@ -103,6 +103,28 @@ function withQuery(path: string, updates: ParamUpdates = {}): string {
 	return path + query(search);
 }
 
+// --- repositories -------------------------------------------------------------------
+
+// A link to a run-scoped page carries repo only when the store holds more than
+// one repository, so that the URLs of a store with one stay as they were. The
+// root layout sets this from GET /runs before any page renders.
+let severalRepositories = false;
+
+/** Sets how many repositories the store holds. */
+export function setRepositoryCount(n: number) {
+	severalRepositories = n > 1;
+}
+
+/** A run as a link names it: its ref, and the slug of its repository when known. */
+export interface RunLink {
+	ref: string;
+	repo?: string | null;
+}
+
+function repoParam(repo: string | null | undefined): string | undefined {
+	return severalRepositories && repo ? repo : undefined;
+}
+
 // --- routes -------------------------------------------------------------------------
 
 /**
@@ -120,24 +142,29 @@ function encodePath(path: string): string {
 	return path.split('/').map(encodeSegment).join('/');
 }
 
-/** Releases, the start page. Parameters: q, show, sel. */
-export function releasesUrl(p?: { q?: string; show?: string; sel?: string[] }): string {
-	return withQuery('/', p);
+/** Releases, the start page. Parameters: repo (the repositories the reader chose), q, show, sel. */
+export function releasesUrl(
+	p: { repo?: string[]; q?: string; show?: string; sel?: string[] } = {}
+): string {
+	return withQuery('/', { ...p, repo: severalRepositories ? p.repo : undefined });
 }
 
-/** Release: one run's micro benchmarks. Parameters: tab, pkg, q, cols, closed. */
-export function releaseUrl(ref: string, p?: ParamUpdates): string {
-	return withQuery(`/r/${encodeSegment(ref)}`, p);
+/** Release: one run's micro benchmarks. Parameters: repo, tab, pkg, q, cols, closed. */
+export function releaseUrl(run: RunLink, p?: ParamUpdates): string {
+	return withQuery(`/r/${encodeSegment(run.ref)}`, { repo: repoParam(run.repo), ...p });
 }
 
 /**
  * Benchmark: one benchmark in one run, /r/{ref}/b/{pkg}/{name}; a benchmark
  * of the module's root package "." leaves the package out, as browsers drop
- * a "." segment. Parameters: tab, metric, type, view, fn, zoom, src.
+ * a "." segment. Parameters: repo, tab, metric, type, view, fn, zoom, src.
  */
-export function benchmarkUrl(ref: string, pkg: string, name: string, p?: ParamUpdates): string {
+export function benchmarkUrl(run: RunLink, pkg: string, name: string, p?: ParamUpdates): string {
 	const dir = pkg === '.' ? '' : `${encodePath(pkg)}/`;
-	return withQuery(`/r/${encodeSegment(ref)}/b/${dir}${encodePath(name)}`, p);
+	return withQuery(`/r/${encodeSegment(run.ref)}/b/${dir}${encodePath(name)}`, {
+		repo: repoParam(run.repo),
+		...p
+	});
 }
 
 /**
@@ -153,14 +180,16 @@ export function parseBenchmarkPath(rest: string): { pkg: string; name: string } 
 	return { pkg: i === 0 ? '.' : segs.slice(0, i).join('/'), name: segs.slice(i).join('/') };
 }
 
-/** Compare. Parameters: base, head, metric, show. */
+/** Compare: two runs of one repository. Parameters: repo, base, head, metric, show. */
 export function compareUrl(p: {
+	repo?: string | null;
 	base?: string;
 	head?: string;
 	metric?: string;
 	show?: string;
 }): string {
-	return withQuery('/compare', p);
+	const { repo, ...rest } = p;
+	return withQuery('/compare', { repo: repoParam(repo), ...rest });
 }
 
 /** Systems: one suite, or the default suite without one. Parameters: scale, system, type, machine, metric, lynxdb, second. */
@@ -173,9 +202,14 @@ export function queryUrl(suite: string, query: string, p?: ParamUpdates): string
 	return withQuery(`/systems/${encodeSegment(suite)}/${encodeSegment(query)}`, p);
 }
 
-/** Full search results. Parameters: q, scope, in. */
-export function searchUrl(p: { q: string; scope?: string; in?: string }): string {
-	return withQuery('/search', p);
+/** Full search results. Parameters: q, scope, in, repo (one repository to search in). */
+export function searchUrl(p: {
+	q: string;
+	scope?: string;
+	in?: string;
+	repo?: string | null;
+}): string {
+	return withQuery('/search', { ...p, repo: repoParam(p.repo) });
 }
 
 /** The header section a path belongs to, for the underline in the header. */

@@ -11,7 +11,7 @@
 		formatNsPerOp,
 		formatPlain
 	} from '#lib/format.ts';
-	import { benchmarkUrl } from '#lib/url.ts';
+	import { benchmarkUrl, type RunLink } from '#lib/url.ts';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
 	import GroupRow from '#lib/ui/GroupRow.svelte';
 	import Sparkline from '#lib/ui/Sparkline.svelte';
@@ -29,8 +29,8 @@
 	} from './table.ts';
 
 	interface Props {
-		/** Ref of the run, for links. */
-		ref: string;
+		/** The run, for links. */
+		run: RunLink;
 		packages: ShownPackage[];
 		historyRuns: RunRef[];
 		/** Label of the previous run for the change column; null without one. */
@@ -46,7 +46,7 @@
 	}
 
 	let {
-		ref,
+		run,
 		packages,
 		historyRuns,
 		previousLabel,
@@ -114,7 +114,7 @@
 						{@const name = nameParts(b)}
 						<tr>
 							<td class="l wrap">
-								<a href={benchmarkUrl(ref, group.pkg, b.name)}>
+								<a href={benchmarkUrl(run, group.pkg, b.name)}>
 									{name.parent}<span class="rest">
 										{#each name.rest.split(/(?=\/)/) as s, i (i)}<wbr />{s}{/each}
 									</span>
@@ -173,7 +173,7 @@
 										label: 'profile',
 										href:
 											b.profiles.length > 0
-												? benchmarkUrl(ref, group.pkg, b.name, { tab: 'profile' })
+												? benchmarkUrl(run, group.pkg, b.name, { tab: 'profile' })
 												: null
 									}
 								].filter((l) => l.href !== null)}

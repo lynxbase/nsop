@@ -77,7 +77,7 @@
 		const fresh = retries > 0;
 		// The profile on screen stays, dimmed, until the next one arrives.
 		main = { state: 'loading', data: untrack(() => main.data) };
-		getProfile(run.ref, q, { signal: ac.signal, fresh }).then(
+		getProfile(run, q, { signal: ac.signal, fresh }).then(
 			(data) => (main = { state: 'ok', data }),
 			(error) => {
 				if (!ac.signal.aborted) main = { state: 'error', error, data: null };
@@ -95,7 +95,7 @@
 		const key = diffKey;
 		const q = { pkg, name, type, base: previous.ref };
 		diffLoad = { key, state: 'loading', data: untrack(() => diffLoad?.data ?? null) };
-		getProfile(run.ref, q, { signal: ac.signal }).then(
+		getProfile(run, q, { signal: ac.signal }).then(
 			(data) => (diffLoad = { key, state: 'ok', data }),
 			(error) => {
 				if (!ac.signal.aborted) diffLoad = { key, state: 'error', error, data: null };
@@ -367,7 +367,7 @@
 				Reset zoom
 			</button>
 		{/if}
-		<a class="btn" href={pprofUrl(run.ref, pkg, name, fileKind)} download>Download .pprof</a>
+		<a class="btn" href={pprofUrl(run, pkg, name, fileKind)} download>Download .pprof</a>
 	</div>
 
 	{#if main.state === 'error'}
@@ -413,7 +413,7 @@
 					<div class="col">
 						{#if sourceFn}
 							<SourceView
-								run={run.ref}
+								{run}
 								{pkg}
 								{name}
 								type={profile.type}
@@ -439,7 +439,7 @@
 			{:else if view === 'source' && profile && sourceFn}
 				<div class="full">
 					<SourceView
-						run={run.ref}
+						{run}
 						{pkg}
 						{name}
 						type={profile.type}
