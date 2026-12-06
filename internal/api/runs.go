@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
 	"net/http"
 	"path"
 	"slices"
@@ -349,17 +348,9 @@ func (s *Server) runLog(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	textDownload(w, r, "nsop-"+run.Ref+"-log.txt")
+	textDownload(w, r, run.Repository(), "nsop-"+run.Ref+"-log.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", b)
 	return nil
-}
-
-// textDownload names the file a text download is saved as, unless the
-// request asks with inline=1 to show the text in the browser.
-func textDownload(w http.ResponseWriter, r *http.Request, name string) {
-	if r.URL.Query().Get("inline") != "1" {
-		attachment(w, name)
-	}
 }
 
 func readRunFile(run *catalog.Run, rel string) ([]byte, error) {
@@ -403,7 +394,7 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 			buf.WriteByte('\n')
 		}
 	}
-	textDownload(w, r, "nsop-"+run.Ref+"-raw.txt")
+	textDownload(w, r, run.Repository(), "nsop-"+run.Ref+"-raw.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", buf.Bytes())
 	return nil
 }
@@ -469,7 +460,7 @@ func (s *Server) runCSV(w http.ResponseWriter, r *http.Request) error {
 	if err := cw.Error(); err != nil {
 		return err
 	}
-	attachment(w, "nsop-"+run.Ref+".csv")
+	saveAs(w, r, run.Repository(), "nsop-"+run.Ref+".csv")
 	writeBody(w, r, "text/csv; charset=utf-8", buf.Bytes())
 	return nil
 }
@@ -483,15 +474,10 @@ func formatOpt(x *float64) string {
 	return formatNum(*x)
 }
 
-// attachment names the file a download is saved as.
-func attachment(w http.ResponseWriter, name string) {
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-}
-
 // profileFileName names a profile file of a benchmark:
 // "BenchmarkPhrase__phrase.cpu.pprof".
 func profileFileName(name, kind string) string {
-	return strings.ReplaceAll(name, "/", "__") + "." + kind + ".pprof"
+	return benchmarkFileName(name) + "." + kind + ".pprof"
 }
 
 // profilesZip streams every profile file of the run as a zip archive with
@@ -509,7 +495,7 @@ func (s *Server) profilesZip(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	attachment(w, "nsop-"+run.Ref+"-profiles.zip")
+	saveAs(w, r, run.Repository(), "nsop-"+run.Ref+"-profiles.zip")
 	if r.Method == http.MethodHead {
 		return nil
 	}
@@ -578,7 +564,7 @@ func (s *Server) pprof(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer f.Close()
 	w.Header().Set("Content-Type", "application/octet-stream")
-	attachment(w, profileFileName(b.Name, kind))
+	saveAs(w, r, run.Repository(), profileFileName(b.Name, kind))
 	if r.Method == http.MethodHead {
 		return nil
 	}

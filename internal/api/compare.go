@@ -155,6 +155,7 @@ func (s *Server) benchstat(w http.ResponseWriter, r *http.Request) error {
 	if err := stats.WriteBenchstat(&buf, side(base, b), side(head, h), head.Repo.Module); err != nil {
 		return err
 	}
+	disposition(w, r, "inline", head.Repository(), "nsop-"+base.Ref+"-vs-"+head.Ref+"-benchstat.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", buf.Bytes())
 	return nil
 }
@@ -188,7 +189,7 @@ func (s *Server) compareCSV(w http.ResponseWriter, r *http.Request) error {
 	if err := cw.Error(); err != nil {
 		return err
 	}
-	attachment(w, "nsop-"+base.Ref+"-vs-"+head.Ref+"-"+fileSafe(metric)+".csv")
+	saveAs(w, r, head.Repository(), "nsop-"+base.Ref+"-vs-"+head.Ref+"-"+fileSafe(metric)+".csv")
 	writeBody(w, r, "text/csv; charset=utf-8", buf.Bytes())
 	return nil
 }

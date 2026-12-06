@@ -154,6 +154,17 @@ info:
     are gzip-compressed when the request sends `Accept-Encoding: gzip`. Every GET
     path also answers `HEAD` with the same headers and no body.
 
+    ## Download names
+
+    Downloads carry `Content-Disposition` with the name the file is saved as,
+    so `curl -OJ` keeps it. Each operation gives the name for a server with one
+    repository (`nsop-26.12.2.9-raw.txt`). When the server holds more than one,
+    the repository's slug, with `/` written `-`, follows `nsop-`, so that the
+    same version of two repositories gives two names:
+    `nsop-lynxbase-lynxdb-26.12.2.9-raw.txt`, and for a pprof file
+    `nsop-lynxbase-lynxdb-BenchmarkPhrase__phrase.cpu.pprof`. The characters
+    `< > : " / \ | ? *` and control characters become `_` in every name.
+
     ## Errors
 
     An error is a JSON object `{"error": "<message>"}` with a 4xx or 5xx status:
@@ -1821,7 +1832,8 @@ paths:
         Returns the comparison of the two runs in benchstat's text format, every
         unit as a table, as `benchstat base.txt head.txt` prints it: medians with
         `±` intervals, the change, `~` for a change that is not significant, and
-        `(p=… n=…)`. The columns are named by the runs' labels.
+        `(p=… n=…)`. The columns are named by the runs' labels. The text is sent
+        inline, named `nsop-<base>-vs-<head>-benchstat.txt` for saving.
       parameters:
         - name: base
           in: query
@@ -1849,6 +1861,8 @@ paths:
               $ref: '#/components/headers/ETag'
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDispositionInline'
           content:
             text/plain:
               schema:
@@ -2512,19 +2526,26 @@ components:
         type: string
         const: no-cache
     ContentDisposition:
-      description: Names the file the answer is saved as, `attachment; filename=<name>`.
+      description: Names the file the answer is saved as, `attachment; filename=<name>`; see Download names.
       required: true
       schema:
         type: string
         pattern: ^attachment; filename=
       example: attachment; filename=nsop-26.12.2.9-profiles.zip
     ContentDispositionText:
-      description: Names the file the answer is saved as, `attachment; filename=<name>`; absent with `inline=1`.
+      description: Names the file the answer is saved as, `attachment; filename=<name>`; absent with `inline=1`. See Download names.
       required: false
       schema:
         type: string
         pattern: ^attachment; filename=
       example: attachment; filename=nsop-1.0.4.csv
+    ContentDispositionInline:
+      description: Names the file the text is saved as while a browser shows it, `inline; filename=<name>`; see Download names.
+      required: true
+      schema:
+        type: string
+        pattern: ^inline; filename=
+      example: inline; filename=nsop-1.0.3-vs-1.0.4-benchstat.txt
   responses:
     NotModified:
       description: The `If-None-Match` header holds the current ETag of the URL. No body.

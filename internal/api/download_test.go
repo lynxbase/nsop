@@ -1,0 +1,53 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestDownloadName(t *testing.T) {
+	for _, c := range []struct {
+		slug    string
+		several bool
+		base    string
+		want    string
+	}{
+		{"lynxbase/lynxdb", false, "nsop-26.12.2.9-raw.txt", "nsop-26.12.2.9-raw.txt"},
+		{"lynxbase/lynxdb", true, "nsop-26.12.2.9-raw.txt", "nsop-lynxbase-lynxdb-26.12.2.9-raw.txt"},
+		{"lynxbase/lynxdb", false, "BenchmarkFilter__probe.cpu.pprof", "BenchmarkFilter__probe.cpu.pprof"},
+		{"lynxbase/lynxdb", true, "BenchmarkFilter__probe.cpu.pprof", "nsop-lynxbase-lynxdb-BenchmarkFilter__probe.cpu.pprof"},
+		{"gitlab.com/group/sub/project", true, "nsop-1.0.0-vs-1.1.0-sec-op.csv", "nsop-gitlab.com-group-sub-project-1.0.0-vs-1.1.0-sec-op.csv"},
+		{"acme/pq", false, `BenchmarkRe__automaton_\d{5}|x?.cpu.pprof`, "BenchmarkRe__automaton__d{5}_x_.cpu.pprof"},
+		{`a:b/c*d`, true, "nsop-0.1.0-log.txt", "nsop-a_b-c_d-0.1.0-log.txt"},
+	} {
+		if got := downloadName(c.slug, c.several, c.base); got != c.want {
+			t.Errorf("downloadName(%q, %v, %q) = %q, want %q", c.slug, c.several, c.base, got, c.want)
+		}
+	}
+}
+
+// TestDownloadNamesRepository checks that the names of a store of two
+// repositories carry the repository and those of one do not.
+func TestDownloadNamesRepository(t *testing.T) {
+	other := strings.Replace(runJSON("o1", "release", "0.2.0", strings.Repeat("4", 40), "", 4, "ok"),
+		`"module":"example.com/m","github":"o/m"`, `"module":"example.com/other","github":""`, 1)
+	two := testServer(t, map[string]string{
+		"run.json":        other,
+		"benchmarks.json": manifest,
+		"raw/0001.txt":    "BenchmarkPhrase/phrase-8 100 3000 ns/op\nBenchmarkPhrase/phrase-8 100 3100 ns/op\n",
+	})
+	for srv, want := range map[string]string{
+		testServer(t).URL: `attachment; filename=nsop-0.2.0-raw.txt`,
+		two.URL:           `attachment; filename=nsop-o-m-0.2.0-raw.txt`,
+	} {
+		resp, err := http.Get(srv + Prefix + "/runs/0.2.0/raw?repo=o/m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Content-Disposition"); got != want {
+			t.Errorf("Content-Disposition %q, want %q", got, want)
+		}
+	}
+}
