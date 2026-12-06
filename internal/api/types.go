@@ -24,9 +24,11 @@ type RunRef struct {
 	Date        time.Time `json:"date"`
 	Status      string    `json:"status"`
 	Repo        string    `json:"repo"`
-	// MachineKey is the key of the machine the run measured on
-	// (Environment.Machine). Runs compare only with runs on their machine.
-	MachineKey string `json:"machineKey"`
+	// EnvironmentID is the ID of the environment the run measured in. Runs
+	// compare only with runs of their environment.
+	EnvironmentID string `json:"environmentId"`
+	// Address names the run in URLs: "26.12.2.9@dc4942fac865".
+	Address string `json:"address"`
 }
 
 type Delta struct {
@@ -45,26 +47,18 @@ type Repository struct {
 	Slug      string    `json:"slug"`
 	Runs      int       `json:"runs"`
 	LastRunAt time.Time `json:"lastRunAt"`
-	// Machines are the machines the runs measured on, by key;
-	// DefaultMachine is the key of the one of the newest run with results,
-	// the machine the Releases page shows.
-	Machines       []RepoMachine `json:"machines"`
-	DefaultMachine string        `json:"defaultMachine"`
+	// Environments are those the runs measured in, in the order they
+	// first appeared.
+	Environments []RepoEnvironment `json:"environments"`
 }
 
-// RepoMachine is a machine runs of a repository measured on.
-type RepoMachine struct {
-	SuiteMachine
-	Runs int `json:"runs"`
-	// Environment is that of the machine's newest run, whose runner note,
-	// disk and kernel may differ from older runs'.
+// RepoEnvironment is an environment runs of a repository measured in.
+type RepoEnvironment struct {
+	ID   string `json:"id"`
+	Runs int    `json:"runs"`
+	// Environment is that of its newest run, whose runner note, disk and
+	// kernel may differ from older runs'.
 	Environment Environment `json:"environment"`
-}
-
-// MachineRun is the run of a revision on one machine.
-type MachineRun struct {
-	Machine SuiteMachine `json:"machine"`
-	Run     RunRef       `json:"run"`
 }
 
 type SourceLink struct {
@@ -145,9 +139,6 @@ type RunDetail struct {
 	// Suites has a figure for every suite and scale with results of the
 	// run's revision, matched or not; absent without any.
 	Suites []SuiteFigure `json:"suites,omitempty"`
-	// Machines holds the run of the revision on each machine that measured
-	// it, the run itself included, by machine key.
-	Machines []MachineRun `json:"machines"`
 }
 
 type RunMeta struct {

@@ -56,9 +56,8 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	machine := r.URL.Query().Get("machine")
 	for _, run := range snap.Runs() {
-		if !isShown[run.Repository()] || machine != "" && run.Host.Key != machine {
+		if !isShown[run.Repository()] {
 			continue
 		}
 		sum := RunSummary{
@@ -113,10 +112,6 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 		HistoryRuns: historyRefs(history),
 		Log:         logEntries,
 		Suites:      suiteFigures(snap.RunSuites(run, true)),
-		Machines:    []MachineRun{},
-	}
-	for _, q := range snap.OnMachines(run) {
-		d.Machines = append(d.Machines, MachineRun{Machine: suiteMachine(q.Host), Run: runRef(q)})
 	}
 	prev := snap.Previous(run)
 	d.Previous = runRefPtr(prev)

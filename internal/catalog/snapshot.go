@@ -70,48 +70,44 @@ func newSnapshot(token string, data []*runData) *Snapshot {
 	return s
 }
 
-// index finds the machines of the repository's runs, orders the releases
-// of each machine, finds where its commits shipped, indexes its refs and
+// index finds the environments of the repository's runs, orders the
+// releases of each, finds where its commits shipped, indexes its refs and
 // names its runs.
 func (repo *Repository) index() {
 	repo.byCommit = make(map[string][]*Run)
 	repo.shipped = make(map[string]*Run)
-	keys := make([]string, len(repo.runs))
-	envs := make(map[string][]model.Environment)
+	repo.ids = make(map[string]*Run, len(repo.runs))
+	repo.lines = make(map[string]*line)
+	hosts := make(map[string]*Host)
 	h := sha256.New()
-	var newest *Run
-	for i, r := range repo.runs {
+	for _, r := range repo.runs {
 		repo.byCommit[r.Commit] = append(repo.byCommit[r.Commit], r)
+		repo.ids[r.ID] = r
 		e := r.Env()
-		keys[i] = e.Machine()
-		envs[keys[i]] = append(envs[keys[i]], e)
-		if newest == nil || r.HasResults() != newest.HasResults() && r.HasResults() ||
-			r.HasResults() == newest.HasResults() && r.StartedAt.After(newest.StartedAt) {
-			newest = r
+		id := e.ID()
+		host := hosts[id]
+		if host == nil {
+			host = &Host{ID: id, Env: e, First: r.StartedAt, last: r.StartedAt}
+			hosts[id] = host
+			repo.hosts = append(repo.hosts, host)
+			repo.lines[id] = &line{}
 		}
+		if r.StartedAt.Before(host.First) {
+			host.First = r.StartedAt
+		}
+		if r.StartedAt.After(host.last) {
+			host.Env, host.last = e, r.StartedAt
+		}
+		r.Host = host
+		repo.lines[id].runs = append(repo.lines[id].runs, r)
 		if r.Kind == model.KindRelease && r.Version != "" {
 			fmt.Fprintf(h, "%s %s\n", r.ID, r.data.token)
 		}
 	}
 	repo.releasesKey = hex.EncodeToString(h.Sum(nil))
-
-	machines := make(map[string]*Machine, len(envs))
-	for key, es := range envs {
-		machines[key] = describeMachine(key, es)
-		repo.machines = append(repo.machines, machines[key])
-	}
-	slices.SortFunc(repo.machines, func(a, b *Machine) int { return strings.Compare(a.Key, b.Key) })
-	repo.lines = make(map[string]*line, len(machines))
-	for i, r := range repo.runs {
-		r.Host = machines[keys[i]]
-		l := repo.lines[keys[i]]
-		if l == nil {
-			l = &line{}
-			repo.lines[keys[i]] = l
-		}
-		l.runs = append(l.runs, r)
-	}
-	repo.def = newest.Host
+	slices.SortFunc(repo.hosts, func(a, b *Host) int {
+		return cmp.Or(a.First.Compare(b.First), strings.Compare(a.ID, b.ID))
+	})
 	for _, l := range repo.lines {
 		l.index()
 	}
@@ -135,12 +131,16 @@ func (repo *Repository) index() {
 	}
 
 	for _, r := range repo.runs {
-		r.Ref = r.ShortCommit()
+		name := r.ShortCommit()
 		if r.Kind == model.KindRelease && r.Version != "" {
-			r.Ref = r.Version
+			name = r.Version
 		}
-		if repo.Resolve(r.Ref) != r {
+		r.Ref, r.Address = name, name+"@"+r.Host.ID
+		if repo.Resolve(name) != r {
 			r.Ref = r.ID
+		}
+		if repo.ResolveIn(name, r.Host.ID) != r {
+			r.Address = r.ID
 		}
 	}
 }
@@ -193,41 +193,124 @@ func (s *Snapshot) Repositories() []*Repository { return s.repos }
 // case, or nil.
 func (s *Snapshot) Repository(slug string) *Repository { return s.bySlug[slugKey(slug)] }
 
-// Resolve returns the run ref names in any repository, or nil. A ref is a
-// run id, a version or release tag, a full or short commit hash (seven
-// characters or more), "latest", the newest release with results, or else a
-// branch: the run with results of the newest commit on it, a nightly or
-// commit run before a release; a run that names no branch is on main.
-// Within a repository a ref names a run on its default machine
-// (Repository.DefaultMachine) when it names one there with results, else a
-// run on another machine; "latest" and a branch name the newest release and
-// branch head of the machine. Among the runs of one machine that match a
-// version, tag or hash, the newest by start time with results wins; a run
-// without results only when no other run matches. Across repositories the
-// runs each repository resolves ref to compete by newerAcross.
-func (s *Snapshot) Resolve(ref string) *Run { return ResolveIn(s.repos, ref, "") }
+// Resolve returns the run ref names in any repository, or nil, by the rules
+// of ResolveIn.
+func (s *Snapshot) Resolve(ref string) *Run {
+	r, _ := ResolveIn(s.repos, ref)
+	return r
+}
 
-// ResolveIn returns the run ref names in one of repos, or nil, by the rules
-// of Resolve; with machine, the run on the machine with that key.
-func ResolveIn(repos []*Repository, ref, machine string) *Run {
+// ResolveIn returns the run address names in one of repos, or nil. An
+// address is a ref, optionally followed by "@" and an environment ID or a
+// prefix of it of six hex digits or more: "26.12.2.9@dc4942fac865".
+//
+// A ref is a run id, a version or release tag, a full or short commit hash
+// (seven characters or more), "latest", the newest release with results, or
+// else a branch: the run with results of the newest commit on it, a nightly
+// or commit run before a release; a run that names no branch is on main.
+// Among the runs of one environment that match a version, tag or hash, the
+// newest by start time with results wins; a run without results only when
+// no other run matches.
+//
+// Without an environment, a run id names that run; a version, tag or hash
+// names the run of the environment that measured it first (the earliest
+// start among the matching runs with results, else among all), so that an
+// address keeps naming the same run when another environment measures the
+// revision later; "latest" and a branch name the newest of what each
+// environment resolves them to. Across repositories the runs each
+// repository resolves to compete by newerAcross.
+//
+// An environment prefix that matches several environments of repos is an
+// *EnvironmentError; one that matches none is one too, unless the whole
+// address names a run as a ref, such as a branch "fix@deadbeef".
+func ResolveIn(repos []*Repository, address string) (*Run, error) {
+	ref, env := SplitAddress(address)
+	var id string
+	if env != "" {
+		ids := hostIDs(repos, env)
+		switch {
+		case len(ids) > 1:
+			return nil, &EnvironmentError{Prefix: env, IDs: ids}
+		case len(ids) == 0:
+			if r := resolveBare(repos, address); r != nil {
+				return r, nil
+			}
+			return nil, &EnvironmentError{Prefix: env}
+		}
+		id = ids[0]
+	}
+	if id == "" {
+		return resolveBare(repos, ref), nil
+	}
 	var best *Run
 	for _, repo := range repos {
-		r := repo.Resolve(ref)
-		if machine != "" {
-			r = repo.ResolveOn(ref, machine)
+		if r := repo.ResolveIn(ref, id); r != nil && (best == nil || newerAcross(r, best)) {
+			best = r
 		}
-		if r != nil && (best == nil || newerAcross(r, best)) {
+	}
+	return best, nil
+}
+
+func resolveBare(repos []*Repository, ref string) *Run {
+	var best *Run
+	for _, repo := range repos {
+		if r := repo.Resolve(ref); r != nil && (best == nil || newerAcross(r, best)) {
 			best = r
 		}
 	}
 	return best
 }
 
+// SplitAddress splits an address into its ref and environment: at the last
+// "@" when what follows is six to twelve hex digits, else the whole address
+// is the ref.
+func SplitAddress(address string) (ref, env string) {
+	i := strings.LastIndexByte(address, '@')
+	if i < 0 {
+		return address, ""
+	}
+	env = strings.ToLower(address[i+1:])
+	if len(env) < 6 || len(env) > 12 || strings.Trim(env, "0123456789abcdef") != "" {
+		return address, ""
+	}
+	return address[:i], env
+}
+
+// hostIDs returns the IDs of the environments of repos that start with
+// prefix, sorted.
+func hostIDs(repos []*Repository, prefix string) []string {
+	var ids []string
+	for _, repo := range repos {
+		for _, h := range repo.hosts {
+			if strings.HasPrefix(h.ID, prefix) && !slices.Contains(ids, h.ID) {
+				ids = append(ids, h.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// EnvironmentError is an environment prefix of an address that names no
+// environment, or several.
+type EnvironmentError struct {
+	Prefix string
+	// IDs are the environments the prefix matches; empty for none.
+	IDs []string
+}
+
+func (e *EnvironmentError) Error() string {
+	if len(e.IDs) == 0 {
+		return fmt.Sprintf("no environment %s", e.Prefix)
+	}
+	return fmt.Sprintf("environment %s is ambiguous: %s", e.Prefix, strings.Join(e.IDs, ", "))
+}
+
 // Default returns the run a search of the repository looks in: the newest
-// release with results on its default machine, else its newest run with
-// results, else its newest run.
+// release with results, else its newest run with results, else its newest
+// run.
 func (repo *Repository) Default() *Run {
-	if r := repo.lines[repo.def.Key].refs.latest; r != nil {
+	if r := repo.Resolve("latest"); r != nil {
 		return r
 	}
 	for _, r := range repo.runs {
@@ -274,8 +357,8 @@ func newerAcross(r, q *Run) bool {
 // Previous returns the run r compares with, or nil: for a release the
 // release before it, for a nightly the nightly of the newest earlier commit
 // on the same branch, or its parent release when there is none, for a commit
-// run its parent release. Only runs with results of r's repository on r's
-// machine count.
+// run its parent release. Only runs with results of r's repository in r's
+// environment count.
 func (s *Snapshot) Previous(r *Run) *Run {
 	l := r.line()
 	switch r.Kind {
@@ -318,8 +401,8 @@ func commitBefore(q, r *Run) bool {
 }
 
 // ParentRelease returns the run of r's parent release, the newest release
-// among its ancestors, or nil when r's repository has none in the store on
-// r's machine.
+// among its ancestors, or nil when r's repository has none in the store in
+// r's environment.
 func (s *Snapshot) ParentRelease(r *Run) *Run {
 	if r.Parent == nil {
 		return nil
@@ -331,8 +414,8 @@ func (s *Snapshot) ParentRelease(r *Run) *Run {
 	return nil
 }
 
-// line returns the runs of r's repository on r's machine.
-func (r *Run) line() *line { return r.repo.lines[r.Host.Key] }
+// line returns the runs of r's repository in r's environment.
+func (r *Run) line() *line { return r.repo.lines[r.Host.ID] }
 
 // releasesBefore returns the releases with a date before r's, oldest first.
 func (l *line) releasesBefore(r *Run) []*Run {
@@ -344,7 +427,7 @@ func (l *line) releasesBefore(r *Run) []*Run {
 // with r: the six releases up to and including a release; for a nightly or
 // commit run, the five releases up to its parent release (or, when the store
 // does not have it, the five newest releases older than the run) and the run.
-// The releases are those of r's repository on r's machine.
+// The releases are those of r's repository in r's environment.
 func (s *Snapshot) History(r *Run) []*Run {
 	l := r.line()
 	var before []*Run
@@ -413,8 +496,8 @@ func (s *Snapshot) Chain(r *Run) []model.Commit {
 }
 
 // Shipped returns the release of r's repository that commit sha first
-// shipped in, or nil when it is in no release of the store: its run on r's
-// machine, else the run its version resolves to.
+// shipped in, or nil when it is in no release of the store: its run in r's
+// environment, else the run its version resolves to.
 func (s *Snapshot) Shipped(r *Run, sha string) *Run {
 	rel := r.repo.shipped[sha]
 	if rel == nil {
@@ -425,26 +508,4 @@ func (s *Snapshot) Shipped(r *Run, sha string) *Run {
 		return l.releases[i]
 	}
 	return rel
-}
-
-// OnMachines returns the run of r's revision on each machine of its
-// repository that measured it, ordered by machine key: r itself on r's
-// machine, and on another the run r's version (a release) or commit
-// resolves to there.
-func (s *Snapshot) OnMachines(r *Run) []*Run {
-	rev := r.Commit
-	if r.Kind == model.KindRelease && r.Version != "" {
-		rev = r.Version
-	}
-	var out []*Run
-	for _, m := range r.repo.machines {
-		q := r
-		if m != r.Host {
-			q = r.repo.ResolveOn(rev, m.Key)
-		}
-		if q != nil && q.Commit == r.Commit {
-			out = append(out, q)
-		}
-	}
-	return out
 }

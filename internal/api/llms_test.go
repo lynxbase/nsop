@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -64,7 +65,9 @@ var llmsStatus = regexp.MustCompile(`-> (\d{3})`)
 // sends. Site pages are checked through the API call that loads their data.
 func TestLLMsPaths(t *testing.T) {
 	srv := llmsServer(t)
-	replacer := strings.NewReplacer(llmsExamples...)
+	// The environments of the real store are the fixture's one.
+	env := at(t, getJSON(t, srv, "/runs"), "repositories.0.environments.0.id").(string)
+	replacer := strings.NewReplacer(append(slices.Clone(llmsExamples), "dc4942fac865", env, "6ccec965df30", env)...)
 	checked := 0
 	for line := range strings.Lines(nsop.LLMs) {
 		want := http.StatusOK

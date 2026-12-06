@@ -111,14 +111,15 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 	if len(snap.Repositories()) > 1 {
 		download.Set("repo", run.Repository().Slug)
 	}
-	resp.DownloadURL = Prefix + "/runs/" + url.PathEscape(run.Ref) + "/pprof?" + download.Encode()
+	resp.DownloadURL = Prefix + "/runs/" + url.PathEscape(run.Address) + "/pprof?" + download.Encode()
 
 	var base *catalog.Run
 	var baseBench *model.Benchmark
 	var baseFile string
 	if baseRef := q.Get("base"); baseRef != "" {
-		// The base is a run on the run's machine unless only another has it.
-		if base = run.Repository().ResolveOn(baseRef, run.Host.Key); base == nil {
+		// A base without an environment is a run of the run's environment
+		// unless only another has it.
+		if base = run.Repository().ResolveIn(baseRef, run.Host.ID); base == nil {
 			if base, err = lookupRunIn(run.Repository(), baseRef); err != nil {
 				return err
 			}

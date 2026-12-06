@@ -77,24 +77,17 @@ func finite(values []float64) []float64 {
 
 func repository(repo *catalog.Repository) Repository {
 	out := Repository{
-		RepoInfo:       RepoInfo{Module: repo.Repo.Module, GitHub: optString(repo.Repo.GitHub), URL: githubURL(repo.Repo, "")},
-		Slug:           repo.Slug,
-		Runs:           len(repo.Runs()),
-		LastRunAt:      repo.LastRunAt,
-		DefaultMachine: repo.DefaultMachine().Key,
+		RepoInfo:     RepoInfo{Module: repo.Repo.Module, GitHub: optString(repo.Repo.GitHub), URL: githubURL(repo.Repo, "")},
+		Slug:         repo.Slug,
+		Runs:         len(repo.Runs()),
+		LastRunAt:    repo.LastRunAt,
+		Environments: []RepoEnvironment{},
 	}
-	for _, m := range repo.Machines() {
-		runs := repo.RunsOn(m.Key)
-		newest := runs[0]
-		for _, r := range runs[1:] {
-			if r.StartedAt.After(newest.StartedAt) {
-				newest = r
-			}
-		}
-		out.Machines = append(out.Machines, RepoMachine{
-			SuiteMachine: suiteMachine(m),
-			Runs:         len(runs),
-			Environment:  environment(newest.Env()),
+	for _, h := range repo.Hosts() {
+		out.Environments = append(out.Environments, RepoEnvironment{
+			ID:          h.ID,
+			Runs:        len(repo.RunsIn(h.ID)),
+			Environment: environment(h.Env),
 		})
 	}
 	return out
@@ -112,17 +105,18 @@ func githubURL(repo model.Repo, page string) *string {
 
 func runRef(r *catalog.Run) RunRef {
 	ref := RunRef{
-		ID:          r.ID,
-		Ref:         r.Ref,
-		Kind:        string(r.Kind),
-		Label:       r.Label,
-		Commit:      r.Commit,
-		ShortCommit: r.ShortCommit(),
-		Branch:      optString(r.Branch),
-		Date:        r.Date,
-		Status:      string(r.Status),
-		Repo:        r.Repository().Slug,
-		MachineKey:  r.Host.Key,
+		ID:            r.ID,
+		Ref:           r.Ref,
+		Kind:          string(r.Kind),
+		Label:         r.Label,
+		Commit:        r.Commit,
+		ShortCommit:   r.ShortCommit(),
+		Branch:        optString(r.Branch),
+		Date:          r.Date,
+		Status:        string(r.Status),
+		Repo:          r.Repository().Slug,
+		EnvironmentID: r.Host.ID,
+		Address:       r.Address,
 	}
 	if r.Kind == model.KindRelease {
 		ref.Version = optString(r.Version)
@@ -310,11 +304,9 @@ func resolveRun(r *http.Request) (*catalog.Run, error) {
 	return lookupRun(r, r.PathValue("ref"))
 }
 
-// lookupRun returns the run ref names in the repository of the repo
-// parameter, or without one the newest run it names in any repository; with
-// the machine parameter, the run on that machine.
-func lookupRun(r *http.Request, ref string) (*catalog.Run, error) {
-	machine := r.URL.Query().Get("machine")
+// lookupRun returns the run address names in the repository of the repo
+// parameter, or without one the newest run it names in any repository.
+func lookupRun(r *http.Request, address string) (*catalog.Run, error) {
 	repos := snapshot(r).Repositories()
 	var scope *catalog.Repository
 	if slug := r.URL.Query().Get("repo"); slug != "" {
@@ -323,21 +315,29 @@ func lookupRun(r *http.Request, ref string) (*catalog.Run, error) {
 		}
 		repos = []*catalog.Repository{scope}
 	}
-	if run := catalog.ResolveIn(repos, ref, machine); run != nil {
-		return run, nil
-	}
-	if machine != "" && catalog.ResolveIn(repos, ref, "") != nil {
-		return nil, notFound("no run %q on machine %s", ref, machine)
-	}
-	return nil, unknownRun(repos, scope, ref)
+	return resolveIn(repos, scope, address)
 }
 
-// lookupRunIn returns the run of repo that ref names.
-func lookupRunIn(repo *catalog.Repository, ref string) (*catalog.Run, error) {
-	if run := repo.Resolve(ref); run != nil {
+// lookupRunIn returns the run of repo that address names.
+func lookupRunIn(repo *catalog.Repository, address string) (*catalog.Run, error) {
+	return resolveIn([]*catalog.Repository{repo}, repo, address)
+}
+
+func resolveIn(repos []*catalog.Repository, scope *catalog.Repository, address string) (*catalog.Run, error) {
+	run, err := catalog.ResolveIn(repos, address)
+	if err != nil {
+		return nil, notFound("%s", err)
+	}
+	if run != nil {
 		return run, nil
 	}
-	return nil, unknownRun([]*catalog.Repository{repo}, repo, ref)
+	if ref, env := catalog.SplitAddress(address); env != "" {
+		if other, _ := catalog.ResolveIn(repos, ref); other != nil {
+			return nil, notFound("run %q is not in environment %s", ref, env)
+		}
+		address = ref
+	}
+	return nil, unknownRun(repos, scope, address)
 }
 
 // unknownRun is the 404 of a ref that names no run of repos; scope is the

@@ -71,7 +71,9 @@ info:
 
     ## Addressing a run
 
-    A run-scoped path takes a `{ref}`, which names one run of a repository:
+    A run-scoped path takes a `{ref}`, which names one run of a repository: a
+    ref, optionally followed by `@` and the ID of the environment the run
+    measured in (`26.12.2.9@dc4942fac865`, see "Environments"). A ref is:
 
     1. a run id (`20261205T205714Z-e394d3a`), which names exactly that run;
     2. `latest`: the newest release with results, by release date;
@@ -97,9 +99,25 @@ info:
     run. A `ref` is unique within its repository only. Two repositories can both
     have a `0.9.0` or a `main`.
 
-    A repository whose runs measured on several machines resolves a ref on its
-    default machine first (see "Machines"); the `machine` parameter resolves it
-    on another.
+    With an environment, the ref is resolved among the runs of that
+    environment only. The environment is its 12 hex digits, or a prefix of 6
+    or more that names one environment; a prefix that names several is a 404
+    that lists them (`environment dc4942 is ambiguous: ...`), and one that
+    names none a 404 (`no environment abcdef`), unless the whole `{ref}` is a
+    branch name that holds an `@`. A ref that names runs of other
+    environments only is a 404 too: `run "0.9.0" is not in environment
+    dc4942fac865`.
+
+    Without an environment, a run id names its run, and a version, tag or
+    commit names the run of the environment that measured it first: the one
+    with the earliest start among the matching runs with results, else among
+    all. A published address so keeps naming the same run when another
+    environment measures the release later. `latest` and a branch name the
+    newest of what each environment resolves them to.
+
+    Every run also carries `address`, what the site's URLs carry: its version
+    or short commit with its environment (`26.12.2.9@dc4942fac865`), or its id
+    when that would name another run of the environment.
 
     Run-scoped calls take an optional `repo` parameter, a repository slug. With it
     the ref is resolved in that repository only, and an unknown slug is a 404.
@@ -123,24 +141,22 @@ info:
     is compared with the release before it. Only runs with results count. Every `delta`, `faster`, `slower` and `geomeanPct` of a run, and the
     `is:slower` and `is:faster` search filters, are against this previous run.
 
-    The **history** of a run is the releases of its repository on its machine up to it, oldest
+    The **history** of a run is the releases of its repository in its environment up to it, oldest
     first, ending with the run itself: six points for a release (it and the five
     releases before it), and for a nightly or commit run the five releases up to
     its parent release and then the run.
 
-    ## Machines
+    ## Environments
 
-    A run's machine key is `environment.machine` of the run, also in
-    `machineKey` of every run object: the machine type, else the environment's
-    name, else its ID, as the suites key machines. Numbers of two machines are
-    not comparable, so a run's previous run, history, deltas, `faster`,
-    `slower` and `geomeanPct` are always of runs on its own machine. A
-    repository lists its `machines` and its `defaultMachine`, the machine of
-    its newest run with results; a ref without `machine` names a run there
-    when there is one with results. `getRun` lists in `machines` the run of
-    the same revision on every machine that measured it. `compareRuns`
-    compares whichever two runs it is given; when their `machineKey`s differ,
-    its deltas compare the machines, not the code.
+    A run records the environment it measured in (`environment` of `getRun`'s
+    `run`), whose `id` is in `environmentId` of every run object. Numbers of
+    two environments are not comparable, so a run's previous run, history,
+    deltas, `faster`, `slower` and `geomeanPct` are always of runs of its own
+    environment. A repository lists its `environments` in the order they
+    first appeared, each with its number of runs and the environment of its
+    newest run. `compareRuns` compares whichever two runs it is given; when
+    their `environmentId`s differ, its deltas compare the environments, not
+    the code.
 
     Runs store the commits between their commit and their parent release, so the
     server knows the commits between two runs when the head descends from the base
@@ -298,21 +314,13 @@ paths:
         every run of some of them, newest first by date (release date for a
         release, start time otherwise), with no cap and no paging. Without `repo`,
         the runs are those of the 20 most recently active repositories; `shown`
-        names them. Each run carries its summary against its previous run on its
-        machine. With `machine`, only the runs on that machine are listed; each
-        repository's `machines` count its runs on each.
+        names them. Each run carries its summary against its previous run in its
+        environment.
 
         Use it to find runs: the newest nightly of a repository is the first run
         of `kind` `nightly`; its releases are the runs of `kind` `release`.
       parameters:
         - $ref: '#/components/parameters/RepoList'
-        - name: machine
-          in: query
-          required: false
-          description: Key of a machine (`machines[].key` of a repository); only the runs on it are listed. A key no run has lists none.
-          schema:
-            type: string
-          example: c8g.4xlarge
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -337,10 +345,8 @@ paths:
                         slug: "psviderski/uncloud"
                         runs: 3
                         lastRunAt: "2026-12-05T23:41:18.07846Z"
-                        machines:
-                          - key: "6ccec965df30"
-                            label: "Apple M4 Pro, 12 cores, 24 GiB"
-                            spec: "12 cores, 24 GiB"
+                        environments:
+                          - id: "6ccec965df30"
                             runs: 3
                             environment:
                               id: "6ccec965df30"
@@ -357,17 +363,14 @@ paths:
                               kernel: "25.6.0"
                               disk: null
                               note: null
-                        defaultMachine: "6ccec965df30"
                       - module: "github.com/OrlovEvgeny/go-mcache"
                         github: "OrlovEvgeny/go-mcache"
                         url: "https://github.com/OrlovEvgeny/go-mcache"
                         slug: "OrlovEvgeny/go-mcache"
                         runs: 3
                         lastRunAt: "2026-12-05T23:40:02.586722Z"
-                        machines:
-                          - key: "6ccec965df30"
-                            label: "Apple M4 Pro, 12 cores, 24 GiB"
-                            spec: "12 cores, 24 GiB"
+                        environments:
+                          - id: "6ccec965df30"
                             runs: 3
                             environment:
                               id: "6ccec965df30"
@@ -384,17 +387,14 @@ paths:
                               kernel: "25.6.0"
                               disk: null
                               note: null
-                        defaultMachine: "6ccec965df30"
                       - module: "github.com/lynxbase/lynxdb"
                         github: "lynxbase/lynxdb"
                         url: "https://github.com/lynxbase/lynxdb"
                         slug: "lynxbase/lynxdb"
                         runs: 8
                         lastRunAt: "2026-12-05T21:55:23.342046Z"
-                        machines:
-                          - key: "6ccec965df30"
-                            label: "Apple M4 Pro, 12 cores, 24 GiB"
-                            spec: "12 cores, 24 GiB"
+                        environments:
+                          - id: "6ccec965df30"
                             runs: 8
                             environment:
                               id: "6ccec965df30"
@@ -411,7 +411,6 @@ paths:
                               kernel: "25.6.0"
                               disk: null
                               note: null
-                        defaultMachine: "6ccec965df30"
                     shown: ["psviderski/uncloud", "OrlovEvgeny/go-mcache", "lynxbase/lynxdb"]
                     runs:
                       - id: "20261205T234118Z-e8f2e37"
@@ -425,7 +424,8 @@ paths:
                         date: "2026-12-05T23:41:18.07846Z"
                         status: "failed"
                         repo: "psviderski/uncloud"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "e8f2e37@6ccec965df30"
                         benchmarks: 0
                         benchmarksExpected: 0
                         previous: null
@@ -445,7 +445,8 @@ paths:
                         date: "2026-12-05T20:57:14.497759Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "79f3788@6ccec965df30"
                         benchmarks: 277
                         benchmarksExpected: 277
                         previous:
@@ -460,7 +461,8 @@ paths:
                           date: "2026-12-05T20:54:37.371509Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "7c035e5@6ccec965df30"
                         geomeanPct: -1.3489579510740812
                         faster: 32
                         slower: 13
@@ -477,7 +479,8 @@ paths:
                         date: "2026-12-05T12:32:36Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.2.9@6ccec965df30"
                         benchmarks: 277
                         benchmarksExpected: 277
                         previous:
@@ -492,7 +495,8 @@ paths:
                           date: "2026-12-04T20:26:37Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.1.106@6ccec965df30"
                         geomeanPct: 2.052522291087877
                         faster: 36
                         slower: 67
@@ -571,7 +575,8 @@ paths:
                       date: "2026-10-06T11:19:28Z"
                       status: "ok"
                       repo: "OrlovEvgeny/go-mcache"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "1.0.4@6ccec965df30"
                     benchmarks: 138
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -633,7 +638,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -658,10 +662,8 @@ paths:
                       slug: "OrlovEvgeny/go-mcache"
                       runs: 3
                       lastRunAt: "2026-12-05T23:40:02.586722Z"
-                      machines:
-                        - key: "6ccec965df30"
-                          label: "Apple M4 Pro, 12 cores, 24 GiB"
-                          spec: "12 cores, 24 GiB"
+                      environments:
+                        - id: "6ccec965df30"
                           runs: 3
                           environment:
                             id: "6ccec965df30"
@@ -678,7 +680,6 @@ paths:
                             kernel: "25.6.0"
                             disk: null
                             note: null
-                      defaultMachine: "6ccec965df30"
                     run:
                       id: "20261205T233853Z-f013678"
                       ref: "1.0.4"
@@ -691,7 +692,8 @@ paths:
                       date: "2026-10-06T11:19:28Z"
                       status: "ok"
                       repo: "OrlovEvgeny/go-mcache"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "1.0.4@6ccec965df30"
                       tag: "v1.0.4"
                       commitUrl: "https://github.com/OrlovEvgeny/go-mcache/commit/f013678dfad6d28679c81b193ec3983f3b208337"
                       trigger: "manual"
@@ -746,7 +748,8 @@ paths:
                       date: "2026-07-06T14:03:01Z"
                       status: "ok"
                       repo: "OrlovEvgeny/go-mcache"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "1.0.3@6ccec965df30"
                     summary:
                       base:
                         id: "20261205T233751Z-e9fc1cf"
@@ -760,7 +763,8 @@ paths:
                         date: "2026-07-06T14:03:01Z"
                         status: "ok"
                         repo: "OrlovEvgeny/go-mcache"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "1.0.3@6ccec965df30"
                       alpha: 0.05
                       geomean:
                         secPerOp: 1.5121651774860245
@@ -843,7 +847,8 @@ paths:
                         date: "2026-07-06T14:03:01Z"
                         status: "ok"
                         repo: "OrlovEvgeny/go-mcache"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "1.0.3@6ccec965df30"
                       - id: "20261205T233853Z-f013678"
                         ref: "1.0.4"
                         kind: "release"
@@ -855,7 +860,8 @@ paths:
                         date: "2026-10-06T11:19:28Z"
                         status: "ok"
                         repo: "OrlovEvgeny/go-mcache"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "1.0.4@6ccec965df30"
                     log:
                       - time: "2026-12-05T23:38:54Z"
                         source: "git"
@@ -866,24 +872,6 @@ paths:
                       - time: "2026-12-05T23:38:54Z"
                         source: "runner"
                         message: "list packages ./..."
-                    machines:
-                      - machine:
-                          key: "6ccec965df30"
-                          label: "Apple M4 Pro, 12 cores, 24 GiB"
-                          spec: "12 cores, 24 GiB"
-                        run:
-                          id: "20261205T233853Z-f013678"
-                          ref: "1.0.4"
-                          kind: "release"
-                          version: "1.0.4"
-                          label: "1.0.4"
-                          commit: "f013678dfad6d28679c81b193ec3983f3b208337"
-                          shortCommit: "f013678"
-                          branch: "master"
-                          date: "2026-10-06T11:19:28Z"
-                          status: "ok"
-                          repo: "OrlovEvgeny/go-mcache"
-                          machineKey: "6ccec965df30"
         '304':
           $ref: '#/components/responses/NotModified'
         '404':
@@ -907,7 +895,6 @@ paths:
         - $ref: '#/components/parameters/Pkg'
         - $ref: '#/components/parameters/Name'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -932,10 +919,8 @@ paths:
                       slug: "lynxbase/lynxdb"
                       runs: 8
                       lastRunAt: "2026-12-05T21:55:23.342046Z"
-                      machines:
-                        - key: "6ccec965df30"
-                          label: "Apple M4 Pro, 12 cores, 24 GiB"
-                          spec: "12 cores, 24 GiB"
+                      environments:
+                        - id: "6ccec965df30"
                           runs: 8
                           environment:
                             id: "6ccec965df30"
@@ -952,7 +937,6 @@ paths:
                             kernel: "25.6.0"
                             disk: null
                             note: null
-                      defaultMachine: "6ccec965df30"
                     run:
                       id: "20261205T205714Z-e394d3a"
                       ref: "26.12.2.9"
@@ -965,7 +949,8 @@ paths:
                       date: "2026-12-05T12:32:36Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.2.9@6ccec965df30"
                     previous:
                       id: "20261205T205714Z-ee28805"
                       ref: "26.12.1.106"
@@ -978,7 +963,8 @@ paths:
                       date: "2026-12-04T20:26:37Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.1.106@6ccec965df30"
                     pkg: "pkg/colstore/tokenfilter"
                     name: "BenchmarkPhrase/phrase"
                     procs: 12
@@ -1043,7 +1029,8 @@ paths:
                         date: "2026-12-04T20:26:37Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.1.106@6ccec965df30"
                       delta:
                         pct: -3.6987988117277326
                         significant: false
@@ -1062,7 +1049,8 @@ paths:
                         date: "2026-12-04T20:26:37Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.1.106@6ccec965df30"
                       delta:
                         pct: -3.6987988117277326
                         significant: false
@@ -1111,7 +1099,8 @@ paths:
                         date: "2026-12-04T20:26:37Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.1.106@6ccec965df30"
                       - id: "20261205T205714Z-e394d3a"
                         ref: "26.12.2.9"
                         kind: "release"
@@ -1123,7 +1112,8 @@ paths:
                         date: "2026-12-05T12:32:36Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.2.9@6ccec965df30"
                     history:
                       - run:
                           id: "20261205T205714Z-ee28805"
@@ -1137,7 +1127,8 @@ paths:
                           date: "2026-12-04T20:26:37Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.1.106@6ccec965df30"
                         metrics:
                           "B/op":
                             median: 0
@@ -1171,7 +1162,8 @@ paths:
                           date: "2026-12-05T12:32:36Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.2.9@6ccec965df30"
                         metrics:
                           "B/op":
                             median: 0
@@ -1252,7 +1244,6 @@ paths:
             type: string
           example: 26.12.1.106
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1282,7 +1273,8 @@ paths:
                       date: "2026-12-05T12:32:36Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.2.9@6ccec965df30"
                     base: null
                     pkg: "pkg/colstore/tokenfilter"
                     name: "BenchmarkPhrase/phrase"
@@ -1390,7 +1382,8 @@ paths:
                       date: "2026-12-05T12:32:36Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.2.9@6ccec965df30"
                     base:
                       id: "20261205T205714Z-ee28805"
                       ref: "26.12.1.106"
@@ -1403,7 +1396,8 @@ paths:
                       date: "2026-12-04T20:26:37Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.1.106@6ccec965df30"
                     pkg: "pkg/colstore/tokenfilter"
                     name: "BenchmarkPhrase/phrase"
                     type: "cpu"
@@ -1533,7 +1527,6 @@ paths:
             minLength: 1
           example: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.equalFold
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1653,7 +1646,6 @@ paths:
             type: integer
           example: 224
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1725,7 +1717,6 @@ paths:
           example: BenchmarkCacheSet
         - $ref: '#/components/parameters/Inline'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1775,7 +1766,6 @@ paths:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Inline'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1817,7 +1807,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1858,7 +1847,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1913,7 +1901,6 @@ paths:
               - $ref: '#/components/schemas/ProfileType'
           example: cpu
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1956,7 +1943,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -1994,7 +1980,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -2049,7 +2034,6 @@ paths:
           example: 26.12.2.9
         - $ref: '#/components/parameters/Metric'
         - $ref: '#/components/parameters/CompareRepo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -2074,10 +2058,8 @@ paths:
                       slug: "lynxbase/lynxdb"
                       runs: 8
                       lastRunAt: "2026-12-05T21:55:23.342046Z"
-                      machines:
-                        - key: "6ccec965df30"
-                          label: "Apple M4 Pro, 12 cores, 24 GiB"
-                          spec: "12 cores, 24 GiB"
+                      environments:
+                        - id: "6ccec965df30"
                           runs: 8
                           environment:
                             id: "6ccec965df30"
@@ -2094,7 +2076,6 @@ paths:
                             kernel: "25.6.0"
                             disk: null
                             note: null
-                      defaultMachine: "6ccec965df30"
                     base:
                       id: "20261205T205714Z-ee28805"
                       ref: "26.12.1.106"
@@ -2107,7 +2088,8 @@ paths:
                       date: "2026-12-04T20:26:37Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.1.106@6ccec965df30"
                     head:
                       id: "20261205T205714Z-e394d3a"
                       ref: "26.12.2.9"
@@ -2120,7 +2102,8 @@ paths:
                       date: "2026-12-05T12:32:36Z"
                       status: "ok"
                       repo: "lynxbase/lynxdb"
-                      machineKey: "6ccec965df30"
+                      environmentId: "6ccec965df30"
+                      address: "26.12.2.9@6ccec965df30"
                     metric: "sec/op"
                     metrics: ["sec/op", "B/op", "allocs/op", "B/s", "B-heap-free", "B-heap-peak"]
                     higherIsBetter: false
@@ -2220,7 +2203,6 @@ paths:
             minLength: 1
           example: 1.0.4
         - $ref: '#/components/parameters/CompareRepo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -2285,7 +2267,6 @@ paths:
           example: 1.0.4
         - $ref: '#/components/parameters/Metric'
         - $ref: '#/components/parameters/CompareRepo'
-        - $ref: '#/components/parameters/RefMachine'
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
@@ -2408,7 +2389,8 @@ paths:
                         date: "2026-12-05T23:41:18.07846Z"
                         status: "failed"
                         repo: "psviderski/uncloud"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "e8f2e37@6ccec965df30"
                       - id: "20261205T233853Z-f013678"
                         ref: "1.0.4"
                         kind: "release"
@@ -2420,7 +2402,8 @@ paths:
                         date: "2026-10-06T11:19:28Z"
                         status: "ok"
                         repo: "OrlovEvgeny/go-mcache"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "1.0.4@6ccec965df30"
                       - id: "20261205T205714Z-e394d3a"
                         ref: "26.12.2.9"
                         kind: "release"
@@ -2432,7 +2415,8 @@ paths:
                         date: "2026-12-05T12:32:36Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.2.9@6ccec965df30"
                     counts:
                       benchmarks: 7
                       functions: 34
@@ -2457,7 +2441,8 @@ paths:
                           date: "2026-12-05T12:32:36Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.2.9@6ccec965df30"
                     functions:
                       - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.(*phrase).appendMatches"
                         short: "tokenfilter.(*phrase).appendMatches"
@@ -2485,7 +2470,8 @@ paths:
                           date: "2026-12-05T12:32:36Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.2.9@6ccec965df30"
                     commits:
                       - commit:
                           sha: "54ffafcb74fe643dbcd534b6a60c77f4bb6c1f39"
@@ -2507,7 +2493,8 @@ paths:
                           date: "2026-11-23T14:46:26Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.11.1.896@6ccec965df30"
                         before:
                           id: "20261205T215523Z-ce3bc10"
                           ref: "0.2.5"
@@ -2520,7 +2507,8 @@ paths:
                           date: "2026-06-09T20:43:48Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "0.2.5@6ccec965df30"
                         matches: [[12, 18]]
                         repo: "lynxbase/lynxdb"
                 search_slower:
@@ -2548,7 +2536,8 @@ paths:
                         date: "2026-12-05T12:32:36Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.2.9@6ccec965df30"
                     counts:
                       benchmarks: 10
                       functions: 0
@@ -2573,7 +2562,8 @@ paths:
                           date: "2026-12-05T12:32:36Z"
                           status: "ok"
                           repo: "lynxbase/lynxdb"
-                          machineKey: "6ccec965df30"
+                          environmentId: "6ccec965df30"
+                          address: "26.12.2.9@6ccec965df30"
                     functions: []
                     commits: []
                 search_error:
@@ -2601,7 +2591,8 @@ paths:
                         date: "2026-12-05T23:41:18.07846Z"
                         status: "failed"
                         repo: "psviderski/uncloud"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "e8f2e37@6ccec965df30"
                       - id: "20261205T233853Z-f013678"
                         ref: "1.0.4"
                         kind: "release"
@@ -2613,7 +2604,8 @@ paths:
                         date: "2026-10-06T11:19:28Z"
                         status: "ok"
                         repo: "OrlovEvgeny/go-mcache"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "1.0.4@6ccec965df30"
                       - id: "20261205T205714Z-e394d3a"
                         ref: "26.12.2.9"
                         kind: "release"
@@ -2625,7 +2617,8 @@ paths:
                         date: "2026-12-05T12:32:36Z"
                         status: "ok"
                         repo: "lynxbase/lynxdb"
-                        machineKey: "6ccec965df30"
+                        environmentId: "6ccec965df30"
+                        address: "26.12.2.9@6ccec965df30"
                     counts:
                       benchmarks: 0
                       functions: 0
@@ -3081,13 +3074,17 @@ components:
       required: true
       description: |
         The run: a run id, `latest`, a release version or tag, a full commit hash
-        or a prefix of 7 hex digits or more, or a branch name, resolved as the
-        section "Addressing a run" describes. Pass the `ref` (or `id`) of a run
+        or a prefix of 7 hex digits or more, or a branch name, optionally
+        followed by `@` and an environment ID, resolved as the section
+        "Addressing a run" describes. Pass the `address` (or `id`) of a run
         object. Percent-encode a `/`.
       schema:
         type: string
         minLength: 1
       examples:
+        address:
+          summary: A release version in an environment
+          value: 26.12.2.9@dc4942fac865
         version:
           summary: A release version
           value: 26.12.2.9
@@ -3116,19 +3113,6 @@ components:
       schema:
         type: string
       example: lynxbase/lynxdb
-    RefMachine:
-      name: machine
-      in: query
-      required: false
-      description: |
-        Key of the machine to resolve run refs on (`machineKey` of a run object,
-        `machines[].key` of a repository). Without it a ref names a run on the
-        repository's default machine when it names one there with results (see
-        "Machines"). A ref that names runs on other machines only is a 404 that
-        says so: `no run "1.1.0" on machine c8g.4xlarge`.
-      schema:
-        type: string
-      example: c8g.4xlarge
     CompareRepo:
       name: repo
       in: query
@@ -3564,7 +3548,7 @@ components:
     RunRef:
       type: object
       description: Identity of a run, enough to name it in another call and to label it.
-      required: [id, ref, kind, version, label, commit, shortCommit, branch, date, status, repo, machineKey]
+      required: [id, ref, kind, version, label, commit, shortCommit, branch, date, status, repo, environmentId, address]
       properties:
         id:
           type: string
@@ -3574,9 +3558,10 @@ components:
         ref:
           type: string
           description: |
-            What to pass as `{ref}` (with `repo` set to this object's `repo`): the
-            version of a release, otherwise the short commit, or the id when that
-            would name another run of the repository. Unique within the repository.
+            The version of a release, otherwise the short commit, or the id when
+            that would name another run of the repository, by the rules of
+            "Addressing a run" without an environment. Unique within the
+            repository.
           examples: [26.12.2.9, 79f3788]
         kind:
           $ref: '#/components/schemas/RunKind'
@@ -3608,12 +3593,20 @@ components:
           $ref: '#/components/schemas/RunStatus'
         repo:
           type: string
-          description: Slug of the run's repository; pass it as `repo` with `ref`.
+          description: Slug of the run's repository; pass it as `repo` with `address`.
           examples: [lynxbase/lynxdb]
-        machineKey:
+        environmentId:
           type: string
-          description: Key of the machine the run measured on (`environment.machine` of the run, see "Machines"). The run is compared only with runs on this machine.
-          examples: [m6i.8xlarge]
+          description: ID of the environment the run measured in (see "Environments"). The run is compared only with runs of this environment.
+          examples: [dc4942fac865]
+        address:
+          type: string
+          description: |
+            What to pass as `{ref}` (with `repo` set to this object's `repo`) and
+            what the site's URLs carry: the version of a release, otherwise the
+            short commit, then `@` and `environmentId`; the id when the version or
+            short commit would name another run of the environment.
+          examples: [26.12.2.9@dc4942fac865, 20261205T205714Z-e394d3a]
     Delta:
       type: object
       description: |
@@ -3632,7 +3625,7 @@ components:
     Repository:
       type: object
       description: A repository with runs on the server.
-      required: [module, github, url, slug, runs, lastRunAt, machines, defaultMachine]
+      required: [module, github, url, slug, runs, lastRunAt, environments]
       properties:
         module:
           type: string
@@ -3657,39 +3650,27 @@ components:
         lastRunAt:
           type: string
           format: date-time
-        machines:
+        environments:
           type: array
-          description: The machines the repository's runs measured on, by key, with the number of runs on each.
+          description: The environments the repository's runs measured in, in the order they first appeared (by the start of their earliest run).
           items:
-            $ref: '#/components/schemas/RepoMachine'
-        defaultMachine:
-          type: string
-          description: Key of the machine of the newest run with results (else of the newest run), the machine the Releases page shows and refs resolve on first.
-          examples: [m6i.8xlarge]
-    RepoMachine:
-      description: A machine runs of a repository measured on.
-      allOf:
-        - $ref: '#/components/schemas/MachineInfo'
-        - type: object
-          required: [runs, environment]
-          properties:
-            runs:
-              type: integer
-              minimum: 1
-              description: Runs of the repository on the machine, of every status.
-            environment:
-              description: The environment of the machine's newest run, for a description of the machine. Older runs on it may record another runner note, disk or kernel.
-              $ref: '#/components/schemas/Environment'
-    MachineRun:
+            $ref: '#/components/schemas/RepoEnvironment'
+    RepoEnvironment:
       type: object
-      description: The run of a revision on one machine.
-      required: [machine, run]
+      description: An environment runs of a repository measured in.
+      required: [id, runs, environment]
       properties:
-        machine:
-          $ref: '#/components/schemas/MachineInfo'
-        run:
-          $ref: '#/components/schemas/RunRef'
-          description: Start of its newest run. Repositories are ordered by it, newest first.
+        id:
+          type: string
+          description: The environment's ID, `environmentId` of its runs.
+          examples: [dc4942fac865]
+        runs:
+          type: integer
+          minimum: 1
+          description: Runs of the repository in the environment, of every status.
+        environment:
+          description: The environment of its newest run. Older runs may record another runner note, disk or kernel.
+          $ref: '#/components/schemas/Environment'
     SourceLink:
       type: object
       description: A place in a source file captured with the run, at the run's commit.
@@ -3781,7 +3762,7 @@ components:
                 $ref: '#/components/schemas/SuiteFigure'
     RunDetail:
       type: object
-      required: [repo, run, previous, summary, packages, customUnits, historyRuns, log, machines]
+      required: [repo, run, previous, summary, packages, customUnits, historyRuns, log]
       properties:
         repo:
           $ref: '#/components/schemas/Repository'
@@ -3823,11 +3804,6 @@ components:
           description: A figure for every suite and scale that has results of the run's revision, matched or not, by suite key and scale; absent without any.
           items:
             $ref: '#/components/schemas/SuiteFigure'
-        machines:
-          type: array
-          description: The run of the revision (the version of a release, else the commit) on each machine that measured it, by machine key, this run included. One entry when one machine measured it.
-          items:
-            $ref: '#/components/schemas/MachineRun'
     RunMeta:
       description: A run with what was run, where and how.
       allOf:

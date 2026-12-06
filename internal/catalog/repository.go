@@ -42,13 +42,12 @@ type Repository struct {
 	LastRunAt time.Time
 
 	runs []*Run // newest first by Date
-	// machines are those the runs measured on, by key; def is the machine
-	// of the newest run with results, else of the newest run.
-	machines []*Machine
-	def      *Machine
-	// lines holds the runs of each machine by its key. Runs compare only
-	// with runs of their own machine.
+	// hosts are the environments the runs measured in, in the order they
+	// first appeared; lines holds the runs of each by its ID. Runs compare
+	// only with runs of their own environment.
+	hosts    []*Host
 	lines    map[string]*line
+	ids      map[string]*Run
 	byCommit map[string][]*Run
 	// shipped maps a commit to the release it first shipped in.
 	shipped map[string]*Run
@@ -62,55 +61,73 @@ type Repository struct {
 // Runs returns the runs of the repository, newest first by date.
 func (repo *Repository) Runs() []*Run { return repo.runs }
 
-// Machines returns the machines the runs of the repository measured on,
-// ordered by key.
-func (repo *Repository) Machines() []*Machine { return repo.machines }
+// Hosts returns the environments the runs of the repository measured in,
+// in the order they first appeared: by the start of their earliest run.
+func (repo *Repository) Hosts() []*Host { return repo.hosts }
 
-// DefaultMachine returns the machine of the newest run with results, else
-// of the newest run: the machine the repository's runs are shown on unless
-// another is asked for.
-func (repo *Repository) DefaultMachine() *Machine { return repo.def }
-
-// RunsOn returns the runs of the repository on the machine with key,
-// newest first by date; nil for a machine it has no run on.
-func (repo *Repository) RunsOn(key string) []*Run {
-	if l := repo.lines[key]; l != nil {
+// RunsIn returns the runs of the repository in the environment with id,
+// newest first by date; nil for an environment it has no run in.
+func (repo *Repository) RunsIn(id string) []*Run {
+	if l := repo.lines[id]; l != nil {
 		return l.runs
 	}
 	return nil
 }
 
-// Resolve returns the run of the repository that ref names, or nil, by the
-// rules of Snapshot.Resolve.
+// Resolve returns the run of the repository that ref, without an
+// environment, names, or nil, by the rules of Snapshot.Resolve.
 func (repo *Repository) Resolve(ref string) *Run {
-	best := repo.lines[repo.def.Key].refs.resolve(ref)
-	for _, m := range repo.machines {
-		if m == repo.def {
-			continue
+	if r := repo.ids[ref]; r != nil {
+		return r
+	}
+	var best *Run
+	if ref == "latest" {
+		for _, h := range repo.hosts {
+			if r := repo.lines[h.ID].refs.latest; r != nil && (best == nil || newerAcross(r, best)) {
+				best = r
+			}
 		}
-		r := repo.lines[m.Key].refs.resolve(ref)
-		if r == nil {
-			continue
+		return best
+	}
+	var first *Run
+	for _, h := range repo.hosts {
+		x := &repo.lines[h.ID].refs
+		if f := x.first(ref); f != nil && (first == nil || earlier(f, first)) {
+			first, best = f, x.fixed(ref)
 		}
-		if best == nil || best.Host == repo.def && !best.HasResults() && r.HasResults() ||
-			best.Host != repo.def && better(r, best) {
+	}
+	if best != nil {
+		return best
+	}
+	for _, h := range repo.hosts {
+		if r := repo.lines[h.ID].refs.branches[ref]; r != nil && (best == nil || laterBranchHead(r, best)) {
 			best = r
 		}
 	}
 	return best
 }
 
-// ResolveOn returns the run of the repository on the machine with key that
-// ref names, or nil, by the rules of Snapshot.Resolve within that machine.
-func (repo *Repository) ResolveOn(ref, machine string) *Run {
-	if l := repo.lines[machine]; l != nil {
+// ResolveIn returns the run of the repository in the environment with id
+// that ref names, or nil, by the rules of Snapshot.Resolve within that
+// environment.
+func (repo *Repository) ResolveIn(ref, id string) *Run {
+	if l := repo.lines[id]; l != nil {
 		return l.refs.resolve(ref)
 	}
 	return nil
 }
 
-// line is the runs of a repository on one machine, the runs that compare
-// with each other.
+// earlier reports whether r was measured before q among the runs a fixed
+// ref matches: a run with results first, then the earlier start.
+func earlier(r, q *Run) bool {
+	if r.HasResults() != q.HasResults() {
+		return r.HasResults()
+	}
+	return r.StartedAt.Before(q.StartedAt)
+}
+
+// line is the runs of a repository in one environment, the runs that
+// compare with each other.
 type line struct {
 	runs []*Run // newest first by Date
 	// releases holds the newest run with results of each version, oldest
@@ -124,8 +141,10 @@ type line struct {
 // the whole snapshot without a scan of the runs.
 type refIndex struct {
 	ids map[string]*Run
-	// names maps a version or a tag to the run that wins it.
+	// names maps a version or a tag to the run that wins it; named to
+	// every run with it.
 	names map[string]*Run
+	named map[string][]*Run
 	// commits are sorted by commit, runs of one commit newest first by
 	// date, for lookups by hash prefix.
 	commits []*Run
@@ -141,13 +160,18 @@ func newRefIndex(runs []*Run) refIndex {
 	x := refIndex{
 		ids:      make(map[string]*Run, len(runs)),
 		names:    make(map[string]*Run),
+		named:    make(map[string][]*Run),
 		commits:  slices.Clone(runs),
 		branches: make(map[string]*Run),
 	}
 	for _, r := range runs {
 		x.ids[r.ID] = r
 		for _, name := range []string{r.Version, r.Tag} {
-			if q := x.names[name]; name != "" && (q == nil || better(r, q)) {
+			if name == "" {
+				continue
+			}
+			x.named[name] = append(x.named[name], r)
+			if q := x.names[name]; q == nil || better(r, q) {
 				x.names[name] = r
 			}
 		}
@@ -165,23 +189,53 @@ func (x *refIndex) resolve(ref string) *Run {
 	if ref == "latest" {
 		return x.latest
 	}
-	best := x.names[ref]
-	hash := strings.ToLower(ref)
-	if len(hash) >= 7 && strings.Trim(hash, "0123456789abcdef") == "" {
-		i, _ := slices.BinarySearchFunc(x.commits, hash, func(r *Run, h string) int { return strings.Compare(r.Commit, h) })
-		for _, r := range x.commits[i:] {
-			if !strings.HasPrefix(r.Commit, hash) {
-				break
-			}
-			if best == nil || better(r, best) {
-				best = r
-			}
-		}
-	}
-	if best != nil {
-		return best
+	if r := x.fixed(ref); r != nil {
+		return r
 	}
 	return x.branches[ref]
+}
+
+// fixed returns the best run whose version, tag or commit ref names, or nil.
+func (x *refIndex) fixed(ref string) *Run {
+	best := x.names[ref]
+	x.eachCommit(ref, func(r *Run) {
+		if best == nil || better(r, best) {
+			best = r
+		}
+	})
+	return best
+}
+
+// first returns the earliest run whose version, tag or commit ref names,
+// among those with results when any has them, or nil.
+func (x *refIndex) first(ref string) *Run {
+	var first *Run
+	pick := func(r *Run) {
+		if first == nil || earlier(r, first) {
+			first = r
+		}
+	}
+	for _, r := range x.named[ref] {
+		pick(r)
+	}
+	x.eachCommit(ref, pick)
+	return first
+}
+
+// eachCommit calls f with every run whose commit starts with ref, a hash of
+// seven hex digits or more.
+func (x *refIndex) eachCommit(ref string, f func(*Run)) {
+	hash := strings.ToLower(ref)
+	if len(hash) < 7 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return
+	}
+	i, _ := slices.BinarySearchFunc(x.commits, hash, func(r *Run, h string) int { return strings.Compare(r.Commit, h) })
+	for _, r := range x.commits[i:] {
+		if !strings.HasPrefix(r.Commit, hash) {
+			return
+		}
+		f(r)
+	}
 }
 
 // newestFirst orders repositories by their newest run, newest first.

@@ -20,22 +20,36 @@ import (
 // read on first use and kept while the run is unchanged in the store.
 type Run struct {
 	*model.Run
-	// Ref is what URLs carry: the version of a release, the short commit
-	// otherwise, or the id when that would resolve to another run of its
-	// repository.
+	// Ref is the version of a release, the short commit otherwise, or the
+	// id when that would resolve to another run of its repository.
 	Ref string
+	// Address is what URLs carry: the version or short commit and the
+	// environment, "26.12.2.9@dc4942fac865", or the id when that would
+	// resolve to another run of its environment.
+	Address string
 	// Label is the version, or "<branch> @ <short commit>".
 	Label string
 	// Date is the release date of a release and the start time otherwise.
 	Date   time.Time
 	HasLog bool
-	// Host is the machine the run measured on, keyed as the Systems screen
-	// keys machines (Environment.Machine). A run compares only with runs on
-	// its own machine.
-	Host *Machine
+	// Host is the environment the run measured in. A run compares only with
+	// runs of its own environment.
+	Host *Host
 
 	repo *Repository
 	data *runData
+}
+
+// Host is an environment runs of a repository measured in.
+type Host struct {
+	// ID is model.Environment.ID.
+	ID string
+	// Env is the environment of its newest run, whose runner note, disk
+	// and kernel may differ from older runs'.
+	Env model.Environment
+	// First is the start of its earliest run.
+	First time.Time
+	last  time.Time
 }
 
 // Repository returns the repository the run belongs to.
