@@ -143,6 +143,16 @@ func TestResolve(t *testing.T) {
 		t.Errorf("files of the newest commit %q, want c.go", info.Commits[0].Files)
 	}
 
+	// Run by its hash, the commit of v0.2.0-stable compares with the release
+	// before it, not with the release of the same commit.
+	info, err = Resolve(ctx, dir, third, pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Parent == nil || info.Parent.Tag != "v0.1.0" {
+		t.Errorf("%s: parent %+v, want v0.1.0", third, info.Parent)
+	}
+
 	info, err = Resolve(ctx, dir, "main", pattern)
 	if err != nil {
 		t.Fatal(err)

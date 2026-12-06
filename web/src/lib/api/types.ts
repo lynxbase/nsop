@@ -92,7 +92,11 @@ export interface RunSummary extends RunRef {
 	benchmarks: number;
 	/** Benchmarks the runner found; larger than benchmarks for a partial run. */
 	benchmarksExpected: number;
-	/** The run the summary compares with: the release before a release, the night before a nightly. */
+	/**
+	 * The run the summary compares with: the release before a release, the
+	 * night before a nightly, and for a commit run the newest release at an
+	 * earlier commit, never a release of its own commit.
+	 */
 	previous: RunRef | null;
 	/** Geomean sec/op change against previous, in percent; null when there is nothing to compare. */
 	geomeanPct: number | null;

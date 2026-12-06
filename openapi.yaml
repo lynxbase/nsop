@@ -106,9 +106,11 @@ info:
     Each run with results is compared with its **previous** run of the same
     repository: for a release, the release before it by release date; for a
     nightly, the nightly of the newest earlier commit on the same branch, or its
-    parent release when there is none; for a commit run, its parent release (the
-    newest release among the ancestors of its commit). Only runs with results
-    count. Every `delta`, `faster`, `slower` and `geomeanPct` of a run, and the
+    parent release when there is none; for a commit run, its parent release: the
+    newest release at an earlier commit, an ancestor of its own. A release at the
+    commit run's own commit is never its previous run, since comparing a commit
+    with itself would measure only noise; the commit run of a release's commit
+    is compared with the release before it. Only runs with results count. Every `delta`, `faster`, `slower` and `geomeanPct` of a run, and the
     `is:slower` and `is:faster` search filters, are against this previous run.
 
     The **history** of a run is the releases of its repository up to it, oldest
@@ -3137,7 +3139,7 @@ components:
               minimum: 0
               description: Benchmarks the runner found; larger than `benchmarks` for a partial run.
             previous:
-              description: The run this one is compared with (see "Previous run, history and commit ranges"); null when there is none.
+              description: The run this one is compared with (see "Previous run, history and commit ranges"; for a commit run, the newest release at an earlier commit, never a release of its own commit); null when there is none.
               oneOf:
                 - $ref: '#/components/schemas/RunRef'
                 - type: 'null'
@@ -3165,7 +3167,7 @@ components:
         run:
           $ref: '#/components/schemas/RunMeta'
         previous:
-          description: The run this one is compared with; null when there is none.
+          description: The run this one is compared with (see "Previous run, history and commit ranges"; for a commit run, the newest release at an earlier commit, never a release of its own commit); null when there is none.
           oneOf:
             - $ref: '#/components/schemas/RunRef'
             - type: 'null'
@@ -3542,7 +3544,7 @@ components:
         run:
           $ref: '#/components/schemas/RunRef'
         previous:
-          description: The run's previous run; null when there is none.
+          description: The run's previous run (see "Previous run, history and commit ranges"; for a commit run, the newest release at an earlier commit, never a release of its own commit); null when there is none.
           oneOf:
             - $ref: '#/components/schemas/RunRef'
             - type: 'null'

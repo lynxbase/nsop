@@ -207,7 +207,8 @@ to its id. Two repositories can both have a `0.9.0` and a `main`.
 - Releases are ordered by release date. The **previous** run of a release is the
   release before it; of a nightly, the nightly of the newest earlier commit on
   the same branch, or its parent release when there is none; of a commit run,
-  the newest release among its ancestors (its `parent`).
+  the newest release among its ancestors (its `parent`), at an earlier commit:
+  a release at the run's own commit would measure only noise against it.
 - Runs with status `queued`, `running` or `failed` have no results; they are
   listed but are never a previous run or a point in a history.
 
