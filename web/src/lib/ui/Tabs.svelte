@@ -128,7 +128,7 @@
 />
 
 <nav aria-label={label}>
-	{#each tabs as t (t.key)}
+	{#each tabs as t, i (i)}
 		{@const on = isOn(t)}
 		{#if t.menu}
 			<button
@@ -179,7 +179,7 @@
 			if (to && !menu?.contains(to) && !open?.button.contains(to)) close();
 		}}
 	>
-		{#each open.tab.menu as m (m.key)}
+		{#each open.tab.menu as m, i (i)}
 			<a
 				href={href(m)}
 				class="m"

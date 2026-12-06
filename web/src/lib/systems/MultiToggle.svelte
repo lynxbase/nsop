@@ -40,7 +40,7 @@
 	>
 		All
 	</a>
-	{#each options as o (o.value)}
+	{#each options as o, i (i)}
 		{@const on = value.includes(o.value)}
 		<a
 			class="tg"

@@ -128,7 +128,7 @@
 		{#if figures.length > 0}
 			<MetaItem label="Suites">
 				<span class="figures-list">
-					{#each figures as f (f.suite + ' ' + f.scale)}
+					{#each figures as f, i (i)}
 						<a class:muted-link={f.state === 'other-environment'} href={figureHref(f)}>
 							{figureText(f)}
 						</a>

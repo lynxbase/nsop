@@ -190,7 +190,7 @@
 				onkeydown={onListKeydown}
 				{@attach containWheel}
 			>
-				{#each items as item, i (key(item))}
+				{#each items as item, i (i)}
 					{@const selected = key(item) === value}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div

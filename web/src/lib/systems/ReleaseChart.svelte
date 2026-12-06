@@ -101,7 +101,7 @@
 
 <div bind:clientWidth={columnWidth}>
 	<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label={label}>
-		{#each ticks as t (t)}
+		{#each ticks as t, i (i)}
 			<line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke="#f1f3f4"></line>
 			<text x="38" y={y(t) + 3} text-anchor="end" class="mono" fill="#5f6368">{tick(t)}</text>
 		{/each}
@@ -132,7 +132,7 @@
 			stroke="#1967d2"
 			stroke-width="1.5"
 		></polyline>
-		{#each points as p, i (p.label)}
+		{#each points as p, i (i)}
 			<circle cx={xs[i]} cy={y(p.value)} r="3" fill="#1967d2"></circle>
 			<!-- The first value starts at its point, clear of the axis labels. -->
 			<text

@@ -301,7 +301,7 @@
 								all {g.count}{g.repositories ? ` in ${g.repositories} repositories` : ''}
 							</a>
 						</div>
-						{#each g.rows as row, ri (row.key)}
+						{#each g.rows as row, ri (ri)}
 							<ResultRow
 								{row}
 								option

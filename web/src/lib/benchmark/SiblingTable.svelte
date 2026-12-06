@@ -74,7 +74,7 @@
 				<th>ns/op</th>
 				<th>±</th>
 				{#if hasThroughput}<th>MB/s</th>{/if}
-				{#each customColumns as c (c.unit)}<th>{c.unit}</th>{/each}
+				{#each customColumns as c, j (j)}<th>{c.unit}</th>{/each}
 				<th>B/op</th>
 				<th>allocs/op</th>
 				{#if detail.previous}<th>vs {detail.previous.label}</th><th>p</th>{/if}
@@ -102,7 +102,7 @@
 					{#if hasThroughput}
 						<td>{r.bytesPerSec === null ? '' : formatMBPerSec(r.bytesPerSec)}</td>
 					{/if}
-					{#each customColumns as c (c.unit)}<td>{c.cells[i]}</td>{/each}
+					{#each customColumns as c, j (j)}<td>{c.cells[i]}</td>{/each}
 					<td>{r.bytesPerOp === null ? '' : formatPlain(r.bytesPerOp)}</td>
 					<td>{r.allocsPerOp === null ? '' : formatPlain(r.allocsPerOp)}</td>
 					{#if detail.previous}

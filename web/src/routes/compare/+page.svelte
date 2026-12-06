@@ -681,7 +681,7 @@
 
 {#if data && current && !error && !sameRun}
 	{@const d = data}
-	{#each [{ refs: d.onlyBase, run: d.base }, { refs: d.onlyHead, run: d.head }] as only (only.run.id)}
+	{#each [{ refs: d.onlyBase, run: d.base }, { refs: d.onlyHead, run: d.head }] as only, i (i)}
 		{#if only.refs.length > 0}
 			<details class="only">
 				<summary>
@@ -717,7 +717,7 @@
 		<div class="foot nocommits">No commits between these runs.</div>
 	{:else}
 		<div class="commits">
-			{#each listedCommits as c (c.sha)}
+			{#each listedCommits as c, i (i)}
 				<div class="commit">
 					{#if c.url}<a class="m sha" href={c.url}>{c.short}</a>{:else}<span class="m sha">
 							{c.short}
@@ -739,7 +739,7 @@
 					</button>
 				</div>
 				{#if othersOpen}
-					{#each otherCommits as c (c.sha)}
+					{#each otherCommits as c, i (i)}
 						<div class="commit">
 							{#if c.url}<a class="m sha" href={c.url}>{c.short}</a>{:else}<span class="m sha">
 									{c.short}

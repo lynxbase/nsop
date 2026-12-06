@@ -559,7 +559,7 @@
 							</td>
 						{/each}
 					</tr>
-					{#each queries as q (q.key)}
+					{#each queries as q, i (i)}
 						<tr>
 							<td class="l rl">
 								<a href={queryUrl(suite.key, q.key, queryParams)} title={q.title}>{q.label}</a>

@@ -68,7 +68,7 @@
 		{/if}
 		{#if detail.measures.length > 0}
 			<MetaItem label="Measures">
-				{#each detail.measures as f, i (f.name)}
+				{#each detail.measures as f, i (i)}
 					{#if i > 0}{' → '}{/if}{#if f.link?.url}<a class="m" href={f.link.url} title={f.name}>
 							{functionName(f.short)}
 						</a>{:else}<span class="m" title={f.name}>{functionName(f.short)}</span>{/if}
@@ -129,7 +129,7 @@
 					<span class="muted">allocs/op</span>
 				</span>
 			{/if}
-			{#each custom as c (c.unit)}
+			{#each custom as c, i (i)}
 				{@const m = metricOf(c.unit)}
 				<span>
 					<span class="m mid">{formatValue(c.median, { ...m, suffix: '' })}</span>

@@ -147,13 +147,13 @@
 
 <div class="chart" bind:clientWidth={boxWidth}>
 	<svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-label={label}>
-		{#each yTicks as t, i (t)}
+		{#each yTicks as t, i (i)}
 			<line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke="#f1f3f4"></line>
 			<text x={left - 6} y={y(t) + 4} text-anchor="end" class="mono" fill="#5f6368">
 				{yLabels[i]}
 			</text>
 		{/each}
-		{#each stepMarks as s (s.at)}
+		{#each stepMarks as s, i (i)}
 			<line x1={s.x} x2={s.x} y1={top} y2={zeroY} stroke="#5f6368" stroke-dasharray="3 3">
 				<title>{s.title}</title>
 			</line>
@@ -175,7 +175,7 @@
 		{#each segments as pts, i (i)}
 			<polyline points={pts} fill="none" stroke="#1967d2" stroke-width="1.5"></polyline>
 		{/each}
-		{#each points as p, i (p.run.id)}
+		{#each points as p, i (i)}
 			{#if p.value}
 				{@const px = x(i)}
 				<line x1={px} x2={px} y1={y(p.value.lo)} y2={y(p.value.hi)} stroke="#1967d2"></line>

@@ -71,7 +71,7 @@
 
 <div bind:clientWidth={boxWidth}>
 	<svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-label={label}>
-		{#each xTicks as t, i (t)}
+		{#each xTicks as t, i (i)}
 			<line x1={x(t)} x2={x(t)} y1={top} y2={axisY} stroke="#f1f3f4"></line>
 			{#if shown[i]}
 				<text x={x(t)} y={labelY} text-anchor="middle" fill="#5f6368">
@@ -79,7 +79,7 @@
 				</text>
 			{/if}
 		{/each}
-		{#each rows as r, i (r.label)}
+		{#each rows as r, i (i)}
 			{@const cy = rowY(i)}
 			<text x={left - 16} y={cy + 4} text-anchor="end" fill="#202124">{r.label}</text>
 			{#each r.values as v, j (j)}

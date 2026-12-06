@@ -154,7 +154,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each load.data.lines as l (l.n)}
+					{#each load.data.lines as l, i (i)}
 						{@const href = lineUrl(link.url, l.n)}
 						<tr data-n={l.n} style={tint(l.cum)}>
 							<td class="muted">{fmt(l.flat)}</td>

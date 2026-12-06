@@ -145,7 +145,7 @@
 								{@const shown = b.custom.slice(0, customShown)}
 								<!-- "+N" shares the last metric's unbreakable span, so it never wraps alone. -->
 								<td class="l wrap">
-									{#each shown as c, i (c.unit)}
+									{#each shown as c, i (i)}
 										{@const t = customText(c)}
 										{@const last = i === shown.length - 1}
 										{#if i > 0}{' '}{/if}<span class="metric">

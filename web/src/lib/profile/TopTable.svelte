@@ -110,7 +110,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each shown as f, i (f.name)}
+			{#each shown as f, i (i)}
 				{@const go = f.origin === 'std' ? goVersion(f.link?.url ?? null) : null}
 				<tr class:picked={f.name === selected}>
 					{#if diff}

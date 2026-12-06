@@ -349,7 +349,7 @@
 {:else}
 	{#if view.texts.length > 0}
 		<div class="langs" role="group" aria-label="Query languages shown">
-			{#each toggles as key (key)}
+			{#each toggles as key, i (i)}
 				{@const on = langs.includes(key)}
 				<a
 					class="tg"
@@ -373,7 +373,7 @@
 			{/if}
 		</div>
 		<div class="texts">
-			{#each langs as key (key)}
+			{#each langs as key, i (i)}
 				{@const t = view.texts.find((t) => t.system === key)}
 				{#if t}
 					<div class="text">
@@ -456,7 +456,7 @@
 					<h2>{ownName} on {query.label} by version</h2>
 					<span class="note">{chart.note}</span>
 					<div class="spacer"></div>
-					{#each seriesOptions as o (o.value)}
+					{#each seriesOptions as o, i (i)}
 						<button
 							type="button"
 							class="tg"
@@ -490,7 +490,7 @@
 					</div>
 					{#if stages.length > 0}
 						<div class="stages">
-							{#each stages as st, i (st.label)}
+							{#each stages as st, i (i)}
 								<div
 									style:width="{st.pct}%"
 									style:background={stageColor(i, stages.length)}

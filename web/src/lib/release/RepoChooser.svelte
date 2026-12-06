@@ -197,7 +197,7 @@
 		onclick={() => input.focus()}
 	>
 		<div class="chips">
-			{#each inUse ? chosen : chosen.slice(0, 1) as r (r.slug)}
+			{#each inUse ? chosen : chosen.slice(0, 1) as r, i (i)}
 				<span class="chip m">
 					{r.slug}
 					<button
@@ -283,7 +283,7 @@
 						<button type="button" class="btn clear" onclick={() => onchange([])}>Clear</button>
 					</div>
 				{/if}
-				{#each rows as r, i (r.slug)}
+				{#each rows as r, i (i)}
 					{@const on = i < chosen.length}
 					{@const at = on || query === '' ? -1 : r.slug.toLowerCase().indexOf(query)}
 					{#if i === chosen.length}

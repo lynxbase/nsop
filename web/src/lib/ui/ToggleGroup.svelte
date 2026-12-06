@@ -61,7 +61,7 @@
 </script>
 
 <span class="group" class:wrap role="group" aria-label={label}>
-	{#each options as o (o.value)}
+	{#each options as o, i (i)}
 		{@const on = o.value === value}
 		{#if o.disabled}
 			<button type="button" class="tg off" class:small aria-disabled="true" title={o.disabled}>

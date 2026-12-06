@@ -184,7 +184,7 @@
 				{/if}
 			</h2>
 			{#if open}
-				{#each g.rows as row (row.key)}
+				{#each g.rows as row, i (i)}
 					<div class="item"><ResultRow {row} inset={16} /></div>
 				{:else}
 					<div class="none">No {scopeLabels[g.key].toLowerCase()} match.</div>
