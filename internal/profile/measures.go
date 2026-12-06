@@ -2,6 +2,7 @@ package profile
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/lynxbase/nsop/internal/model"
@@ -82,7 +83,8 @@ func (t *Tree) Chain() []int {
 // _test.go files, such as helpers that run the loop, and functions under a
 // path element internal/benchdata, testdata, testutil or benchutil
 // (helperDirs), such as data generators, are passed through but never part
-// of the chain.
+// of the chain. So is a function the chain holds already, which a recursive
+// call repeats.
 func (t *Tree) chain(n *Node) []int {
 	var chain []int
 	for len(chain) < maxMeasures && len(n.C) > 0 {
@@ -91,7 +93,7 @@ func (t *Tree) chain(n *Node) []int {
 		if f.Origin != OriginRepo || 2*c.V < n.V {
 			break
 		}
-		if !strings.HasSuffix(f.File, "_test.go") && !inHelperDir(f.File) {
+		if !strings.HasSuffix(f.File, "_test.go") && !inHelperDir(f.File) && !slices.Contains(chain, c.F) {
 			chain = append(chain, c.F)
 		}
 		n = c

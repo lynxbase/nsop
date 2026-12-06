@@ -71,6 +71,27 @@ func TestMeasuresPassesHelperDirs(t *testing.T) {
 	}
 }
 
+// A recursive function is in the chain once, and the chain goes on below
+// its recursive calls.
+func TestMeasuresRecursion(t *testing.T) {
+	const pkg = module + "/a"
+	f := newFakeProfile("cpu", "nanoseconds")
+	for _, name := range []string{"testing.(*B).runN", pkg + ".BenchmarkX", pkg + ".Optimize", pkg + ".prune", pkg + ".scan"} {
+		f.fn(name, "", 1)
+	}
+	loc := func(name string) *profile.Location { return f.loc(name + ":1") }
+	runN, bench, optimize, prune, scan := loc("testing.(*B).runN"), loc(pkg+".BenchmarkX"), loc(pkg+".Optimize"), loc(pkg+".prune"), loc(pkg+".scan")
+	f.sample(80, scan, prune, prune, prune, optimize, bench, runN)
+	f.sample(20, prune, prune, optimize, bench, runN)
+	tr, err := f.parse(t).Tree(CPU)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := shorts(tr, tr.Measures("BenchmarkX", pkg)), []string{"a.Optimize", "a.prune", "a.scan"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("measures %v, want %v", got, want)
+	}
+}
+
 func shorts(tr *Tree, chain []int) []string {
 	var s []string
 	for _, i := range chain {
