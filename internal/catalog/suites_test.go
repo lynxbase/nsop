@@ -1,13 +1,22 @@
 package catalog
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	pprof "github.com/google/pprof/profile"
+
 	"github.com/lynxbase/nsop/internal/model"
+	"github.com/lynxbase/nsop/internal/profile"
+	"github.com/lynxbase/nsop/internal/store"
 	"github.com/lynxbase/nsop/internal/suite"
 )
 
@@ -221,6 +230,55 @@ func BenchmarkSuiteView(b *testing.B) {
 	for b.Loop() {
 		if _, err := st.View(f, opt); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// TestResultProfileModule reads a query profile of a result first without
+// the module of its repository, as before a run of its revision is stored,
+// then with it.
+func TestResultProfileModule(t *testing.T) {
+	fn := &pprof.Function{ID: 1, Name: "example.com/m/pkg/a.match", Filename: "example.com/m/pkg/a/a.go"}
+	loc := &pprof.Location{ID: 1, Line: []pprof.Line{{Function: fn, Line: 3}}}
+	p := &pprof.Profile{
+		SampleType: []*pprof.ValueType{{Type: "samples", Unit: "count"}, {Type: "cpu", Unit: "nanoseconds"}},
+		Function:   []*pprof.Function{fn}, Location: []*pprof.Location{loc},
+		Sample: []*pprof.Sample{{Location: []*pprof.Location{loc}, Value: []int64{1, 10_000_000}}},
+	}
+	var buf bytes.Buffer
+	if err := p.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "files", "q1.cpu.pprof"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "20261205-jsonbench-lynxdb-1000m-00000000"
+	if err := st.AddResult(id, dir, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	cat, err := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &SuiteResult{ID: id}
+	for _, c := range []struct {
+		module string
+		want   profile.Origin
+	}{{"", profile.OriginDep}, {"example.com/m", profile.OriginRepo}} {
+		tree, err := cat.ResultTree(r, "files/q1.cpu.pprof", c.module, profile.CPU)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tree.Functions[0].Origin; got != c.want {
+			t.Errorf("module %q: origin %s, want %s", c.module, got, c.want)
 		}
 	}
 }
