@@ -41,8 +41,8 @@ type Server struct {
 	cat *catalog.Catalog
 	log *slog.Logger
 	imp *importer.Importer
-	// uploadToken is the bearer token of POST /runs; uploads are off when
-	// it is empty.
+	// uploadToken is the bearer token of POST /runs and POST
+	// /suites/results; uploads are off when it is empty.
 	uploadToken string
 	// etagSalt makes ETags of one process differ from those of another,
 	// whose responses may have another shape.
@@ -54,7 +54,7 @@ type Server struct {
 }
 
 // New returns the server over cat, which reads st. uploadToken enables
-// POST /api/v1/runs when it is not empty.
+// POST /api/v1/runs and POST /api/v1/suites/results when it is not empty.
 func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken string) *Server {
 	s := &Server{
 		cat:         cat,
@@ -91,6 +91,7 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	get("/search", s.search)
 	get("/openapi.yaml", s.openAPI)
 	route(http.MethodPost, "/runs", s.handle(s.upload))
+	route(http.MethodPost, "/suites/results", s.handle(s.uploadResult))
 	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
 		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
 	}))

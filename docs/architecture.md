@@ -279,6 +279,7 @@ its repository's slug in `repo`.
 | `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
 | `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
 | `GET /api/v1/openapi.yaml` | `application/yaml`: the description of this API |
+| `POST /api/v1/suites/results` | stores a suite result directory (`application/gzip` tar) as [suites.md](suites.md#run-a-suite) describes; same token and limits |
 
 `results.json` and `run.json` are the store's files as they are, byte for
 byte, not a shape of the API: their format is the store layout of
@@ -354,7 +355,7 @@ internal/stats      medians, intervals, comparisons, geomeans, benchstat text
 internal/profile    .pprof → call tree, functions, per-line source, diff, function index
 internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
-internal/suite      suite formats: nsop.yaml, result.json, suite.json; environment identity, matching, imports
+internal/suite      suite formats: nsop.yaml, result.json, suite.json; matching, imports, result IDs and slots
 internal/runner     the micro runner
 internal/importer   bundle → store: validation, source blobs, derived files, reindex
 internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, caches

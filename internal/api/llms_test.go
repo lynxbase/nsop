@@ -55,8 +55,8 @@ var llmsStatus = regexp.MustCompile(`-> (\d{3})`)
 
 // TestLLMsPaths requests every server path that llms.txt names, with the
 // examples mapped to the fixture, and expects 200 unless the line says
-// otherwise. Site pages are checked through the API call that loads their
-// data.
+// otherwise. A path after POST is an upload, which TestOpenAPIResponses
+// sends. Site pages are checked through the API call that loads their data.
 func TestLLMsPaths(t *testing.T) {
 	srv := llmsServer(t)
 	replacer := strings.NewReplacer(llmsExamples...)
@@ -66,11 +66,13 @@ func TestLLMsPaths(t *testing.T) {
 		if m := llmsStatus.FindStringSubmatch(line); m != nil {
 			want, _ = strconv.Atoi(m[1])
 		}
-		for _, m := range llmsPath.FindAllStringSubmatch(line, -1) {
-			written := m[1]
-			switch written {
-			case Prefix:
+		for _, m := range llmsPath.FindAllStringSubmatchIndex(line, -1) {
+			written := line[m[2]:m[3]]
+			switch {
+			case written == Prefix:
 				continue // the prefix itself, not a request
+			case strings.HasSuffix(strings.TrimRight(line[:m[2]], "`"), "POST "):
+				continue
 			}
 			p := replacer.Replace(written)
 			if strings.ContainsAny(p, "{}") {

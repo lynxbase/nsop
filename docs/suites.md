@@ -7,9 +7,10 @@ matching of a result with a run, and the importers of ClickBench and
 JSONBench results, tested against the files in
 [suites/examples](suites/examples/); the environment that `nsop run` records,
 `nsop env`, and the environment of a run in the API; the `suites/` directory
-of the store, with `nsop sync`. The `nsop suite` commands, the suite
-endpoints of the API and the screens are not implemented yet, and their
-output below is what they are to print.
+of the store, with `nsop sync`; `nsop suite import`, `list` and `check`, and
+`POST /api/v1/suites/results`. `nsop suite run`, the other suite endpoints of
+the API and the screens are not implemented yet, and their output below is
+what they are to print.
 The web app already hides everything about suites, since no store has suite
 results; its Systems and Query screens draw from fixture data only in the
 dev server started with `VITE_SUITES_FIXTURE=1`.
@@ -240,8 +241,12 @@ tar -czf - -C ./result . | curl --data-binary @- \
 ```
 
 Uploads use their own endpoint, with the token and the size limit of run
-uploads: the archive holds a result directory, not a run bundle, and the path
-says which.
+uploads: the archive holds a result directory, at its top level or in one
+directory, not a run bundle, and the path says which. The answer is
+`201 {"id": "...", "stored": true}`, or `200` with `"stored": false` when the
+store holds the same result already; a result whose slot holds another of the
+same date is refused with `409`, which `nsop suite import --replace` resolves,
+and an invalid one with `400` and its problems.
 
 ## Bring in other systems' results
 
@@ -673,8 +678,9 @@ the Systems screen, each other system shows the newest result at the scale
 and machine, whatever its version.
 
 `nsop suite import` refuses a result whose slot already holds one of the
-same date, and says so; `--replace` deletes that one first. That is how a
-wrong import is corrected, and the only way nsop deletes a result.
+same date, and says so; with `--replace` it stores the new result and then
+deletes the old one. That is how a wrong import is corrected, and the only
+way nsop deletes a result.
 
 ### Store layout
 
@@ -710,7 +716,7 @@ The rules of runs apply:
 | Complete results | A result is present when its `result.json` exists. Writers write it last; readers skip a directory without it |
 | Writing to a directory | Under a dot name in `suites/`, then renamed into place, replacing an incomplete result of that ID |
 | Writing to a bucket | The files of an incomplete result of that ID deleted, then every other file, then `result.json`, each whole (one PUT or a completed multipart upload) |
-| Write once | No file of a result is rewritten. A result is replaced only by `--replace`, which deletes its `result.json` first and its other files after |
+| Write once | No file of a result is rewritten. A result is replaced only by `--replace`, which stores the new result and then deletes the old one, its `result.json` first |
 | `changes.txt` | Rewritten after every result written or deleted, so a server over a bucket notices it with one HEAD request |
 | Change detection | On disk, the token covers every complete result and the version of its `result.json`; a store without results has the token it had before suites. A bucket without `changes.txt` is listed, one request per thousand files of `suites/` |
 | `nsop sync` | Copies, after the blobs and runs, every complete result that the target lacks or has without `result.json`, `result.json` last; files are compared by size, as they are written once, and a result the target has complete is skipped whole. `--result <id>`, repeated, limits the copy, as `--run` limits runs; with only `--result`, no run or blob is copied. Sync never deletes |
@@ -753,17 +759,33 @@ or nothing was stored.
 | Flag | Meaning | Default |
 |---|---|---|
 | `--data` | The store | required |
-| `--format` | `nsop`, `clickbench` or `jsonbench` | `nsop` for a directory; a file is recognized by its fields |
+| `--format` | `nsop`, `clickbench` or `jsonbench` | `nsop` for a directory; a file is recognized by its fields: `schema` is nsop's; `dataset_size`, `num_loaded_documents` or `retains_structure` JSONBench's; `system` with `result` or `error` ClickBench's |
 | `--repo` | Repository slug the results join | the `repository` of nsop results; required for the others |
-| `--suite`, `--system`, `--system-version`, `--scale` | Override what the file says or implies | from the file |
+| `--suite`, `--system`, `--system-version` | Override what the file says or implies | from the file |
+| `--scale` | Overrides the scale: a key such as `1000m`, which is 1,000,000,000 rows, or `key=rows` | from the file |
 | `--query-keys` | Names of the file's queries, in order | the declared queries, else `q1` to `qN` |
 | `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
 | `--commit`, `--tag` | Make the result one of the own system at that revision | none |
-| `--env-from-run <ref>` | Record the environment of that run of the store as the result's | none |
-| `--replace` | Delete a result of the same slot and date first | off |
+| `--env-from-run <ref>` | Record the environment of the newest complete run of the store with that id, tag or version as the result's | none |
+| `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
 
-A directory is a result directory as `nsop suite run --out` writes it. A file
-is converted and stored with the original next to it. `--commit`, `--tag`
+A directory is a result directory as `nsop suite run --out` writes it: it
+holds `result.json` and may hold `suite.json`, `log.txt`, `original.json`
+and `files/`, and every file the result names must be in it. A file of nsop's
+format is stored as it is; a ClickBench or JSONBench file is converted and
+stored with the original next to it. The flags that override apply to every
+format. `nsop suite import` prints a line per result and exits 1 when one was
+not imported:
+
+```
+$ nsop suite import --data ./data ./result
+nsop: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge, 2026-12-05: ok, 5 queries
+nsop: stored 20261205-jsonbench-lynxdb-1000m-fc37cc5e in ./data
+$ nsop suite import --data ./data ./result
+nsop: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge, 2026-12-05: ok, 5 queries
+nsop: 20261205-jsonbench-lynxdb-1000m-fc37cc5e is stored already in ./data; skipped
+```
+ `--commit`, `--tag`
 and `--env-from-run` are how an operator says by hand what a result belongs
 to; matching still requires all of repository, revision and environment.
 
@@ -780,8 +802,16 @@ lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38           m6i.8xlarge  20
 
 `nsop suite check [--repo <dir>] [<result.json>...]` validates the
 declaration of the repository at `--repo` (default the current directory)
-with its texts, or the result files given, and prints every problem with its
-field path. `nsop env [--machine-type] [--env-name] [--runner-note] [--disk] [--json]`
+with its texts, or the result files given, prints every problem with its
+field path, and exits 1 when there is one:
+
+```
+$ nsop suite check results/*/result.json
+results/clickhouse-25.11/result.json: clickhouse 25.11 on jsonbench 1000m, m6i.8xlarge: ok, 5 queries
+results/lynxdb-26.12.2.9/result.json: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge: ok, 5 queries
+```
+
+ `nsop env [--machine-type] [--env-name] [--runner-note] [--disk] [--json]`
 prints the environment as `nsop run` and `nsop suite run` would record it.
 
 ### API
@@ -1157,11 +1187,9 @@ Each step ships on its own and leaves the site working.
 2. Store results (done). `suites/` in the store: list, read, write with
    `result.json` last, delete for `--replace`, change token, sync with
    `--result`.
-3. Import, list and check. `nsop suite import`, `nsop suite list`,
+3. Import, list and check (done). `nsop suite import`, `nsop suite list`,
    `nsop suite check`, the result ID, format detection, slots and
-   `--replace`, and `POST /api/v1/suites/results`. Files:
-   `cmd/nsop/suite.go`, `cmd/nsop/main.go`, `internal/suite/store.go`,
-   `internal/api/server.go`, `internal/api/suites.go`, `README.md`.
+   `--replace`, and `POST /api/v1/suites/results`.
 4. Run a suite. `nsop suite run`: checkout as `nsop run` does, the harness
    protocol with process group, timeout and log, the assembly and validation
    of the result, `suite.json`. Files: `internal/suite/harness.go`, the

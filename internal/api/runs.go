@@ -668,8 +668,8 @@ type uploaded struct {
 	Benchmarks int    `json:"benchmarks"`
 }
 
-// upload imports a bundle sent as a gzipped tar archive.
-func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
+// authorizeUpload checks the bearer token of an upload.
+func (s *Server) authorizeUpload(w http.ResponseWriter, r *http.Request) error {
 	if s.uploadToken == "" {
 		return notFound("uploads are off")
 	}
@@ -677,6 +677,14 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(s.uploadToken)) != 1 {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="nsop"`)
 		return &httpError{http.StatusUnauthorized, "missing or wrong bearer token"}
+	}
+	return nil
+}
+
+// upload imports a bundle sent as a gzipped tar archive.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
+	if err := s.authorizeUpload(w, r); err != nil {
+		return err
 	}
 	// The importer reports a cut stream as an invalid archive; a body that
 	// used up the limit was cut here.

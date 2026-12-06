@@ -139,6 +139,8 @@ nsop sync ./data s3://bucket/nsop
 
 The upload (POST `/api/v1/runs`) takes a gzipped tar of the bundle, at most 1 GiB unpacked. It answers 201 with `{"run": {...}, "benchmarks": 138}`, 401 for a missing or wrong token, 400 for an invalid bundle, 413 when too large, and 404 when the server was started without `NSOP_UPLOAD_TOKEN`. Uploading the same run id again replaces that run. The new run is visible at once. A typical CI job runs on a fixed machine on a release tag (kind `release` is detected) and on a nightly schedule (`--kind nightly`), and uploads with a token kept as a secret.
 
+A suite result directory uploads the same way to POST `/api/v1/suites/results`, with the same token and limits. It answers 201 with `{"id": "20261205-jsonbench-lynxdb-1000m-fc37cc5e", "stored": true}`, 200 with `"stored": false` when the store holds the same result already, 409 when it holds another result of the same repository, suite, scale, system, environment, revision and date (`nsop suite import --replace` on the store replaces it), and 400, 401, 404 and 413 as for runs.
+
 ## The nsop CLI
 
 One binary, seven commands. A store argument is a directory or `s3://bucket/prefix` (options in the query: `?endpoint=https://host`, `region`, `path_style`, `profile`; credentials from the standard AWS environment and files, never in the location). `nsop <command> -h` prints every flag.

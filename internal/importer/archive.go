@@ -30,10 +30,10 @@ func (im *Importer) ImportArchive(r io.Reader) (*Imported, error) {
 		return nil, fmt.Errorf("import archive: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	if err := extract(r, dir); err != nil {
+	if err := Extract(r, dir); err != nil {
 		return nil, fmt.Errorf("import archive: %w", err)
 	}
-	bundle, err := bundleDir(dir)
+	bundle, err := TopDir(dir, store.RunFile)
 	if err != nil {
 		return nil, fmt.Errorf("import archive: %w", err)
 	}
@@ -44,7 +44,10 @@ func (im *Importer) ImportArchive(r io.Reader) (*Imported, error) {
 	return imp, nil
 }
 
-func extract(r io.Reader, dir string) error {
+// Extract writes the files of a gzip-compressed tar stream to the empty
+// directory dir, with the checks and limits of ImportArchive. A refused
+// archive returns an *InvalidBundleError.
+func Extract(r io.Reader, dir string) error {
 	invalid := func(format string, args ...any) error {
 		return &InvalidBundleError{[]string{fmt.Sprintf(format, args...)}}
 	}
@@ -115,10 +118,11 @@ func extractFile(root *os.Root, name string, r io.Reader, size int64) error {
 	return err
 }
 
-// bundleDir returns dir when it holds run.json, or its only entry when that
-// is a directory.
-func bundleDir(dir string) (string, error) {
-	if _, err := os.Stat(filepath.Join(dir, store.RunFile)); err == nil {
+// TopDir returns dir when it holds the file name, or its only entry when
+// that is a directory: an archive holds a directory's files at its top
+// level or inside one directory.
+func TopDir(dir, name string) (string, error) {
+	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 		return dir, nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -128,5 +132,5 @@ func bundleDir(dir string) (string, error) {
 	if len(entries) == 1 && entries[0].IsDir() {
 		return filepath.Join(dir, entries[0].Name()), nil
 	}
-	return "", &InvalidBundleError{[]string{fmt.Sprintf("archive: no %s at the top level or in a single top-level directory", store.RunFile)}}
+	return "", &InvalidBundleError{[]string{fmt.Sprintf("archive: no %s at the top level or in a single top-level directory", name)}}
 }

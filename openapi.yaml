@@ -246,7 +246,7 @@ tags:
   - name: Search
     description: Search over benchmarks, profile functions and commits with a small query language.
   - name: Uploads
-    description: Import of run bundles from CI.
+    description: Import of run bundles and suite results from CI.
   - name: API description
     description: This document.
 paths:
@@ -2380,6 +2380,129 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
           description: A slug of the `repo` parameter names no repository, or the run of `in` or `in:` is not in the repositories in scope (message `unknown run "<ref>"`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /suites/results:
+    post:
+      operationId: uploadSuiteResult
+      tags: [Uploads]
+      summary: Upload a suite result
+      description: |
+        Stores one suite result directory, the directory that
+        `nsop suite run --out <dir>` writes, sent as a gzip-compressed tar
+        archive, with the token and the limits of `uploadRun`. The API serves
+        no suite results yet; `nsop suite list` lists what the store holds.
+
+        The archive holds the files of the result directory, either at its top
+        level or inside one top-level directory: `result.json` (required), and
+        optional `suite.json`, `log.txt`, `original.json` and `files/`. Every
+        file `result.json` names must be in the archive, and no other.
+        [docs/suites.md](https://github.com/lynxbase/nsop/blob/main/docs/suites.md#resultjson)
+        describes the files. A result is never replaced by an upload: one whose
+        repository, suite, scale, system, environment and revision match a
+        stored result of the same date is refused, and
+        `nsop suite import --replace` on the store replaces it.
+
+        ```sh
+        tar -czf - -C <result dir> . | curl --data-binary @- \
+          -H "Authorization: Bearer $NSOP_UPLOAD_TOKEN" -H "Content-Type: application/gzip" \
+          https://<host>/api/v1/suites/results
+        ```
+      security:
+        - uploadToken: []
+      requestBody:
+        required: true
+        description: The gzip-compressed tar archive of the result directory. The server does not check the `Content-Type` header.
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+              contentMediaType: application/gzip
+      responses:
+        '201':
+          description: The result was stored.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuiteUploadResponse'
+              examples:
+                stored:
+                  summary: A result of LynxDB on JSONBench
+                  value:
+                    id: "20261205-jsonbench-lynxdb-1000m-fc37cc5e"
+                    stored: true
+        '200':
+          description: The store holds this result already, byte for byte; nothing changed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuiteUploadResponse'
+              examples:
+                existed:
+                  summary: The same result uploaded again
+                  value:
+                    id: "20261205-jsonbench-lynxdb-1000m-fc37cc5e"
+                    stored: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: The body is not a gzip-compressed tar archive, the archive breaks a rule above, or the result is invalid. The message lists every problem, separated by `; `, each naming the file or the field of `result.json` it is about.
+        '401':
+          description: The `Authorization` header is missing or does not carry the upload token.
+          headers:
+            WWW-Authenticate:
+              description: Always `Bearer realm="nsop"`.
+              schema:
+                type: string
+                const: Bearer realm="nsop"
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                error_token:
+                  summary: The token is missing or wrong
+                  value:
+                    error: "missing or wrong bearer token"
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: Uploads are off because the server has no upload token (message `uploads are off`).
+        '409':
+          description: The store holds another result of the same repository, suite, scale, system, environment and revision with the same date.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                error_slot:
+                  summary: A result of the same slot and date is stored
+                  value:
+                    error: "slot taken: 20261205-jsonbench-lynxdb-1000m-fc37cc5e holds the result of lynxdb v26.12.2.9-stable for 2026-12-05; import it with nsop suite import --replace"
+        '413':
+          description: The body is larger than 1 GiB (1073741824 bytes).
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                error_too_large:
+                  summary: The body is too large
+                  value:
+                    error: "archive larger than 1073741824 bytes"
         '500':
           $ref: '#/components/responses/InternalError'
   /openapi.yaml:
@@ -4551,3 +4674,18 @@ components:
         benchmarks:
           type: integer
           description: Benchmarks with results in the run.
+    SuiteUploadResponse:
+      type: object
+      description: The suite result an upload stored or found.
+      required: [id, stored]
+      properties:
+        id:
+          type: string
+          description: |
+            The result's ID: its date without dashes, suite, system, scale and
+            the first 8 hex digits of the SHA-256 of `result.json` as stored.
+          pattern: '^[0-9]{8}-[a-z0-9-]+-[0-9a-f]{8}$'
+          examples: [20261205-jsonbench-lynxdb-1000m-fc37cc5e]
+        stored:
+          type: boolean
+          description: True when this call stored the result; false when the store held it already.

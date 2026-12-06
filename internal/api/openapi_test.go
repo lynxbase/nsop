@@ -162,6 +162,12 @@ func TestOpenAPIResponses(t *testing.T) {
 		{op: "uploadRun", method: "POST", path: "/runs", header: bearer, body: bundleArchive(t, commitBundle()), status: 201},
 		{op: "uploadRun", method: "POST", path: "/runs", header: bearer, body: []byte("not gzip"), status: 400},
 		{op: "uploadRun", method: "POST", path: "/runs", body: bundleArchive(t, commitBundle()), status: 401},
+		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", header: bearer, body: resultArchive(t, "", nil), status: 201},
+		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", header: bearer, body: resultArchive(t, "", nil), status: 200},
+		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", header: bearer,
+			body: resultArchive(t, "", resultWith(t, `"log": "log.txt"`, `"notes": "measured again", "log": "log.txt"`)), status: 409},
+		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", header: bearer, body: []byte("not gzip"), status: 400},
+		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", body: resultArchive(t, "", nil), status: 401},
 	}
 
 	tested := make(map[string]bool)
