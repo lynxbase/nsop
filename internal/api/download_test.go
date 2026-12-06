@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -49,6 +50,31 @@ func TestDownloadNamesRepository(t *testing.T) {
 		if got := resp.Header.Get("Content-Disposition"); got != want {
 			t.Errorf("Content-Disposition %q, want %q", got, want)
 		}
+	}
+}
+
+func TestBenchmarkRaw(t *testing.T) {
+	srv := testServer(t)
+	resp, err := http.Get(srv.URL + Prefix + "/runs/0.2.0/raw?pkg=pkg/a&name=BenchmarkWords")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	want := at(t, getJSON(t, srv, "/runs/0.2.0/benchmark?pkg=pkg/a&name=BenchmarkWords"), "output")
+	if resp.StatusCode != http.StatusOK || string(body) != want {
+		t.Errorf("raw of BenchmarkWords: %s %q, want the output %q", resp.Status, body, want)
+	}
+	if got := resp.Header.Get("Content-Disposition"); got != "attachment; filename=nsop-0.2.0-BenchmarkWords-raw.txt" {
+		t.Errorf("Content-Disposition %q", got)
+	}
+	resp, err = http.Get(srv.URL + Prefix + "/runs/0.2.0/raw?pkg=pkg/a&name=BenchmarkNope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("raw of an unknown benchmark: %s, want 404", resp.Status)
 	}
 }
 

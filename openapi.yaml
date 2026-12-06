@@ -1465,14 +1465,35 @@ paths:
     get:
       operationId: downloadRunOutput
       tags: [Runs]
-      summary: Download all go test output of a run
+      summary: Download the go test output of a run or of one benchmark
       description: |
         Returns the go test output of every go test call of the run, in the order
         the runner made them, as plain text (UTF-8). It is sent as the download
         `nsop-<ref>-raw.txt` unless `inline=1`. A run whose runner wrote no
         output files gives an empty body.
+
+        With `pkg` and `name` it returns the output of the go test call of that
+        one benchmark instead, the same text as `output` of `getBenchmark`,
+        sent as `nsop-<ref>-<benchmark>-raw.txt` with `/` in the name written
+        `__`. The two parameters go together.
       parameters:
         - $ref: '#/components/parameters/Ref'
+        - name: pkg
+          in: query
+          required: false
+          description: Package of one benchmark whose output to return, `.` for the root package; with `name`.
+          schema:
+            type: string
+            minLength: 1
+          example: .
+        - name: name
+          in: query
+          required: false
+          description: Name of that benchmark, without the `-<procs>` suffix; with `pkg`. Percent-encode it.
+          schema:
+            type: string
+            minLength: 1
+          example: BenchmarkCacheSet
         - $ref: '#/components/parameters/Inline'
         - $ref: '#/components/parameters/Repo'
         - $ref: '#/components/parameters/IfNoneMatch'
@@ -1498,9 +1519,16 @@ paths:
                 BenchmarkCacheGet-12    	 2540275	         8.843 ns/op	       0 B/op	       0 allocs/op
         '304':
           $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: Only one of `pkg` and `name` is given.
         '404':
           $ref: '#/components/responses/NotFound'
-          description: The run or repository is unknown, or the run has no `benchmarks.json` (message `run <ref> has no output`).
+          description: |
+            The run or repository is unknown, or the run has no `benchmarks.json`
+            (message `run <ref> has no output`). With `pkg` and `name`, the run has
+            no results or no such benchmark (message `run <ref> has no benchmark
+            <pkg> <name>`).
         '500':
           $ref: '#/components/responses/InternalError'
   /runs/{ref}/log:

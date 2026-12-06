@@ -362,11 +362,16 @@ func readRunFile(run *catalog.Run, rel string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-// raw writes the go test output of every call of the run in manifest order.
+// raw writes the go test output of every call of the run in manifest order,
+// or with pkg and name that of one benchmark, as BenchmarkDetail.output
+// has it.
 func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 	run, err := resolveRun(r)
 	if err != nil {
 		return err
+	}
+	if q := r.URL.Query(); q.Has("pkg") || q.Has("name") {
+		return benchmarkRaw(w, r, run)
 	}
 	m, err := run.Manifest()
 	if errors.Is(err, fs.ErrNotExist) {
@@ -396,6 +401,23 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 	}
 	textDownload(w, r, run.Repository(), "nsop-"+run.Ref+"-raw.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", buf.Bytes())
+	return nil
+}
+
+func benchmarkRaw(w http.ResponseWriter, r *http.Request, run *catalog.Run) error {
+	_, b, err := benchmarkParam(r, run)
+	if err != nil {
+		return err
+	}
+	var out []byte
+	if b.Output != "" {
+		out, err = readRunFile(run, b.Output)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	textDownload(w, r, run.Repository(), "nsop-"+run.Ref+"-"+benchmarkFileName(b.Name)+"-raw.txt")
+	writeBody(w, r, "text/plain; charset=utf-8", []byte(outputText(string(out))))
 	return nil
 }
 

@@ -261,7 +261,7 @@ its repository's slug in `repo`.
 | `GET /api/v1/runs/{ref}/source?path=&start=&end=` | `SourceResponse` |
 | `GET /api/v1/compare?base=&head=&metric=` | `CompareResponse` |
 | `GET /api/v1/search?q=&in=&repo=&scope=&limit=` | `SearchResponse` |
-| `GET /api/v1/runs/{ref}/raw[?inline=1]` | `text/plain`: all go test output of the run, as the download `nsop-{ref}-raw.txt`; with `inline=1`, shown in the browser |
+| `GET /api/v1/runs/{ref}/raw[?pkg=&name=][&inline=1]` | `text/plain`: all go test output of the run, as the download `nsop-{ref}-raw.txt`; with `pkg` and `name`, the output of that benchmark's go test call, `nsop-{ref}-{benchmark}-raw.txt`; with `inline=1`, shown in the browser |
 | `GET /api/v1/runs/{ref}/log[?inline=1]` | `text/plain`: runner log, as the download `nsop-{ref}-log.txt`; with `inline=1`, shown in the browser |
 | `GET /api/v1/runs/{ref}/csv` | `text/csv`: the benchmark table |
 | `GET /api/v1/runs/{ref}/profiles.zip` | every profile of the run |
