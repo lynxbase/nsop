@@ -12,7 +12,6 @@
 	} from '#lib/api/client.ts';
 	import type { CompareResponse, RunRef, RunsResponse, SampleStat } from '#lib/api/types.ts';
 	import {
-		ciCell,
 		compareView,
 		defaultPair,
 		directionWords,
@@ -27,7 +26,7 @@
 	} from '#lib/compare/compare.ts';
 	import GeomeanBars from '#lib/compare/GeomeanBars.svelte';
 	import SampleStrip from '#lib/compare/SampleStrip.svelte';
-	import { formatDelta, pkgLabel } from '#lib/format.ts';
+	import { formatDelta, formatInterval, pkgLabel } from '#lib/format.ts';
 	import { track } from '#lib/loading.svelte.ts';
 	import { benchmarkUrl, compareUrl, param, releasesUrl, setParams, withParams } from '#lib/url.ts';
 	import Chevron from '#lib/ui/Chevron.svelte';
@@ -342,7 +341,7 @@
 </svelte:head>
 
 {#snippet ci(s: SampleStat)}
-	{@const c = ciCell(s)}
+	{@const c = formatInterval(s.ciPct, s.values.length)}
 	<td class="muted" title={c.title}>{c.text}</td>
 {/snippet}
 

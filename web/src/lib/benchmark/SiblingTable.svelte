@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import type { BenchmarkDetail, SiblingRow } from '#lib/api/types.ts';
 	import {
-		formatCiPct,
+		formatInterval,
 		formatMBPerSec,
 		formatNsPerOp,
 		formatGoTest,
@@ -84,6 +84,7 @@
 		<tbody>
 			{#each rows as r, i (r.name)}
 				{@const current = r.name === detail.name}
+				{@const ci = formatInterval(r.ciPct, detail.samples)}
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 				<tr class:current onclick={(e) => open(e, r.name)}>
 					<td class="l">
@@ -97,7 +98,7 @@
 					</td>
 					<td class="muted">{r.n}</td>
 					<td>{formatNsPerOp(r.secPerOp)}</td>
-					<td class="muted">{formatCiPct(r.ciPct)}</td>
+					<td class="muted" title={ci.title}>{ci.text}</td>
 					{#if hasThroughput}
 						<td>{r.bytesPerSec === null ? '' : formatMBPerSec(r.bytesPerSec)}</td>
 					{/if}

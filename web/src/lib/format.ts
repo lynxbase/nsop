@@ -163,14 +163,28 @@ export function formatDelta(pct: number, minus = '-'): string {
 	return (pct < 0 ? minus : '+') + abs + '%';
 }
 
-/** The confidence interval column: "1%"; "∞" with too few samples. */
-export function formatCiPct(ciPct: number | null): string {
-	return ciPct === null ? '∞' : ciPct.toFixed(0) + '%';
-}
+/** Samples a run needs for a 95% interval of its median. */
+const intervalSamples = 6;
 
-/** The interval after a value, as benchstat prints it: "± 1%", "± ∞". */
-export function formatPlusMinus(ciPct: number | null): string {
-	return '± ' + formatCiPct(ciPct);
+/**
+ * The interval of a median as the ± columns print it: "2%", as benchstat
+ * does. The API sends null without an interval. A run of fewer than six
+ * samples has none, so the text is empty and the title says why; with more
+ * samples the interval reaches past zero, and the text is "?", as benchstat
+ * prints it. samples is how many values the median comes from.
+ */
+export function formatInterval(
+	ciPct: number | null,
+	samples: number
+): { text: string; title?: string } {
+	if (ciPct !== null) return { text: ciPct.toFixed(0) + '%' };
+	if (samples < intervalSamples) {
+		return {
+			text: '',
+			title: `The interval needs at least ${intervalSamples} samples; this run has ${samples}`
+		};
+	}
+	return { text: '?', title: 'The interval of the median reaches past zero' };
 }
 
 /** A share in percent with one decimal: "30.6%". */

@@ -8,6 +8,7 @@ import {
 	formatDayTime,
 	formatDelta,
 	formatDuration,
+	formatInterval,
 	formatMBPerSec,
 	formatNsPerOp,
 	formatProfileValue,
@@ -15,6 +16,25 @@ import {
 	formatTimestamp,
 	profileUnit
 } from './format';
+
+describe('formatInterval', () => {
+	it('prints the interval in whole percent', () => {
+		expect(formatInterval(1.6, 10)).toEqual({ text: '2%' });
+		expect(formatInterval(0, 5)).toEqual({ text: '0%' });
+	});
+	it('leaves a run of fewer than six samples empty and says why', () => {
+		expect(formatInterval(null, 5)).toEqual({
+			text: '',
+			title: 'The interval needs at least 6 samples; this run has 5'
+		});
+	});
+	it('prints ? for an interval that reaches past zero', () => {
+		expect(formatInterval(null, 6)).toEqual({
+			text: '?',
+			title: 'The interval of the median reaches past zero'
+		});
+	});
+});
 
 describe('benchstat values', () => {
 	it('scales sec/op with SI prefixes and four digits', () => {

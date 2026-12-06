@@ -348,6 +348,7 @@
 			{:else}
 				<BenchTable
 					{run}
+					samples={detail.run.count}
 					packages={shown}
 					historyRuns={detail.historyRuns}
 					previousLabel={previous?.label ?? null}

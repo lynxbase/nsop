@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { ApiError } from '#lib/api/client.ts';
 	import type { Delta } from '#lib/api/types.ts';
-	import { formatCiPct, formatMBPerSec, formatNsPerOp, formatPlain } from '#lib/format.ts';
+	import { formatInterval, formatMBPerSec, formatNsPerOp, formatPlain } from '#lib/format.ts';
 	import { param, releasesUrl } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chevron from '#lib/ui/Chevron.svelte';
@@ -388,7 +388,7 @@
 							</td>
 							<td class="muted">{formatPlain(r.n)}</td>
 							<td>{formatNsPerOp(r.sec)}</td>
-							<td class="muted">{formatCiPct(r.ci)}</td>
+							<td class="muted">{formatInterval(r.ci, 10).text}</td>
 							<td>{r.bps === null ? '' : formatMBPerSec(r.bps)}</td>
 							<td>0</td>
 							<td>0</td>

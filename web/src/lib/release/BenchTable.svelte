@@ -5,8 +5,8 @@
 <script lang="ts">
 	import type { RunRef } from '#lib/api/types.ts';
 	import {
-		formatCiPct,
 		formatDelta,
+		formatInterval,
 		formatMBPerSec,
 		formatNsPerOp,
 		formatPlain,
@@ -32,6 +32,8 @@
 	interface Props {
 		/** The run, for links. */
 		run: RunLink;
+		/** Samples per benchmark: the run's go test -count. */
+		samples: number;
 		packages: ShownPackage[];
 		historyRuns: RunRef[];
 		/** Label of the previous run for the change column; null without one. */
@@ -48,6 +50,7 @@
 
 	let {
 		run,
+		samples,
 		packages,
 		historyRuns,
 		previousLabel,
@@ -124,7 +127,10 @@
 							</td>
 							{#if visible.has('n')}<td class="muted">{b.n}</td>{/if}
 							<td>{formatNsPerOp(b.secPerOp)}</td>
-							{#if visible.has('ci')}<td class="muted">{formatCiPct(b.ciPct)}</td>{/if}
+							{#if visible.has('ci')}
+								{@const ci = formatInterval(b.ciPct, samples)}
+								<td class="muted" title={ci.title}>{ci.text}</td>
+							{/if}
 							{#if visible.has('mbs')}
 								<td>{b.bytesPerSec === null ? '' : formatMBPerSec(b.bytesPerSec)}</td>
 							{/if}

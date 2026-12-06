@@ -2,8 +2,8 @@
 // toggle keeps, the counts on the toggles, the largest changes, the scale of
 // the geomean bars, and values in benchstat's scaling.
 
-import type { CompareResponse, CompareRow, RunSummary, SampleStat } from '#lib/api/types.ts';
-import { commonScale, formatCiPct, formatScaled } from '#lib/format.ts';
+import type { CompareResponse, CompareRow, RunSummary } from '#lib/api/types.ts';
+import { commonScale, formatScaled } from '#lib/format.ts';
 
 export const shows = ['all', 'changed', 'faster', 'slower'] as const;
 export type Show = (typeof shows)[number];
@@ -140,26 +140,6 @@ export function directionWords(metric: string, higherIsBetter: boolean) {
 export function scaledPair(base: number, head: number, unit: string): [string, string] {
 	const s = commonScale([base, head], unit);
 	return [formatScaled(base, s), formatScaled(head, s)];
-}
-
-/** Samples a side needs for a 95% interval of its median. */
-const intervalSamples = 6;
-
-/**
- * The ± cell: "2%" as benchstat prints it. A side with fewer than six
- * samples has no interval, so the cell stays empty and its title says why;
- * an interval that reaches past zero prints "?", as benchstat does.
- */
-export function ciCell(s: SampleStat): { text: string; title?: string } {
-	if (s.ciPct !== null) return { text: formatCiPct(s.ciPct) };
-	const n = s.values.length;
-	if (n < intervalSamples) {
-		return {
-			text: '',
-			title: `The interval needs at least ${intervalSamples} samples; this run has ${n}`
-		};
-	}
-	return { text: '?', title: 'The interval of the median reaches past zero' };
 }
 
 /** Samples of base and head: "10", or "10/8" when the counts differ. */

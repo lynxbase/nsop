@@ -7,7 +7,7 @@
 	import type { BenchmarkDetail, Delta } from '#lib/api/types.ts';
 	import {
 		formatBenchstat,
-		formatCiPct,
+		formatInterval,
 		formatDelta,
 		formatPlain,
 		formatSeconds
@@ -108,9 +108,11 @@
 		<div class="muted">{detail.name} · median of {detail.samples}</div>
 		<div class="figures">
 			{#if secPerOp}
+				{@const ci = formatInterval(secPerOp.ciPct, detail.samples)}
 				<span>
 					<span class="m big">{formatSeconds(secPerOp.median)}</span>
-					<span class="muted">/op ±{formatCiPct(secPerOp.ciPct)}</span>
+					<!-- Without an interval the ± part is left out; the title says why. -->
+					<span class="muted" title={ci.title}>/op{ci.text ? ` ±${ci.text}` : ''}</span>
 				</span>
 			{/if}
 			{#if throughput}
