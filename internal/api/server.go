@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lynxbase/nsop"
 	"github.com/lynxbase/nsop/internal/buildinfo"
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/importer"
@@ -81,8 +82,26 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
 		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
 	}))
+	s.mux.Handle("GET /llms.txt", staticFile("text/plain; charset=utf-8", nsop.LLMs))
 	s.mux.Handle("/", web.Handler())
 	return s
+}
+
+// staticFile serves a file embedded in the binary. Its ETag is a hash of
+// the content, so it holds across restarts of the same build.
+func staticFile(contentType, content string) http.Handler {
+	sum := sha256.Sum256([]byte(content))
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	body := []byte(content)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("ETag", etag)
+		if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		writeBody(w, r, contentType, body)
+	})
 }
 
 // ServeHTTP names the version in the Server header, logs the request and
