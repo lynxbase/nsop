@@ -2,6 +2,22 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.3.0 (2026-12-06)
+
+### New Feature
+
+- Add --system-name to suite import ([9fd638d](https://github.com/lynxbase/nsop/commit/9fd638d213660b136b56521b7761229e2efe8709))
+
+### Bug Fix
+
+- Refuse a suite run whose result would be invalid before the harness ([bde58b9](https://github.com/lynxbase/nsop/commit/bde58b9ce1a1b76d79228942c4fe1ce8fade78c9))
+- Keep the harness's result.json of a suite result that is invalid ([3784cf9](https://github.com/lynxbase/nsop/commit/3784cf934c259226f77107df7e961eba8c5df6fc))
+- Warn when a suite import finds no run of the revision ([aa5f9c1](https://github.com/lynxbase/nsop/commit/aa5f9c102748212c3910538e33bed6e1bc353eb9))
+
+### Documentation
+
+- Record the 0.2.0 changelog ([7a738a5](https://github.com/lynxbase/nsop/commit/7a738a5efd82adb72e6a144bfffddd6e613fb8f5))
+
 ## 0.2.0 (2026-12-06)
 
 ### Backward Incompatible Change
