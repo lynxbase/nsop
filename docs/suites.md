@@ -12,8 +12,6 @@ and query profiles; and on the site the Systems and Query screens, the suite
 columns of the Releases page, the suite results and environment of the
 Release page and the Systems group of search, which draw from the API and
 stay hidden while the store has no suite results.
-The dev server started with `VITE_SUITES_FIXTURE=1` still draws the screens
-from fixture data instead.
 [Implementation plan](#implementation-plan) lists the order of the work.
 
 ## What a suite is
@@ -667,10 +665,9 @@ type, as imports are.
 
 ### Derived figures
 
-The formulas are those of the Systems screen today
-(`web/src/lib/systems/compute.ts`), which reproduce the mockups' figures
-(LynxDB 26.12.2.9 on JSONBench 1000m: ×1.83, 2 of 9), with ClickBench's
-penalty for missing times added.
+The server computes these figures (`internal/suite/score.go`); the
+formulas reproduce the mockups' figures (LynxDB 26.12.2.9 on JSONBench
+1000m: ×1.83, 2 of 9), with ClickBench's penalty for missing times added.
 
 | Figure | Formula |
 |---|---|
@@ -1192,8 +1189,8 @@ when the store holds more than one repository with suites.
 
 ### What the screens show and where it comes from
 
-Every field of `web/src/lib/systems/types.ts`, which the Systems, Query and
-Releases screens draw from today:
+Every field of the fixture that the Systems, Query and Releases screens drew
+from before the API served suites, and where it comes from now:
 
 | Fixture field | Source in the contract |
 |---|---|
@@ -1234,8 +1231,7 @@ bar, the explain text and the CPU profile are hidden for a result without
 them. The server reads a query's pprof file with `internal/profile`, as it
 does a benchmark's, and serves its call tree and functions at
 `QueryInsight.profile`; functions link to their source when the store has a
-run of the result's commit. The fixture's explain texts and profiles are
-illustrations and go away with the fixture.
+run of the result's commit.
 
 ### Versioning and compatibility
 
@@ -1286,7 +1282,7 @@ Each step ships on its own and leaves the site working.
    `internal/search/suites.go`, `web/src/lib/api/types.ts`,
    `docs/architecture.md`. Tests: the figures of the examples, ×1.80 and 2
    of 3 for LynxDB.
-6. Show results. `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
+6. Show results (done). `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
    instead of answering null; the Systems and Query screens, the Releases
    columns, the Release page's figures and environment and the search group
    draw from the API; the fixture and `VITE_SUITES_FIXTURE` go. Files: `web/src/lib/systems/`,

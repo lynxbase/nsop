@@ -22,11 +22,10 @@ a Go repository at a commit
 
 Micro benchmarks and suite results are served from the store: `nsop suite
 run` and `nsop suite import` write suite results, and the API scores them
-(`/api/v1/suites`). The web app does not call those endpoints yet, so the
-Releases page, search and `/systems` show no suite results. The dev server
-started with `VITE_SUITES_FIXTURE=1` draws the Systems and Query screens, the suite
-columns of the Releases page and the Systems group of search from fixture
-data in the web app; a build leaves the fixture out.
+(`/api/v1/suites`). The Systems and Query screens, the suite columns of the
+Releases page, the suite results of the Release page and the Systems group of
+search draw from those endpoints, and stay hidden while the store has no suite
+results.
 [suites.md](suites.md) specifies suites.
 
 ## Results store

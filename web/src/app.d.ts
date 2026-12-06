@@ -12,10 +12,6 @@ declare global {
 		}
 		// interface PageState {}
 	}
-	interface ImportMetaEnv {
-		/** "1" shows the suites of the fixture on the dev server (lib/systems/index.ts). */
-		readonly VITE_SUITES_FIXTURE?: string;
-	}
 }
 
 export {};

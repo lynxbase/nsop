@@ -208,10 +208,10 @@ mise run web:dev       # web app with hot reload, proxies /api to :8080
 mise run ci            # what continuous integration runs
 ```
 
-Set `NSOP_API` to point the dev server at an API on another address.
-`VITE_SUITES_FIXTURE=1 mise run web:dev` shows suite results from fixture data in
-the web app, so that the Systems and Query screens can be seen. `mise tasks`
-lists every task, and [CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
+Set `NSOP_API` to point the dev server at an API on another address. The
+Systems and Query screens appear once the store the API serves has suite
+results; `nsop suite import` adds some. `mise tasks` lists every task, and
+[CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
 
 ```
 cmd/nsop        the binary: run, import, serve, sync, env, suite, version

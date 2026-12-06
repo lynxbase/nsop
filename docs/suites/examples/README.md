@@ -20,8 +20,8 @@ In a store, each of the `results/` directories is named by its result id
 instead, such as `20261205-jsonbench-lynxdb-1000m-fc37cc5e`.
 
 The numbers of the LynxDB, ClickHouse 25.11 and VictoriaLogs results are
-those of the web app's fixture (`web/src/lib/systems/fixture.ts`), which the
-Systems and Query mockups show. They are illustrations, not measurements.
+those the Systems and Query mockups show. They are illustrations, not
+measurements.
 
 ## Sources and licence of the published files
 
