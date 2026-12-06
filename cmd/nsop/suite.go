@@ -128,10 +128,14 @@ of the same slot and date is refused unless --replace is given.
 	adder := suite.NewAdder(st)
 
 	storeRuns := sync.OnceValues(func() ([]*model.Run, error) { return completeRuns(st) })
+	// noRun is set by change when it moves a result to a revision the store
+	// has no run of.
+	var noRun bool
 
 	// change applies the flags that override what a result says to r, read
 	// from the result directory dir.
 	change := func(r *suite.Result, dir string) error {
+		noRun = false
 		// An own result of another repository, which nsop suite run wrote in
 		// the repository that holds the suite, becomes one of repo at the
 		// revision the flags give.
@@ -186,6 +190,8 @@ of the same slot and date is refused unless --replace is given.
 				}
 				if run := runAt(runs, *repo, *commit, *tag); run != nil {
 					r.Revision.Branch, r.Revision.CommitDate = run.Branch, &run.CommitDate
+				} else {
+					noRun = true
 				}
 			}
 			// As nsop suite run records it: the revision's version, else
@@ -216,6 +222,13 @@ of the same slot and date is refused unless --replace is given.
 		}
 		printAdded(a, st)
 		warner.check(a.Result.Repository)
+		if noRun {
+			rev := *tag
+			if *commit != "" {
+				rev = shortCommit(*commit)
+			}
+			fmt.Fprintf(os.Stderr, "nsop: warning: %s: no run of %s in %s: the result is stored without branch and commit date, so the site orders it among the revisions by the date it was measured; import it again with --replace once the store holds the run\n", arg, rev, *data)
+		}
 		if (*commit != "" || *tag != "") && *systemVersion == "" {
 			if w := versionWarning(a.Result); w != "" {
 				fmt.Fprintf(os.Stderr, "nsop: warning: %s: %s; --system-version overrides it\n", arg, w)

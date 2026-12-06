@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,5 +135,45 @@ func TestSuiteImportSystemName(t *testing.T) {
 	}
 	if want := map[string]string{"clickhouse-tuned": "ClickHouse (tuned)", "lynxdb": "LynxDB (nightly)"}; !maps.Equal(names, want) {
 		t.Errorf("names %v, want %v", names, want)
+	}
+}
+
+// TestSuiteImportWithoutRun imports a result of another repository at a
+// revision the store has no run of.
+func TestSuiteImportWithoutRun(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(exampleResult)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := suite.ParseResult(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Repository, r.Revision = "lynxbase/JSONBench", &suite.Revision{Commit: forkCommit, Branch: "feat/lynxdb-nsop-suite"}
+	if err := suite.WriteDir(dir, r, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	stderr := filepath.Join(t.TempDir(), "stderr")
+	f, err := os.Create(stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := os.Stderr
+	os.Stderr = f
+	err = cmdSuiteImport([]string{"--data", data, "--repo", "lynxbase/lynxdb", "--tag", "v26.12.2.9-stable", dir})
+	os.Stderr = saved
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(stderr)
+	if want := "nsop: warning: " + dir + ": no run of v26.12.2.9-stable in " + data + ": the result is stored without branch and commit date"; !strings.HasPrefix(string(got), want) {
+		t.Errorf("stderr %q, want it to start with %q", got, want)
 	}
 }

@@ -352,7 +352,13 @@ same environment, so that the import finds the run's branch and commit
 date and the result [matches](#matching) the run: `nsop suite list` names
 the run in `RUN`, and the release's row shows the suite's figure. The
 Systems screen links the result's scripts, and the Query screen the own
-system's texts, into the fork at the commit that ran.
+system's texts, into the fork at the commit that ran. Without the run, the
+site orders the result among the own system's revisions by the date it was
+measured instead of the commit date, and the import warns:
+
+```
+nsop: warning: ./result: no run of e394d3a in s3://nsop/data: the result is stored without branch and commit date, so the site orders it among the revisions by the date it was measured; import it again with --replace once the store holds the run
+```
 
 A harness that writes `system.version` from a build without a version
 records `dev`. The import stores what the harness wrote, and warns when it
