@@ -154,3 +154,40 @@ func TestRunsOfOneEnvironment(t *testing.T) {
 	}
 }
 
+// TestRunPageRedirect checks that a page of a run whose address has no
+// environment, or a prefix of it, redirects to the address with it.
+func TestRunPageRedirect(t *testing.T) {
+	c1, c2 := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	branch := runJSON("p1", "commit", "", strings.Repeat("4", 40), "", 6, "ok")
+	branch = strings.Replace(branch, `"commit":`, `"branch":"perf/in-subquery","commit":`, 1)
+	srv := testServer(t, onC8g("s1", "0.1.0", c1, "", 4, "4000"), onC8g("s2", "0.2.0", c2, c1, 5, "4000"),
+		map[string]string{"run.json": branch, "benchmarks.json": manifest, "raw/0001.txt": "BenchmarkPhrase/phrase-8 100 1000 ns/op\n"})
+	list := getJSON(t, srv, "/runs")
+	x := at(t, list, "repositories.0.environments.0.id").(string)
+	y := at(t, list, "repositories.0.environments.1.id").(string)
+
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for path, want := range map[string]string{
+		"/r/0.2.0":           "/r/0.2.0@" + x,
+		"/r/latest?repo=o/m": "/r/latest@" + y + "?repo=o/m",
+		"/r/0.2.0/b/pkg/a/BenchmarkPhrase/phrase?tab=profile&type=cpu": "/r/0.2.0@" + x + "/b/pkg/a/BenchmarkPhrase/phrase?tab=profile&type=cpu",
+		"/r/0.2.0@" + y[:6] + "?tab=log":                               "/r/0.2.0@" + y + "?tab=log",
+		"/r/perf%2Fin-subquery/b/pkg/a/BenchmarkPhrase/phrase":         "/r/perf%2Fin-subquery@" + x + "/b/pkg/a/BenchmarkPhrase/phrase",
+		// Canonical, a run id, or no run: no redirect.
+		"/r/0.2.0@" + y:   "",
+		"/r/s2":           "",
+		"/r/9.9.9":        "",
+		"/r/0.2.0@abcdef": "",
+	} {
+		resp, err := client.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		got := resp.Header.Get("Location")
+		if want == "" && resp.StatusCode == http.StatusFound || want != "" && (resp.StatusCode != http.StatusFound || got != want) {
+			t.Errorf("GET %s: %s to %q, want %q", path, resp.Status, got, want)
+		}
+	}
+}

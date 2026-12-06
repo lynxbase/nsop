@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -103,8 +104,65 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	route(http.MethodPost, "/suites/results", s.handle(s.uploadResult))
 	s.mux.Handle(apiFallback, s.handle(s.noEndpoint))
 	s.mux.Handle("GET /llms.txt", staticFile("text/plain; charset=utf-8", nsop.LLMs))
-	s.mux.Handle("/", web.Handler())
+	app := web.Handler()
+	s.mux.Handle("GET /r/{ref}", s.runPage(app))
+	s.mux.Handle("GET /r/{ref}/{rest...}", s.runPage(app))
+	s.mux.Handle("/", app)
 	return s
+}
+
+// runPage serves a page of a run, redirecting an address without its
+// environment, or with a prefix of it, to the address with the environment
+// of the run it names: /r/26.12.2.9/b/... to /r/26.12.2.9@dc4942fac865/b/...
+// The redirect is temporary, since latest and a branch move. A run id is
+// an address as it is, and what names no run is left to the app.
+func (s *Server) runPage(app http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if to := s.canonicalRunPath(r); to != "" {
+			w.Header().Set("Cache-Control", "no-cache")
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		app.ServeHTTP(w, r)
+	})
+}
+
+// canonicalRunPath returns the path and query r should be redirected to, or
+// "" when its address is canonical or names no run.
+func (s *Server) canonicalRunPath(r *http.Request) string {
+	snap, err := s.cat.Snapshot()
+	if err != nil {
+		return ""
+	}
+	address := r.PathValue("ref")
+	repos := snap.Repositories()
+	if slug := r.URL.Query().Get("repo"); slug != "" {
+		repo := snap.Repository(slug)
+		if repo == nil {
+			return ""
+		}
+		repos = []*catalog.Repository{repo}
+	}
+	run, err := catalog.ResolveIn(repos, address)
+	if err != nil || run == nil || run.ID == address {
+		return ""
+	}
+	ref, env := catalog.SplitAddress(address)
+	if env == "" {
+		ref = address
+	}
+	canonical := ref + "@" + run.Host.ID
+	if canonical == address {
+		return ""
+	}
+	// The rest of the path as the request spelled it.
+	segs := strings.SplitN(r.URL.EscapedPath(), "/", 4)
+	segs[2] = url.PathEscape(canonical)
+	to := strings.Join(segs, "/")
+	if r.URL.RawQuery != "" {
+		to += "?" + r.URL.RawQuery
+	}
+	return to
 }
 
 // apiFallback is the pattern of every API request no route takes.
