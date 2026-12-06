@@ -1123,6 +1123,8 @@ export interface QueryProfile {
 // Additions to existing responses. A store without suite results answers
 // without them, as before.
 
+// GET /api/v1/runs
+
 export interface RunsResponse {
 	// ...existing fields...
 	/** One column per suite of the repositories shown; absent when none has suite results. */
@@ -1142,6 +1144,8 @@ export interface RunSummary {
 	/** One per column of the run's repository, in order; absent for a repository without suite results. */
 	suites?: SuiteFigure[];
 }
+
+// GET /api/v1/runs/{ref}: suites is a field of the answer itself, next to run and summary, not of RunMeta.
 
 export interface RunDetail {
 	// ...existing fields...
@@ -1191,8 +1195,10 @@ export interface QueryHit {
 ```
 
 The routes keep their paths. The Systems screen's `lynxdb` parameter becomes
-`version`, since nsop knows no system by name, and both screens take `repo`
-when the store holds more than one repository with suites.
+`version`, since nsop knows no system by name. Suite requests and the Systems
+and Query pages always take `repo`; without it, the most recently measured
+repository with the suite answers. Requests and links carry it when the store
+holds more than one repository, as for every other request and page.
 
 ### What the screens show and where it comes from
 
