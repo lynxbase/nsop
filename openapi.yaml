@@ -5408,7 +5408,7 @@ components:
               description: Where an imported file was published.
             scripts:
               type: [string, 'null']
-              description: Where the scripts that produced it are.
+              description: Where the scripts that produced it are. For an imported result, the recorded directory above `results/`; for a result nsop ran, the suite's directory at the result's commit on GitHub. Null when the result does not record it or the store does not know the repository's GitHub name.
             license:
               type: [string, 'null']
               description: SPDX identifier.

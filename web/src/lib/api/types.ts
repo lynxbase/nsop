@@ -687,6 +687,7 @@ export interface SuiteResult {
 		kind: 'run' | 'import';
 		format: 'nsop' | 'clickbench' | 'jsonbench';
 		url: string | null;
+		/** The recorded source.scripts, else for a result nsop ran the suite's directory at its commit on GitHub. */
 		scripts: string | null;
 		license: string | null;
 	};

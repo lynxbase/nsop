@@ -427,7 +427,7 @@ func suiteResult(r *catalog.SuiteResult) SuiteResult {
 			Kind:    string(r.Source.Kind),
 			Format:  r.Source.Format,
 			URL:     optString(r.Source.URL),
-			Scripts: optString(r.Source.Scripts),
+			Scripts: scriptsURL(r),
 			License: optString(r.Source.License),
 		},
 		Files: SuiteFiles{Result: resultFilePath(r, "result.json")},
@@ -439,6 +439,23 @@ func suiteResult(r *catalog.SuiteResult) SuiteResult {
 		out.Files.Log = ptr(resultFilePath(r, r.Log))
 	}
 	return out
+}
+
+// scriptsURL is where the scripts that produced result r are: the recorded
+// source.scripts, else for a result nsop ran the suite's directory at its
+// commit on GitHub; nil when it is not known.
+func scriptsURL(r *catalog.SuiteResult) *string {
+	if r.Source.Scripts != "" {
+		return &r.Source.Scripts
+	}
+	if r.Source.Kind != suite.SourceRun || !r.Own() || r.Revision.Commit == "" || r.Definition == nil || r.Definition.Dir == "" {
+		return nil
+	}
+	repo := r.SuiteOf().Repo().Repository
+	if repo == nil {
+		return nil
+	}
+	return githubURL(repo.Repo, "/tree/"+r.Revision.Commit+"/"+r.Definition.Dir)
 }
 
 // resultFilePath is the path of a file of result r under the API.

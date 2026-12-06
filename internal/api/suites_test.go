@@ -286,6 +286,14 @@ func TestSuiteAnswers(t *testing.T) {
 	if spec := at(t, v, "machine.spec"); spec != "32 cores, 125 GiB, gp3 1.5 TB" {
 		t.Errorf("machine spec %v", spec)
 	}
+	if got, want := at(t, v, "ranked.1.result.source.scripts"), "https://github.com/lynxbase/lynxdb/tree/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/bench/jsonbench"; got != want {
+		t.Errorf("scripts of the LynxDB result %v, want %s", got, want)
+	}
+	// Without a run, the store does not know the repository's GitHub name.
+	alone := getJSON(t, storeServer(t, resultsStore(t, []string{exampleResult}), ""), "/suites/jsonbench")
+	if got := at(t, alone, "ranked.0.result.source.scripts"); got != nil {
+		t.Errorf("scripts of a result of a repository without runs %v, want null", got)
+	}
 
 	q := getJSON(t, srv, "/suites/jsonbench/queries/q2")
 	explain, _ := at(t, q, "insight.explain").(string)

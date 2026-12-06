@@ -985,6 +985,7 @@ export interface SuiteResult {
 		kind: 'run' | 'import';
 		format: 'nsop' | 'clickbench' | 'jsonbench';
 		url: string | null;
+		/** The recorded source.scripts, else for a result nsop ran the suite's directory at its commit on GitHub. */
 		scripts: string | null;
 		license: string | null;
 	};
@@ -1226,7 +1227,7 @@ holds more than one repository, as for every other request and page.
 | Machine and its spec | The environment's machine; `MachineInfo.spec` from `cores`, `memoryBytes` and `disk` |
 | Scale label | Derived from `rows`: "1 billion" |
 | Settings | `system.settings`; empty shows "as in" and the suite's title |
-| Scripts | `source.scripts`; for own results, `dir` at the revision |
+| Scripts | `source.scripts`; for a result nsop ran, the suite's `dir` from `suite.json` at the revision's commit on GitHub, when a run names the repository's GitHub name |
 | Result, original and log links | `files.result`, `files.original`, `files.log` |
 | Status chip and its reason | `status` and `failure`; a `partial` result keeps its score and gets a chip |
 | Source column | `source.kind`, `source.url`, `source.license` |
