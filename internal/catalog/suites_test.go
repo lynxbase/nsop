@@ -1,0 +1,226 @@
+package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/lynxbase/nsop/internal/model"
+	"github.com/lynxbase/nsop/internal/suite"
+)
+
+var (
+	envA = model.Environment{MachineType: "m6i.8xlarge", CPU: "Intel Xeon", Cores: 32, MemoryBytes: 128 << 30, OS: "linux", Arch: "amd64", Disk: "gp3 1.5 TB"}
+	// envB is another environment on the same machine.
+	envB = model.Environment{MachineType: "m6i.8xlarge", Name: "noisy", CPU: "Intel Xeon", Cores: 32, MemoryBytes: 128 << 30, OS: "linux", Arch: "amd64"}
+)
+
+func secs(vs ...float64) []*float64 {
+	out := make([]*float64, len(vs))
+	for i := range vs {
+		out[i] = &vs[i]
+	}
+	return out
+}
+
+// testResult makes a result of system at revision rev (nil for another
+// system) on jsonbench 1000m with one query.
+func testResult(id, system string, rev *suite.Revision, env model.Environment, date string, status suite.Status, hot float64) *resultData {
+	r := &suite.Result{
+		Schema: 1, Repository: "lynxbase/lynxdb", Suite: "jsonbench", Scale: suite.Scale{Key: "1000m", Rows: 1e9},
+		System: suite.System{Key: system, Name: system}, Revision: rev, Environment: env, Date: date, Status: status,
+	}
+	if status != suite.StatusFailed {
+		r.Queries = []suite.QueryResult{{Key: "q1", Cold: secs(hot * 3), Hot: secs(hot)}}
+	} else {
+		r.Failure = "load failed"
+	}
+	return &resultData{id: id, result: r}
+}
+
+func TestRunSuites(t *testing.T) {
+	ok, partial, failed := suite.StatusOK, suite.StatusPartial, suite.StatusFailed
+	rels := map[string]*model.Run{}
+	var runs []*model.Run
+	for i, v := range []string{"1.0", "1.1", "1.2", "1.3", "1.4", "1.5"} {
+		r := release("r"+v, v, i+1, "c"+v, nil, model.StatusOK, nil)
+		rels[v] = r
+		runs = append(runs, r)
+	}
+	nightly := other("n1", model.KindNightly, "main", 20, "n1", rels["1.5"], model.StatusOK, nil)
+	two := release("s1", "1.0", 9, "c1.0", nil, model.StatusOK, nil)
+	runs = append(runs, nightly, two)
+	for _, r := range runs {
+		r.Repo = model.Repo{GitHub: "lynxbase/lynxdb"}
+		r.Environment = &envA
+	}
+	two.Repo = model.Repo{GitHub: "acme/two"}
+	var data []*runData
+	for _, r := range runs {
+		data = append(data, &runData{id: r.ID, token: "t", run: r})
+	}
+	s := newSnapshot("token", data)
+
+	rev := func(v string) *suite.Revision { return &suite.Revision{Commit: sha("c" + v), Version: v} }
+	s.indexSuites([]*resultData{
+		testResult("ch", "clickhouse", nil, model.Environment{MachineType: "m6i.8xlarge"}, "2026-11-30", ok, 1),
+		testResult("a1", "lynxdb", rev("1.0"), envA, "2026-12-01", ok, 2),
+		// A newer failed result of the slot does not count.
+		testResult("a2", "lynxdb", rev("1.0"), envA, "2026-12-02", failed, 0),
+		testResult("b1", "lynxdb", rev("1.1"), envA, "2026-12-01", partial, 0.5),
+		testResult("c1", "lynxdb", rev("1.2"), envA, "2026-12-01", failed, 0),
+		testResult("d1", "lynxdb", rev("1.3"), envB, "2026-12-01", ok, 1),
+		// A result imported by hand with only a tag.
+		testResult("f1", "lynxdb", &suite.Revision{Tag: "v1.5"}, envA, "2026-12-01", ok, 1),
+	})
+
+	for _, c := range []struct {
+		run  *model.Run
+		want string
+	}{
+		{rels["1.0"], "ok a1 ×1.99, 2 of 2"},
+		{rels["1.1"], "partial b1 ×1.00, 1 of 2"},
+		{rels["1.2"], "failed c1"},
+		{rels["1.3"], "other-environment d1"},
+		{rels["1.4"], "not-run"},
+		{rels["1.5"], "ok f1 ×1.00, 1 of 2"},
+		{nightly, "not-run"},
+	} {
+		run := s.Resolve(c.run.ID)
+		rs := s.RunSuites(run, false)
+		if len(rs) != 1 {
+			t.Fatalf("run %s: %d columns, want 1", c.run.ID, len(rs))
+		}
+		got := rs[0].State()
+		if r := rs[0].Result; r != nil {
+			got += " " + r.ID
+			if rs[0].Matched && r.Figure != nil {
+				got += fmt.Sprintf(" ×%.2f, %d of %d", r.Figure.Score, r.Figure.Place, r.Figure.Of)
+			}
+		}
+		if got != c.want {
+			t.Errorf("run %s: %s, want %s", c.run.ID, got, c.want)
+		}
+	}
+	if rs := s.RunSuites(s.Resolve("s1"), false); rs != nil {
+		t.Errorf("a run of a repository without suite results: %v, want nil", rs)
+	}
+	if r := s.SuiteResult("d1"); r.Run == nil || r.Run.ID != "r1.3" || r.Matched {
+		t.Errorf("the run of a result in another environment: %v, matched %v; want r1.3, false", r.Run, r.Matched)
+	}
+}
+
+func exampleData(t testing.TB, names ...string) []*resultData {
+	t.Helper()
+	var out []*resultData
+	for _, name := range names {
+		dir := "../../docs/suites/examples/results/" + name
+		b, err := os.ReadFile(dir + "/result.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := suite.ParseResult(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := &resultData{id: name, result: r}
+		if b, err := os.ReadFile(dir + "/suite.json"); err == nil {
+			d.def = new(suite.Definition)
+			if err := json.Unmarshal(b, d.def); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func TestSuiteView(t *testing.T) {
+	s := newSnapshot("token", nil)
+	s.indexSuites(exampleData(t, "lynxdb-26.12.2.9", "clickhouse-25.11", "victorialogs-1.38"))
+	repo := s.SuiteRepository("LynxBase/LynxDB")
+	st := repo.Suite("jsonbench")
+	if st == nil || st.Title != "JSONBench" || st.DefaultScale != "1000m" || len(st.Queries) != 5 {
+		t.Fatalf("suite: %+v", st)
+	}
+	m := st.DefaultMachine("1000m")
+	if m == nil || m.Label != "m6i.8xlarge" || m.Spec != "32 cores, 125 GiB, gp3 1.5 TB" {
+		t.Fatalf("default machine: %+v", m)
+	}
+	v, err := st.View(st.Field("1000m", m.Key), ViewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range v.Ranked {
+		got = append(got, fmt.Sprintf("%s ×%.2f %d", r.Result.System.Key, r.Scores.Combined, r.Place))
+	}
+	if want := "clickhouse ×1.54 1, lynxdb ×1.80 2, victorialogs ×2.99 3"; strings.Join(got, ", ") != want {
+		t.Errorf("ranked: %s, want %s", strings.Join(got, ", "), want)
+	}
+	if f := s.SuiteResult("lynxdb-26.12.2.9").Figure; f == nil || fmt.Sprintf("×%.2f, %d of %d", f.Score, f.Place, f.Of) != "×1.80, 2 of 3" {
+		t.Errorf("figure of LynxDB 26.12.2.9: %+v, want ×1.80, 2 of 3", f)
+	}
+
+	v, err = st.View(st.Field("1000m", m.Key), ViewOptions{Types: []string{"search"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Ranked) != 2 || v.Ranked[0].Place != 1 || len(v.Systems) != 3 {
+		t.Errorf("with type search: %d ranked, first place %d, %d systems; want 2, 1, 3", len(v.Ranked), v.Ranked[0].Place, len(v.Systems))
+	}
+	if _, err := st.View(st.Field("1000m", m.Key), ViewOptions{Version: "9.9"}); err == nil {
+		t.Error("an unknown version gave no error")
+	}
+}
+
+func TestMachineLabel(t *testing.T) {
+	laptop := model.Environment{CPU: "Apple M4 Pro", Cores: 12, MemoryBytes: 24 << 30, OS: "darwin", Arch: "arm64"}
+	m := describeMachine(laptop.Machine(), []model.Environment{laptop})
+	if m.Key != laptop.ID() || m.Label != "Apple M4 Pro, 12 cores, 24 GiB" || m.Spec != "12 cores, 24 GiB" {
+		t.Errorf("machine without a type or name: %+v", m)
+	}
+	m = describeMachine("c6a.4xlarge", []model.Environment{{MachineType: "c6a.4xlarge"}})
+	if m.Label != "c6a.4xlarge" || m.Spec != "" {
+		t.Errorf("machine with only a type: %+v", m)
+	}
+}
+
+// BenchmarkSuiteView ranks a suite of 43 queries at one scale and machine
+// with 20 other systems and 30 revisions of the own system, as GET
+// /api/v1/suites/{suite} does on each request.
+func BenchmarkSuiteView(b *testing.B) {
+	const systems, queries, revisions = 20, 43, 30
+	result := func(id, system string, rev *suite.Revision, seed float64) *resultData {
+		load, rows, bytes := 1000+seed, int64(1e9), int64(1e11+seed*1e9)
+		r := &suite.Result{
+			Schema: 1, Repository: "lynxbase/lynxdb", Suite: "clickbench", Scale: suite.Scale{Key: "100m", Rows: 1e8},
+			System: suite.System{Key: system, Name: system}, Revision: rev, Environment: model.Environment{MachineType: "c6a.4xlarge"},
+			Date: "2026-12-01", Status: suite.StatusOK, Load: &suite.Load{Seconds: &load, Rows: &rows}, Storage: &suite.Storage{Bytes: &bytes},
+		}
+		for q := range queries {
+			t := 0.05 + seed*float64(q%7)/10
+			r.Queries = append(r.Queries, suite.QueryResult{Key: fmt.Sprintf("q%d", q), Cold: secs(t * 2), Hot: secs(t, t*1.1, t*0.9)})
+		}
+		return &resultData{id: id, result: r}
+	}
+	var data []*resultData
+	for i := range systems {
+		data = append(data, result(fmt.Sprintf("s%02d", i), fmt.Sprintf("system%02d", i), nil, float64(i+1)))
+	}
+	for i := range revisions {
+		data = append(data, result(fmt.Sprintf("r%02d", i), "lynxdb", &suite.Revision{Commit: sha(fmt.Sprintf("c%02d", i)), Version: fmt.Sprintf("1.%d", i)}, 1.5))
+	}
+	s := newSnapshot("token", nil)
+	s.indexSuites(data)
+	st := s.SuiteRepositories()[0].Suite("clickbench")
+	f := st.Field("100m", "c6a.4xlarge")
+	opt := ViewOptions{Second: "1.3"}
+	for b.Loop() {
+		if _, err := st.View(f, opt); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -40,6 +40,8 @@ type Catalog struct {
 	checked time.Time
 	// pending are runs that were not complete at the last load.
 	pending []string
+	// results are the suite results of snap by id.
+	results map[string]*resultData
 
 	comparisons lazyMap[pairKey, *stats.Comparison]
 	corpora     lazyMap[corpusKey, *Corpus]
@@ -159,6 +161,15 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 		}
 	}
 	s := newSnapshot(hex.EncodeToString(h.Sum(nil)), data)
+	results, err := loadResults(c.st, c.log, c.results)
+	if err != nil {
+		return nil, err
+	}
+	s.indexSuites(results)
+	c.results = make(map[string]*resultData, len(results))
+	for _, d := range results {
+		c.results[d.id] = d
+	}
 
 	current := make(map[*runData]*Run, len(s.runs))
 	for _, r := range s.runs {
@@ -170,7 +181,7 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 		return r != nil && (k.prev == nil || current[k.prev] != nil) && k.releases == r.repo.releasesKey
 	})
 	c.snap, c.token, c.pending = s, token, pending
-	c.log.Info("catalog loaded", "runs", len(s.runs), "incomplete", len(pending), "duration", time.Since(start))
+	c.log.Info("catalog loaded", "runs", len(s.runs), "incomplete", len(pending), "suite results", len(results), "duration", time.Since(start))
 	go c.warm(s)
 	return s, nil
 }

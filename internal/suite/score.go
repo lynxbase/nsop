@@ -49,16 +49,14 @@ type times struct {
 	penalty []bool
 }
 
-func timesOf(r *Result, queries []string, hot bool) times {
-	t := times{value: make([]float64, len(queries)), penalty: make([]bool, len(queries))}
-	byKey := make(map[string]*QueryResult, len(r.Queries))
-	for i := range r.Queries {
-		byKey[r.Queries[i].Key] = &r.Queries[i]
-	}
+// timesOf returns the times of a result whose query of each key of the
+// compared queries is at the same position of qs, nil when absent.
+func timesOf(qs []*QueryResult, hot bool) times {
+	t := times{value: make([]float64, len(qs)), penalty: make([]bool, len(qs))}
 	largest := 0.0
-	for i, k := range queries {
+	for i, q := range qs {
 		v, ok := 0.0, false
-		if q := byKey[k]; q != nil {
+		if q != nil {
 			v, ok = BestTime(q, hot)
 		}
 		if !ok {
@@ -68,7 +66,7 @@ func timesOf(r *Result, queries []string, hot bool) times {
 		t.value[i] = v
 		largest = max(largest, v)
 	}
-	for i := range queries {
+	for i := range qs {
 		if t.penalty[i] {
 			t.value[i] = 2 * max(minPenalty, largest)
 		}
@@ -101,8 +99,18 @@ func Compare(compared, extra []*Result, queries []string) (scored, extraScored [
 	all := append(append([]*Result{}, compared...), extra...)
 	cold := make([]times, len(all))
 	hot := make([]times, len(all))
+	position := make(map[string]int, len(queries))
+	for i, k := range queries {
+		position[k] = i
+	}
 	for i, r := range all {
-		cold[i], hot[i] = timesOf(r, queries, false), timesOf(r, queries, true)
+		qs := make([]*QueryResult, len(queries))
+		for j := range r.Queries {
+			if p, ok := position[r.Queries[j].Key]; ok {
+				qs[p] = &r.Queries[j]
+			}
+		}
+		cold[i], hot[i] = timesOf(qs, false), timesOf(qs, true)
 	}
 
 	bestCold, bestHot := bestTimes(cold[:len(compared)], len(queries)), bestTimes(hot[:len(compared)], len(queries))

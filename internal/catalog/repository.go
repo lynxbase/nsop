@@ -53,6 +53,8 @@ type Repository struct {
 	// changed, which is when commit chains and shipped releases can change.
 	releasesKey string
 	refs        refIndex
+	// suites are the repository's suite results; nil when it has none.
+	suites *SuiteRepository
 }
 
 // Runs returns the runs of the repository, newest first by date.

@@ -24,6 +24,11 @@ type Snapshot struct {
 	runs   []*Run        // newest first by Date
 	repos  []*Repository // most recently active first
 	bySlug map[string]*Repository
+
+	// Suite results; empty when the store holds none.
+	suiteRepos   []*SuiteRepository // most recently measured first
+	suitesBySlug map[string]*SuiteRepository
+	suiteResults map[string]*SuiteResult
 }
 
 func newSnapshot(token string, data []*runData) *Snapshot {
