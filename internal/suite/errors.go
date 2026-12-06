@@ -49,7 +49,7 @@ func field(path, name string) string {
 func decodeStrict(data []byte, v any) error {
 	var raw any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return fmt.Errorf("not valid JSON: %w", err)
+		return &FieldError{Msg: "not valid JSON: " + err.Error()}
 	}
 	var p problems
 	unknownFields(raw, reflect.TypeOf(v).Elem(), "", &p)

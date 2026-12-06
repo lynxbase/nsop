@@ -155,6 +155,7 @@ func TestUploadResult(t *testing.T) {
 		{"no result.json", bundleArchive(t, map[string]string{"log.txt": "x"}), http.StatusBadRequest, "no result.json"},
 		{"invalid result", resultArchive(t, "", resultWith(t, `"status": "ok"`, `"status": "done"`)),
 			http.StatusBadRequest, `status: \"done\" is not ok, partial or failed`},
+		{"result.json not JSON", resultArchive(t, "", map[string]string{"result.json": "{"}), http.StatusBadRequest, "not valid JSON"},
 		{"a file it does not name", resultArchive(t, "", map[string]string{"notes.md": "x"}),
 			http.StatusBadRequest, "notes.md: is not a file of a result directory"},
 	} {
