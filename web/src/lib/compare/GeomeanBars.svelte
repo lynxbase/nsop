@@ -4,7 +4,7 @@
 	without a significant change. Clicking a package calls onpick.
 -->
 <script lang="ts">
-	import { formatDelta } from '#lib/format.ts';
+	import { formatDelta, pkgLabel } from '#lib/format.ts';
 	import { barScale } from './compare.ts';
 
 	interface Props {
@@ -31,8 +31,13 @@
 	<div class="title">Geomean {metric} by package</div>
 	<div class="rows">
 		{#each packages as p (p.pkg)}
-			<button type="button" class="row" onclick={() => onpick(p.pkg)} title="Go to {p.pkg}">
-				<span class="m label">{p.pkg.replace(/^pkg\//, '')}</span>
+			<button
+				type="button"
+				class="row"
+				onclick={() => onpick(p.pkg)}
+				title="Go to {pkgLabel(p.pkg)}"
+			>
+				<span class="m label">{pkgLabel(p.pkg).replace(/^pkg\//, '')}</span>
 				<span class="track">
 					<span class="zero"></span>
 					{#if p.geomeanPct !== null}

@@ -29,6 +29,7 @@
 		type ColumnKey,
 		type SortKey
 	} from '#lib/release/table.ts';
+	import { pkgLabel } from '#lib/format.ts';
 	import { compareUrl, param, releasesUrl, releaseUrl, setParams, withParams } from '#lib/url.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -262,8 +263,10 @@
 					label="Package"
 					width={320}
 				>
-					{#snippet button()}{pkg || 'All packages'}{/snippet}
-					{#snippet row(p)}<span class:m={p !== ''}>{p || 'All packages'}</span>{/snippet}
+					{#snippet button()}{pkg ? pkgLabel(pkg) : 'All packages'}{/snippet}
+					{#snippet row(p)}<span class:m={p !== ''}>
+							{p ? pkgLabel(p) : 'All packages'}
+						</span>{/snippet}
 				</Select>
 				<span class="field" {@attach describeFilter(filter.error ? 'filter-error' : null)}>
 					<FilterInput
@@ -328,7 +331,7 @@
 						: `No ${tab === 'all' ? '' : tab + ' '}benchmarks`}
 				>
 					{#if pkg && !packages.some((p) => p.pkg === pkg)}
-						This run has no package {pkg}.
+						This run has no package {pkgLabel(pkg)}.
 					{:else if pkg || q}
 						Nothing on this tab matches the package and name filters.
 					{:else if tab === 'all'}

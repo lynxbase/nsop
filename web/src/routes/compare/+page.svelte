@@ -27,7 +27,7 @@
 	} from '#lib/compare/compare.ts';
 	import GeomeanBars from '#lib/compare/GeomeanBars.svelte';
 	import SampleStrip from '#lib/compare/SampleStrip.svelte';
-	import { formatDelta } from '#lib/format.ts';
+	import { formatDelta, pkgLabel } from '#lib/format.ts';
 	import { track } from '#lib/loading.svelte.ts';
 	import { benchmarkUrl, compareUrl, param, releasesUrl, setParams, withParams } from '#lib/url.ts';
 	import Chevron from '#lib/ui/Chevron.svelte';
@@ -355,7 +355,7 @@
 				<a
 					class="m tname"
 					href={benchmarkUrl(d.head, t.pkg, t.row.name)}
-					title="{t.pkg} {t.row.name}"
+					title="{pkgLabel(t.pkg)} {t.row.name}"
 				>
 					{t.row.name.replace(/^Benchmark/, '')}
 				</a>
@@ -574,12 +574,18 @@
 			<tbody>
 				{#each view.packages as p (p.pkg)}
 					{@const open = isOpen(p)}
-					<GroupRow colspan={10} {open} name={p.pkg} ontoggle={() => setOpen(p.pkg, !open)}>
+					{@const label = pkgLabel(p.pkg)}
+					<GroupRow colspan={10} {open} name={label} ontoggle={() => setOpen(p.pkg, !open)}>
 						<span id={groupId(p.pkg)} class="gname">
 							{#if open && d.repo.url}
-								<a class="m pkg" href="{d.repo.url}/tree/{d.head.commit}/{p.pkg}">{p.pkg}</a>
+								<a
+									class="m pkg"
+									href="{d.repo.url}/tree/{d.head.commit}{p.pkg === '.' ? '' : '/' + p.pkg}"
+								>
+									{label}
+								</a>
 							{:else}
-								<span class="m pkg">{p.pkg}</span>
+								<span class="m pkg">{label}</span>
 							{/if}
 							<span class="muted">{groupSummary(p)}</span>
 						</span>
@@ -660,7 +666,7 @@
 						{@const b = splitOnly(entry)}
 						<li>
 							<a class="m" href={benchmarkUrl(only.run, b.pkg, b.name)}>
-								<span class="muted">{b.pkg}</span>
+								<span class="muted">{pkgLabel(b.pkg)}</span>
 								{b.name.replace(/^Benchmark/, '')}
 							</a>
 						</li>

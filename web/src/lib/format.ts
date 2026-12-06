@@ -139,6 +139,17 @@ export function formatPlain(n: number): string {
 	return formatGoTest(n);
 }
 
+// --- names -----------------------------------------------------------------------
+
+/**
+ * A package as lists, charts and headings name it: its path, or "(root)" for
+ * the module's root package ".", whose last path element could also be the
+ * name of a subpackage. URLs and API parameters keep ".".
+ */
+export function pkgLabel(pkg: string): string {
+	return pkg === '.' ? '(root)' : pkg;
+}
+
 // --- changes and intervals -----------------------------------------------------
 
 /**

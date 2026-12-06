@@ -9,7 +9,8 @@ import {
 	formatDelta,
 	formatPct,
 	formatRatio,
-	formatSeconds
+	formatSeconds,
+	pkgLabel
 } from '#lib/format.ts';
 import type { SystemHit } from '#lib/systems/suites.ts';
 import { sameSlug } from '#lib/repos.ts';
@@ -110,7 +111,8 @@ export function searchGroups(
 				external: false,
 				name: b.name,
 				matches: b.matches,
-				detail: of(b.run.repo) + b.pkg,
+				// A benchmark of the root package names only its repository.
+				detail: b.pkg === '.' && several ? b.run.repo : of(b.run.repo) + pkgLabel(b.pkg),
 				value: formatSeconds(b.secPerOp),
 				change: change(b.delta)
 			}))

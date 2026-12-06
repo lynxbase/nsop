@@ -9,6 +9,7 @@
 	import Overview from '#lib/benchmark/Overview.svelte';
 	import SiblingTable from '#lib/benchmark/SiblingTable.svelte';
 	import ProfilePanel from '#lib/profile/ProfilePanel.svelte';
+	import { pkgLabel } from '#lib/format.ts';
 	import { benchmarkUrl, compareUrl, param, releasesUrl, releaseUrl, setParams } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -195,7 +196,7 @@
 		return [
 			{ label: 'Releases', href: releasesUrl({ repo: run.repo ? [run.repo] : undefined }) },
 			{ label: detail?.run.label ?? data.ref, href: releaseUrl(run) },
-			{ label: pkg, href: releaseUrl(run, { pkg }), mono: true },
+			{ label: pkgLabel(pkg), href: releaseUrl(run, { pkg }), mono: true },
 			{ label: parent, href: sub ? benchHref(ref, first) : undefined, mono: true },
 			...(sub ? [{ label: sub, mono: true }] : [])
 		];
@@ -310,7 +311,12 @@
 </svelte:head>
 <svelte:window onscroll={onScroll} />
 
-<TitleRow kind="Benchmark" title={detail?.name ?? data.name} mono suffix={detail?.pkg ?? data.pkg}>
+<TitleRow
+	kind="Benchmark"
+	title={detail?.name ?? data.name}
+	mono
+	suffix={pkgLabel(detail?.pkg ?? data.pkg)}
+>
 	{#snippet picker()}
 		<RunPicker size="title" {runs} value={runSummary?.ref ?? data.ref} onselect={pickRun} />
 		{#if runSummary && runSummary.status !== 'ok'}

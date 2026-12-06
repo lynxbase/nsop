@@ -9,7 +9,8 @@
 		formatDelta,
 		formatMBPerSec,
 		formatNsPerOp,
-		formatPlain
+		formatPlain,
+		pkgLabel
 	} from '#lib/format.ts';
 	import { benchmarkUrl, type RunLink } from '#lib/url.ts';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
@@ -98,8 +99,9 @@
 			{#each packages as { group, rows } (group.pkg)}
 				{@const open = !closed.has(group.pkg)}
 				{@const files = filesText(group.files)}
-				<GroupRow {colspan} {open} name={group.pkg} rowToggle ontoggle={() => ontoggle(group.pkg)}>
-					<a class="m pkg" href={pkgHref(group.pkg)} title="Show only {group.pkg}">{group.pkg}</a>
+				{@const label = pkgLabel(group.pkg)}
+				<GroupRow {colspan} {open} name={label} rowToggle ontoggle={() => ontoggle(group.pkg)}>
+					<a class="m pkg" href={pkgHref(group.pkg)} title="Show only {label}">{label}</a>
 					<span class="muted">
 						· {rows.length === group.benchmarks.length
 							? group.benchmarks.length
