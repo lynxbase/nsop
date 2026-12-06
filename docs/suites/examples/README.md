@@ -3,12 +3,12 @@
 These files illustrate [docs/suites.md](../../suites.md). The tests of
 `internal/suite` read them: every `result.json` here validates and is in the
 encoding nsop stores, each import of an `original.json` gives the
-`result.json` next to it, and `suite.json` is what `nsop.toml` and the query
+`result.json` next to it, and `suite.json` is what `nsop.yaml` and the query
 texts under `bench/` give.
 
 | Path | What it is |
 |---|---|
-| `nsop.toml` | The declaration of a repository with one suite, JSONBench, as LynxDB could write it |
+| `nsop.yaml` | The declaration of a repository with one suite, JSONBench, as LynxDB could write it |
 | `bench/jsonbench/queries/` | Query texts: LynxDB's and VictoriaLogs' as one file per query, ClickHouse's as one query per line |
 | `results/lynxdb-26.12.2.9/` | A result of the repository's own system as `nsop suite run` stores it: `result.json`, `suite.json`, `log.txt` and an explain file |
 | `results/clickhouse-25.11/`, `results/victorialogs-1.38/` | Results of two other systems in nsop's format, as a project's own harness for other systems would write them |

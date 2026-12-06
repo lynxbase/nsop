@@ -1,103 +1,79 @@
 package suite
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/BurntSushi/toml"
 )
 
 // DeclarationFile is the name of the declaration at the root of a
 // repository.
-const DeclarationFile = "nsop.toml"
+const DeclarationFile = "nsop.yaml"
 
-// Declaration is nsop.toml: the repository's own system and its suites.
+// Declaration is nsop.yaml: the repository's own system and its suites.
 type Declaration struct {
-	Schema int         `toml:"schema"`
-	System SystemDecl  `toml:"system"`
-	Suites []SuiteDecl `toml:"suites"`
+	Schema int         `yaml:"schema"`
+	System SystemDecl  `yaml:"system"`
+	Suites []SuiteDecl `yaml:"suites"`
 }
 
 // SystemDecl is the repository's own system as the site names it.
 type SystemDecl struct {
-	Key      string   `toml:"key" json:"key"`
-	Name     string   `toml:"name" json:"name"`
-	Language string   `toml:"language" json:"language,omitempty"` // the query language of its texts: "PPL"
-	Tags     []string `toml:"tags" json:"tags,omitempty"`
+	Key      string   `yaml:"key" json:"key"`
+	Name     string   `yaml:"name" json:"name"`
+	Language string   `yaml:"language" json:"language,omitempty"` // the query language of its texts: "PPL"
+	Tags     []string `yaml:"tags" json:"tags,omitempty"`
 }
 
 // SuiteDecl declares one suite.
 type SuiteDecl struct {
-	Key         string `toml:"key"`
-	Title       string `toml:"title"`
-	Dataset     string `toml:"dataset"`
-	Methodology string `toml:"methodology"`
+	Key         string `yaml:"key"`
+	Title       string `yaml:"title"`
+	Dataset     string `yaml:"dataset"`
+	Methodology string `yaml:"methodology"`
 	// Dir is the suite's directory, relative to the repository root. The
 	// harness runs in it and the query texts are under Dir/queries.
-	Dir     string   `toml:"dir"`
-	Command []string `toml:"command"`
+	Dir     string   `yaml:"dir"`
+	Command []string `yaml:"command"`
 	// Timeout bounds the harness; nsop stops it after that long.
-	Timeout      duration      `toml:"timeout"`
-	DefaultScale string        `toml:"default-scale"`
-	Settings     string        `toml:"settings"`
-	Scales       []Scale       `toml:"scales"`
-	Queries      []QueryDecl   `toml:"queries"`
-	Systems      []OtherSystem `toml:"systems"`
-	Measures     []Measure     `toml:"measures"`
+	Timeout      duration      `yaml:"timeout"`
+	DefaultScale string        `yaml:"default-scale"`
+	Settings     string        `yaml:"settings"`
+	Scales       []Scale       `yaml:"scales"`
+	Queries      []QueryDecl   `yaml:"queries"`
+	Systems      []OtherSystem `yaml:"systems"`
+	Measures     []Measure     `yaml:"measures"`
 }
 
 // QueryDecl names one query of a suite. Without any, the queries are q1 to
 // qN, one per line of the own system's query file.
 type QueryDecl struct {
-	Key   string `toml:"key" json:"key"`
-	Title string `toml:"title" json:"title,omitempty"`
-	Kind  string `toml:"kind" json:"kind,omitempty"` // "aggregation", "search"
+	Key   string `yaml:"key" json:"key"`
+	Title string `yaml:"title" json:"title,omitempty"`
+	Kind  string `yaml:"kind" json:"kind,omitempty"` // "aggregation", "search"
 }
 
 // OtherSystem is a system whose query texts the repository keeps for the
 // Query screen.
 type OtherSystem struct {
-	Key      string `toml:"key" json:"key"`
-	Name     string `toml:"name" json:"name"`
-	Language string `toml:"language" json:"language"`
+	Key      string `yaml:"key" json:"key"`
+	Name     string `yaml:"name" json:"name"`
+	Language string `yaml:"language" json:"language"`
 	// Source is where the system's texts are published.
-	Source string `toml:"source" json:"source,omitempty"`
+	Source string `yaml:"source" json:"source,omitempty"`
 }
 
-// duration is a time.Duration written as "12h" in TOML.
+// duration is a time.Duration written as "12h".
 type duration struct{ time.Duration }
 
-func (d *duration) UnmarshalText(b []byte) error {
-	v, err := time.ParseDuration(string(b))
-	if err != nil {
-		return err
-	}
-	d.Duration = v
-	return nil
-}
-
-// ParseDeclaration parses and validates nsop.toml. Unknown keys are
+// ParseDeclaration parses and validates nsop.yaml. Unknown keys are
 // errors.
 func ParseDeclaration(data []byte) (*Declaration, error) {
 	d := new(Declaration)
-	md, err := toml.Decode(string(data), d)
-	if err != nil {
-		var pe toml.ParseError
-		if errors.As(err, &pe) {
-			return nil, &FieldError{Path: fmt.Sprintf("line %d", pe.Position.Line), Msg: pe.Message}
-		}
-		return nil, err
-	}
-	var p problems
-	for _, k := range md.Undecoded() {
-		p.add(k.String(), "unknown key")
-	}
-	if err := p.err(); err != nil {
+	if err := decodeYAML(data, d); err != nil {
 		return nil, err
 	}
 	if err := d.Validate(); err != nil {
@@ -114,7 +90,7 @@ func (d *Declaration) Validate() error {
 	case d.Schema > SchemaVersion:
 		p.add("schema", "%d is newer than this nsop reads (%d); upgrade nsop", d.Schema, SchemaVersion)
 	case d.Schema < 1:
-		p.add("schema", "missing; write schema = 1")
+		p.add("schema", "missing; write schema: 1")
 	}
 	checkKey(&p, "system.key", d.System.Key)
 	if d.System.Name == "" {
@@ -144,7 +120,7 @@ func (s *SuiteDecl) validate(p *problems, sp, own string) {
 		p.add(sp+".dir", "%q is not a directory inside the repository", s.Dir)
 	}
 	if len(s.Command) == 0 || s.Command[0] == "" {
-		p.add(sp+".command", "missing; the program and its arguments, such as [\"./run.sh\"]")
+		p.add(sp+".command", "missing; the program and its arguments, such as [./run.sh]")
 	}
 	if s.Timeout.Duration < 0 {
 		p.add(sp+".timeout", "is negative")

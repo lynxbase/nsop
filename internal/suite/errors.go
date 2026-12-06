@@ -11,7 +11,7 @@ import (
 )
 
 // FieldError is one problem with a file: the path of the field and what is
-// wrong with it. Paths name JSON fields and TOML keys as written, with list
+// wrong with it. Paths name JSON fields and YAML keys as written, with list
 // indexes: "queries[2].hot[1]", "suites[0].scales[1].rows".
 type FieldError struct {
 	Path string

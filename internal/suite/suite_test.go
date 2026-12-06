@@ -6,8 +6,10 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lynxbase/nsop/internal/model"
 )
@@ -205,33 +207,84 @@ func TestResultErrors(t *testing.T) {
 }
 
 func TestDeclarationErrors(t *testing.T) {
-	valid := `schema = 1
-[system]
-key = "lynxdb"
-name = "LynxDB"
-[[suites]]
-key = "jsonbench"
-title = "JSONBench"
-dir = "bench/jsonbench"
-command = ["./run.sh"]
-scales = [{ key = "1m", rows = 1_000_000 }]
+	valid := `schema: 1
+system:
+  key: lynxdb
+  name: LynxDB
+suites:
+  - key: jsonbench
+    title: JSONBench
+    dir: bench/jsonbench
+    command: [./run.sh]
+    scales:
+      - { key: 1m, rows: 1000000 }
 `
 	if _, err := ParseDeclaration([]byte(valid)); err != nil {
 		t.Fatalf("the valid declaration: %v", err)
 	}
 	for _, c := range []struct{ old, new, want string }{
-		{`title = "JSONBench"`, `titel = "JSONBench"`, "suites.titel: unknown key"},
-		{`dir = "bench/jsonbench"`, `dir = "../elsewhere"`, `suites[0].dir: "../elsewhere" is not a directory inside the repository`},
-		{`command = ["./run.sh"]`, `command = ["./run.sh"]` + "\n" + `default-scale = "1000m"`, `suites[0].default-scale: "1000m" is not a declared scale`},
-		{`{ key = "1m", rows = 1_000_000 }`, `{ key = "1m", rows = 1 }, { key = "1m", rows = 2 }`, `suites[0].scales[1].key: "1m" is declared twice`},
-		{`command = ["./run.sh"]`, `command = ["./run.sh"]` + "\n" + `timeout = "soon"`, "line"},
-		{`schema = 1`, ``, "schema: missing; write schema = 1"},
+		{"title: JSONBench", "titel: JSONBench", "suites[0].titel: unknown key"},
+		{"title: JSONBench", "title: JSONBench\n    title: again", "suites[0].title: is written twice, on lines 7 and 8"},
+		{"dir: bench/jsonbench", "dir: ../elsewhere", `suites[0].dir: "../elsewhere" is not a directory inside the repository`},
+		{"command: [./run.sh]", "command: ./run.sh", `suites[0].command: is "./run.sh", want a list`},
+		{"command: [./run.sh]", "command: [./run.sh]\n    default-scale: 1000m", `suites[0].default-scale: "1000m" is not a declared scale`},
+		{"{ key: 1m, rows: 1000000 }", "{ key: 1m, rows: 1 }\n      - { key: 1m, rows: 2 }", `suites[0].scales[1].key: "1m" is declared twice`},
+		{"rows: 1000000", "rows: a million", `suites[0].scales[0].rows: is "a million", want a whole number`},
+		{"command: [./run.sh]", "command: [./run.sh]\n    timeout: soon", `suites[0].timeout: "soon" is not a duration`},
+		{"schema: 1\n", "", "schema: missing; write schema: 1"},
+		{"  name: LynxDB", "\tname: LynxDB", "line 4: a tab in the indentation"},
+		{"schema: 1", "schema: 1\n---\nschema: 1", "line 2: a second document starts here"},
+		{"schema: 1", "schema: [1", "line"},
 	} {
 		data := strings.Replace(valid, c.old, c.new, 1)
 		_, err := ParseDeclaration([]byte(data))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("with %s: err = %v, want %q", c.new, err, c.want)
+			t.Errorf("with %q: err = %v, want %q", c.new, err, c.want)
 		}
+	}
+	for data, want := range map[string]string{
+		"":           "the file is empty",
+		"- a\n- b\n": "the document is a list, want a mapping",
+		// 100 suites, each the same suite of 120 queries.
+		"schema: 1\nsuites:\n  - &s {key: s, queries: [" + strings.Repeat("{key: q}, ", 120) + "]}\n" +
+			strings.Repeat("  - *s\n", 99): "expand to more than 10000 values",
+	} {
+		if _, err := ParseDeclaration([]byte(data)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("with %q: err = %v, want %q", data, err, want)
+		}
+	}
+}
+
+// YAML resolves unquoted 1.10 to a number and, in its older version, on and
+// no to booleans. Keys, versions and durations must arrive as written.
+func TestDeclarationKeepsLiteralText(t *testing.T) {
+	d, err := ParseDeclaration([]byte(`schema: 1
+system: {key: lynxdb, name: LynxDB, tags: [1.10, 25.11, on, no, 0x1F]}
+suites:
+  - key: 1.10
+    title: 25.11
+    dir: bench
+    command: [./run.sh, 1.10]
+    timeout: 12h
+    default-scale: 1000m
+    scales: [{key: 1000m, rows: 1e9}, {key: 1.10, rows: 10}]
+    queries: [{key: on}, {key: no}, {key: 007}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := d.Suites[0]
+	got := []string{s.Key, s.Title, s.Command[1], s.DefaultScale, s.Scales[0].Key, s.Scales[1].Key,
+		s.Queries[0].Key, s.Queries[1].Key, s.Queries[2].Key}
+	want := []string{"1.10", "25.11", "1.10", "1000m", "1000m", "1.10", "on", "no", "007"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if !slices.Equal(d.System.Tags, []string{"1.10", "25.11", "on", "no", "0x1F"}) {
+		t.Errorf("tags = %q", d.System.Tags)
+	}
+	if s.Timeout.Duration != 12*time.Hour || s.Scales[0].Rows != 1e9 {
+		t.Errorf("timeout %v, rows %d", s.Timeout.Duration, s.Scales[0].Rows)
 	}
 }
 
