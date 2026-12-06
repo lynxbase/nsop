@@ -139,7 +139,7 @@ nsop sync ./data s3://bucket/nsop
 
 The upload (POST `/api/v1/runs`) takes a gzipped tar of the bundle, at most 1 GiB unpacked. It answers 201 with `{"run": {...}, "benchmarks": 138}`, 401 for a missing or wrong token, 400 for an invalid bundle, 413 when too large, and 404 when the server was started without `NSOP_UPLOAD_TOKEN`. Uploading the same run id again replaces that run. The new run is visible at once. A typical CI job runs on a fixed machine on a release tag (kind `release` is detected) and on a nightly schedule (`--kind nightly`), and uploads with a token kept as a secret.
 
-A suite result directory uploads the same way to POST `/api/v1/suites/results`, with the same token and limits. It answers 201 with `{"id": "20261205-jsonbench-lynxdb-1000m-fc37cc5e", "stored": true}`, 200 with `"stored": false` when the store holds the same result already, 409 when it holds another result of the same repository, suite, scale, system, environment, revision and date (`nsop suite import --replace` on the store replaces it), and 400, 401, 404 and 413 as for runs.
+A suite result directory, which `nsop suite run --out` writes, uploads the same way to POST `/api/v1/suites/results`, with the same token and limits. It answers 201 with `{"id": "20261205-jsonbench-lynxdb-1000m-fc37cc5e", "stored": true}`, 200 with `"stored": false` when the store holds the same result already, 409 when it holds another result of the same repository, suite, scale, system, environment, revision and date (`nsop suite import --replace` on the store replaces it), and 400, 401, 404 and 413 as for runs.
 
 ## The nsop CLI
 
@@ -186,6 +186,10 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 
 `nsop env --machine-type c7a.4xlarge` prints the environment of this machine as `nsop run` records it, with its id; give it the same `--machine-type`, `--env-name`, `--runner-note` and `--disk` as the runs. `--json` prints it as JSON.
 
+### nsop suite run
+
+`nsop suite run --repo . --ref v26.12.2.9-stable --suite jsonbench --scale 1000m --data ./data` clones the repository as `nsop run` does, reads the suite from its `nsop.yaml`, runs the suite's harness with the timeout of the suite (6h without one) and stores the result, also a partial or failed one; it exits 0 only for an `ok` result. A harness that exits with status 2 refused the scale, and nothing is stored. Flags: `--out` (result directory to write instead of or as well as `--data`), `--queries` (query keys to run; only with `--out` and without `--data`), `--binary` (a built binary, passed to the harness), `--timeout`, `--replace` (replace a stored result of the same revision, environment and date), `--machine-type`, `--env-name`, `--runner-note`, `--disk` (as for `nsop run`; give the same values so that the suite result matches the run), `--branch`, `--github`, `--release-tag`, `--workdir`. The first Ctrl-C stops the harness and stores what it measured.
+
 ### nsop suite import
 
 `nsop suite import --data ./data <dir or file>...` stores suite results: result directories in nsop's format, and the result files ClickBench and JSONBench publish, which it converts and keeps next to the conversion. Flags: `--repo` (the slug the results join; required for ClickBench and JSONBench files), `--format` (`nsop`, `clickbench` or `jsonbench`; detected by default), `--suite`, `--system`, `--system-version`, `--scale` (`1000m` or `key=rows`), `--query-keys` (names of the file's queries, in order), `--url` and `--license` (where the file was published), `--commit` and `--tag` (make the result one of the repository's own system at that revision), `--env-from-run` (record the environment of that run of the store), `--replace` (replace a result of the same repository, suite, scale, system, environment, revision and date). Importing the same file again is skipped.
@@ -204,7 +208,7 @@ Prints the version, commit and build date; `--short` prints the version alone.
 
 ## Suites
 
-A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.yaml`. `nsop suite import` stores results in the store's `suites/` directory, `nsop suite list` lists them and `nsop suite check` validates a declaration or result files; the CLI cannot run a suite yet. The API serves no suite results yet, and the site's Systems pages say there are none. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API.
+A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.yaml`. `nsop suite run` runs one suite at one scale for one revision and stores the result in the store's `suites/` directory, `nsop suite import` stores results of other systems, `nsop suite list` lists them and `nsop suite check` validates a declaration or result files. The API serves no suite results yet, and the site's Systems pages say there are none. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API.
 
 ## Reference
 

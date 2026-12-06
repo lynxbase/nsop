@@ -214,7 +214,7 @@ the web app, so that the Systems and Query screens can be seen. `mise tasks`
 lists every task, and [CONTRIBUTING.md](CONTRIBUTING.md) the commit format.
 
 ```
-cmd/nsop        the binary: run, import, serve, sync, version
+cmd/nsop        the binary: run, import, serve, sync, env, suite, version
 internal/       runner, importer, store, statistics, profiles, search, API
 web/            SvelteKit app, embedded into the binary from web/build
 docs/           product description, architecture, design mockups
@@ -231,7 +231,8 @@ nsop was written for [LynxDB](https://github.com/lynxbase/lynxdb), a log analyti
 database, to follow its releases and nightly builds. The benchmark names in this
 README come from LynxDB.
 
-Suites, which compare a project with other systems on one set of queries such as
-JSONBench or ClickBench, have no runner yet, so no store has suite results and the
-Systems section says so. [docs/suites.md](docs/suites.md) specifies how a
-repository will declare and run them.
+Suites compare a project with other systems on one set of queries such as
+JSONBench or ClickBench. A repository declares them in `nsop.yaml`; `nsop suite
+run` runs one and stores the result, and `nsop suite import` brings in the
+published results of other systems. The site does not show them yet.
+[docs/suites.md](docs/suites.md) specifies them.

@@ -139,7 +139,7 @@ func Add(st *store.Store, dir string, replace bool) (*Added, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", store.ResultFile, err)
 	}
-	if err := checkDir(dir, r); err != nil {
+	if err := CheckDir(dir, r); err != nil {
 		return nil, err
 	}
 	data, err := Encode(r)
@@ -187,9 +187,9 @@ func describeRevision(r *Result) string {
 	return r.Revision.Commit[:min(7, len(r.Revision.Commit))]
 }
 
-// checkDir reports a file of dir that a result directory does not hold,
+// CheckDir reports a file of dir that a result directory does not hold,
 // and a file that r names and dir lacks.
-func checkDir(dir string, r *Result) error {
+func CheckDir(dir string, r *Result) error {
 	var p problems
 	entries, err := os.ReadDir(dir)
 	if err != nil {

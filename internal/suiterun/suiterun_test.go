@@ -1,0 +1,145 @@
+package suiterun
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lynxbase/nsop/internal/release"
+	"github.com/lynxbase/nsop/internal/suite"
+)
+
+const declaration = `schema: 1
+system: { key: toy, name: Toy, language: SQL }
+suites:
+  - key: events
+    title: Events
+    dataset: generated
+    dir: bench
+    command: [./run.sh]
+    scales: [{ key: 1k, rows: 1000 }]
+    queries: [{ key: q1, title: One }, { key: q2, title: Two }, { key: q3, title: Three }]
+`
+
+// The harness does what MODE says; it writes result.json after each query.
+const harness = `#!/bin/sh
+if [ "$MODE" = refuse ]; then echo "no dataset for $NSOP_SCALE" >&2; exit 2; fi
+echo '{"suite": "other", "queries": [{"key": "q1", "cold": [0.5], "hot": [0.25]}]}' > "$NSOP_OUT/r"
+mv "$NSOP_OUT/r" "$NSOP_OUT/result.json"
+case "$MODE" in
+hang) sleep 30 ;;
+fail) echo "q2: out of memory" >&2; exit 1 ;;
+invalid) echo '{"queries": [{"key": "q1", "cold": "fast"}]}' > "$NSOP_OUT/result.json"; exit 0 ;;
+esac
+echo '{"queries": [{"key": "q1", "cold": [0.5]}, {"key": "q2", "cold": [0.1]}]}' > "$NSOP_OUT/result.json"
+`
+
+func toyRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{"nsop.yaml": declaration, "bench/run.sh": harness, "bench/queries/toy.sql": "SELECT 1;\nSELECT 2;\nSELECT 3;\n"} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"commit", "-q", "-m", "toy"}, {"tag", "v1.0.0"}} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
+
+func TestRun(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	for _, c := range []struct {
+		mode      string
+		interrupt bool
+		status    suite.Status
+		failure   string
+		errors    []string // the error of each query
+	}{
+		{mode: "ok", status: suite.StatusPartial, failure: "1 of 3 queries not run", errors: []string{"", "", "not run"}},
+		{mode: "fail", status: suite.StatusPartial, failure: "q2: out of memory", errors: []string{"", "not run", "not run"}},
+		{mode: "hang", status: suite.StatusPartial, failure: "stopped after 1s", errors: []string{"", "not run", "not run"}},
+		{mode: "hang", interrupt: true, status: suite.StatusPartial, failure: "interrupted", errors: []string{"", "not run", "not run"}},
+		{mode: "invalid", status: suite.StatusFailed, failure: "invalid result.json: queries.0.cold: is a JSON string, want a list"},
+	} {
+		t.Setenv("MODE", c.mode)
+		ctx, cancel := context.WithCancel(context.Background())
+		work, timeout := t.TempDir(), time.Second
+		if c.interrupt {
+			// Interrupt once the harness has measured q1.
+			timeout = time.Minute
+			go func() {
+				for ctx.Err() == nil {
+					if _, err := os.Stat(filepath.Join(work, "out", "result.json")); err == nil {
+						cancel()
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+			}()
+		}
+		out := filepath.Join(t.TempDir(), "result")
+		start := time.Now()
+		res, err := Run(ctx, Options{Repo: repo, Ref: "v1.0.0", Suite: "events", Scale: "1k", Out: out, Workdir: work,
+			Timeout: timeout, Grace: 500 * time.Millisecond, ReleaseTag: regexp.MustCompile(release.DefaultTagPattern)})
+		cancel()
+		if err != nil {
+			t.Fatalf("%s: %v", c.mode, err)
+		}
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("%s: took %s; the sleep the harness started was not stopped", c.mode, took)
+		}
+		var errs []string
+		for _, q := range res.Queries {
+			errs = append(errs, q.Error)
+		}
+		if res.Status != c.status || !strings.HasPrefix(res.Failure, c.failure) || strings.Join(errs, ",") != strings.Join(c.errors, ",") {
+			t.Errorf("%s: %s %q, query errors %q; want %s %q, %q", c.mode, res.Status, res.Failure, errs, c.status, c.failure, c.errors)
+		}
+		// What nsop knows replaces what the harness wrote, and the stored
+		// result is the one returned.
+		if res.Suite != "events" || res.Repository == "" || res.Revision.Version != "1.0.0" {
+			t.Errorf("%s: suite %q, repository %q, revision %+v", c.mode, res.Suite, res.Repository, res.Revision)
+		}
+		b, err := os.ReadFile(filepath.Join(out, "result.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := suite.ParseResult(b); err != nil || stored.Status != res.Status {
+			t.Errorf("%s: stored result: %v", c.mode, err)
+		}
+		for _, name := range []string{"suite.json", "log.txt"} {
+			if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+				t.Errorf("%s: %v", c.mode, err)
+			}
+		}
+	}
+
+	t.Setenv("MODE", "refuse")
+	_, err := Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1k", Out: filepath.Join(t.TempDir(), "result")})
+	var refused *RefusedError
+	if !errors.As(err, &refused) || refused.Reason != "no dataset for 1k" {
+		t.Errorf("refusing harness: %v", err)
+	}
+	_, err = Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1m", Out: filepath.Join(t.TempDir(), "result")})
+	if err == nil || !strings.Contains(err.Error(), `declares no scale "1m"; it declares 1k`) {
+		t.Errorf("unknown scale: %v", err)
+	}
+}

@@ -187,6 +187,17 @@ type QueryFiles struct {
 	Explain string `json:"explain,omitempty"` // plain text
 }
 
+// DecodeResult decodes result.json without validating it, as a harness
+// writes it before nsop adds what it knows. Fields the format does not have
+// are errors.
+func DecodeResult(data []byte) (*Result, error) {
+	r := new(Result)
+	if err := decodeStrict(data, r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
 // ParseResult parses and validates result.json. Fields the format does not
 // have are errors.
 func ParseResult(data []byte) (*Result, error) {

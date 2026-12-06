@@ -356,6 +356,7 @@ internal/profile    .pprof → call tree, functions, per-line source, diff, func
 internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
 internal/suite      suite formats: nsop.yaml, result.json, suite.json; matching, imports, result IDs and slots
+internal/suiterun   nsop suite run: checkout, the harness protocol, the result directory
 internal/runner     the micro runner
 internal/importer   bundle → store: validation, source blobs, derived files, reindex
 internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, caches

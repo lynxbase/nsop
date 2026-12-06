@@ -23,6 +23,7 @@ import (
 const suiteUsage = `Usage: nsop suite <command> [flags]
 
 Commands:
+  run     run one suite at one scale for one revision and store the result
   import  store result directories and result files of nsop, ClickBench and JSONBench
   list    list the suite results of a store
   check   validate nsop.yaml and its query texts, or result files
@@ -37,6 +38,8 @@ func cmdSuite(args []string) error {
 		return errors.New("suite: no command given")
 	}
 	switch cmd, args := args[0], args[1:]; cmd {
+	case "run":
+		return cmdSuiteRun(args)
 	case "import":
 		return cmdSuiteImport(args)
 	case "list":
@@ -256,10 +259,25 @@ func printAdded(a *suite.Added, st *store.Store) {
 // findRun returns the newest complete run of st whose id, tag or version
 // is ref.
 func findRun(st *store.Store, ref string) (*model.Run, error) {
+	runs, err := completeRuns(st)
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range runs {
+		if run.ID == ref || run.Tag == ref || (run.Version != "" && run.Version == ref) {
+			return run, nil
+		}
+	}
+	return nil, fmt.Errorf("no run %q in %s", ref, st)
+}
+
+// completeRuns returns the complete runs of st, newest first.
+func completeRuns(st *store.Store) ([]*model.Run, error) {
 	ids, err := st.RunIDs()
 	if err != nil {
 		return nil, err
 	}
+	var runs []*model.Run
 	for _, id := range slices.Backward(ids) {
 		state, err := st.RunState(id)
 		if err != nil || !state.Complete {
@@ -269,11 +287,9 @@ func findRun(st *store.Store, ref string) (*model.Run, error) {
 		if err != nil {
 			return nil, err
 		}
-		if run.ID == ref || run.Tag == ref || (run.Version != "" && run.Version == ref) {
-			return run, nil
-		}
+		runs = append(runs, run)
 	}
-	return nil, fmt.Errorf("no run %q in %s", ref, st)
+	return runs, nil
 }
 
 // parseScale reads "1000m", which is 1000000000 rows, or "key=rows".

@@ -7,10 +7,10 @@ matching of a result with a run, and the importers of ClickBench and
 JSONBench results, tested against the files in
 [suites/examples](suites/examples/); the environment that `nsop run` records,
 `nsop env`, and the environment of a run in the API; the `suites/` directory
-of the store, with `nsop sync`; `nsop suite import`, `list` and `check`, and
-`POST /api/v1/suites/results`. `nsop suite run`, the other suite endpoints of
-the API and the screens are not implemented yet, and their output below is
-what they are to print.
+of the store, with `nsop sync`; `nsop suite run`, `import`, `list` and
+`check`, and `POST /api/v1/suites/results`. The other suite endpoints of the
+API and the screens are not implemented yet, and their output below is what
+they are to print.
 The web app already hides everything about suites, since no store has suite
 results; its Systems and Query screens draw from fixture data only in the
 dev server started with `VITE_SUITES_FIXTURE=1`.
@@ -196,17 +196,39 @@ and the scale:
 ```
 $ nsop suite run --repo https://github.com/lynxbase/lynxdb --ref v26.12.2.9-stable \
     --suite jsonbench --scale 1000m --machine-type m6i.8xlarge --data s3://nsop/data
-nsop: jsonbench 1000m of lynxbase/lynxdb at v26.12.2.9-stable (e394d3a)
-nsop: environment 7004ce3f6e02: m6i.8xlarge, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, 32 cores, 125 GiB, linux/amd64
-nsop: run ./run.sh in bench/jsonbench, timeout 12h0m0s
-harness: building lynxdb
-harness: loading 1000 files from /data/bluesky
-harness: loaded 999999258 rows in 3920.0 s, 141304768922 bytes
-harness: q1: cold 1.134, hot 0.316 0.312 0.315, 333 rows, match
+git clone https://github.com/lynxbase/lynxdb into /tmp/nsop-suite-2544158520/src
+git v26.12.2.9-stable is e394d3ab395c9349a2d738b6d3d7fcd45acdf3be; release tag v26.12.2.9-stable; parent release v26.12.1.4-stable, 23 commits since
+nsop jsonbench 1000m of lynxbase/lynxdb at v26.12.2.9-stable (e394d3a)
+nsop environment 7004ce3f6e02: m6i.8xlarge, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, 32 cores, 125 GiB, linux/amd64
+nsop run ./run.sh in bench/jsonbench, timeout 12h0m0s
+harness building lynxdb
+harness loaded 999999258 rows in 3920.0 s
+harness q1: cold 1.134, hot 0.316 0.312 0.315, 333 rows, match
 ...
-nsop: result ok: 5 of 5 queries, load 3920 s, 131.6 GiB
+nsop the harness exited with status 0 after 1h12m41s
+nsop result ok: 5 of 5 queries measured, load 3920.0 s, storage 141304424038 bytes
+nsop: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge, 2026-12-05: ok, 5 queries
 nsop: stored 20261205-jsonbench-lynxdb-1000m-fc37cc5e in s3://nsop/data
 ```
+
+The lines of nsop and the harness go to standard error and to the result's
+`log.txt`. The result is stored whatever its status, so a run that stops
+halfway keeps what it measured:
+
+```
+nsop stopped after 12h0m0s: SIGTERM to the harness, SIGKILL in 1m0s
+nsop result partial: 3 of 5 queries measured, load 3920.0 s, storage 141304424038 bytes, stopped after 12h0m0s
+nsop: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge, 2026-12-05: partial, 5 queries
+nsop: stored 20261205-jsonbench-lynxdb-1000m-3e9b1d07 in s3://nsop/data
+nsop: suite run: the result is partial: stopped after 12h0m0s
+```
+
+The first Ctrl-C (SIGINT) or SIGTERM to nsop stops the harness in the same
+way and stores the result with the failure `interrupted`; a second one
+stops nsop at once. When the store refuses the result, because its slot
+holds one of the same date (see [Which result counts](#which-result-counts))
+or the store cannot be written, nsop keeps the result directory and prints
+its path, so the run can be imported later.
 
 The run takes one machine for as long as the harness runs. Run suites on a
 machine that runs nothing else, as for micro benchmarks.
@@ -229,7 +251,8 @@ environment 7004ce3f6e02
 ```
 
 To run on one machine and store on another, write the result directory with
-`--out` and import or upload it, as with run bundles:
+`--out`, which nsop prints when it is done, and import or upload it, as with
+run bundles:
 
 ```sh
 nsop suite run --repo <path or URL> --ref <ref> --suite jsonbench --scale 1000m --out ./result
@@ -260,7 +283,7 @@ $ nsop suite import --data ./data --repo lynxbase/lynxdb --format jsonbench \
     --url https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/results/20261130/m6i.8xlarge_bluesky_1000m.json \
     m6i.8xlarge_bluesky_1000m.json
 nsop: clickhouse 26.12.1.1069 on jsonbench 1000m, m6i.8xlarge, 2026-11-30: ok, 5 queries
-nsop: stored 20261130-jsonbench-clickhouse-1000m-4f266b62 in ./data
+nsop: stored 20261130-jsonbench-clickhouse-1000m-c5b9a4ed in ./data
 ```
 
 The import keeps the file as published (`original.json`) next to its
@@ -415,6 +438,10 @@ source `harness`.
 | runs longer than the timeout | nsop sends SIGTERM to its process group, waits one minute for it to write `result.json` and stop what it started, then sends SIGKILL; the result is `partial` or `failed` with the failure `stopped after 12h0m0s` |
 | is interrupted (SIGINT or SIGTERM to nsop) | as for the timeout, with the failure `interrupted` |
 | writes no `result.json` | a `failed` result |
+
+nsop copies `result.json` and `files/` from `NSOP_OUT`; other files there
+are left out, with a line in the log. A query in `result.json` that is not
+in `NSOP_QUERIES` makes the result invalid.
 
 The harness writes these fields of [result.json](#resultjson): `schema`,
 `load`, `storage`, `queries`, `values`, `measures` (merged with the
@@ -744,15 +771,18 @@ small files that runs use.
 |---|---|---|
 | `--repo`, `--ref` | As for `nsop run` | required |
 | `--suite`, `--scale` | Suite and scale keys of `nsop.yaml` | required |
-| `--data`, `--out` | Store to import into, result directory to write; at least one | |
+| `--data`, `--out` | Store to import into, result directory to write; at least one. Without `--out` the directory is temporary, and kept when the store refuses the result | |
 | `--queries` | Comma-separated query keys to run; only with `--out` and without `--data`, so the store holds whole suites | all |
 | `--binary` | A built binary of the revision, passed as `NSOP_BINARY` | none |
-| `--timeout` | Overrides the suite's `timeout` | the suite's |
+| `--timeout` | Overrides the suite's `timeout` | the suite's, else 6h |
+| `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
 | `--machine-type`, `--env-name`, `--runner-note`, `--disk` | Environment facts nsop cannot read | none |
 | `--release-tag`, `--github`, `--branch`, `--workdir` | As for `nsop run` | as for `nsop run` |
 
-It exits 0 when the stored result is `ok`, 1 when it is `partial` or `failed`
-or nothing was stored.
+It exits 0 when the result is `ok`, 1 when it is `partial` or `failed` or
+nothing was stored. The checkout and the harness's `NSOP_OUT` are in
+`--workdir`, which the next run reuses, or in a temporary directory that
+nsop removes.
 
 `nsop suite import [flags] <file or directory>...` flags:
 
@@ -793,11 +823,12 @@ to; matching still requires all of repository, revision and environment.
 
 ```
 $ nsop suite list --data ./data
-REPOSITORY       SUITE       SCALE  SYSTEM        VERSION        MACHINE      DATE        STATUS  ID
-lynxbase/lynxdb  clickbench  100m   clickhouse                   c6a.4xlarge  2026-12-05  ok      20261205-clickbench-clickhouse-100m-e0503fbb
-lynxbase/lynxdb  jsonbench   1000m  lynxdb        26.12.2.9      m6i.8xlarge  2026-12-05  ok      20261205-jsonbench-lynxdb-1000m-fc37cc5e
-lynxbase/lynxdb  jsonbench   1000m  clickhouse    25.11          m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-cedca967
-lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38           m6i.8xlarge  2026-11-02  ok      20261102-jsonbench-victorialogs-1000m-e64fd9ad
+REPOSITORY       SUITE       SCALE  SYSTEM        VERSION       MACHINE      DATE        STATUS  ID
+lynxbase/lynxdb  clickbench  100m   clickhouse                  c6a.4xlarge  2026-12-05  ok      20261205-clickbench-clickhouse-100m-e0503fbb
+lynxbase/lynxdb  jsonbench   1000m  lynxdb        26.12.2.9     m6i.8xlarge  2026-12-05  ok      20261205-jsonbench-lynxdb-1000m-fc37cc5e
+lynxbase/lynxdb  jsonbench   1000m  clickhouse    26.12.1.1069  m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-c5b9a4ed
+lynxbase/lynxdb  jsonbench   1000m  clickhouse    25.11         m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-cedca967
+lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38          m6i.8xlarge  2026-11-02  ok      20261102-jsonbench-victorialogs-1000m-e64fd9ad
 ```
 
 `nsop suite check [--repo <dir>] [<result.json>...]` validates the
@@ -1190,10 +1221,11 @@ Each step ships on its own and leaves the site working.
 3. Import, list and check (done). `nsop suite import`, `nsop suite list`,
    `nsop suite check`, the result ID, format detection, slots and
    `--replace`, and `POST /api/v1/suites/results`.
-4. Run a suite. `nsop suite run`: checkout as `nsop run` does, the harness
-   protocol with process group, timeout and log, the assembly and validation
-   of the result, `suite.json`. Files: `internal/suite/harness.go`, the
-   checkout code shared with `internal/runner`, `cmd/nsop/suite.go`.
+4. Run a suite (done). `nsop suite run` in `internal/suiterun`, with the
+   checkout of `internal/runner`: the harness protocol with process group,
+   timeout, interrupt and log, the assembly and validation of the result,
+   `suite.json`. It is a package of its own because it names the repository
+   as `internal/catalog` does, and the catalogue will read `internal/suite`.
 5. Serve results. Scores in Go, the catalogue of results with slots and
    matching against runs, the endpoints above, `suites` in the runs
    responses, the Systems group of search. Files: `internal/suite/score.go`,
