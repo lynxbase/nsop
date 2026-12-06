@@ -97,8 +97,11 @@ func Extract(r io.Reader, dir string) error {
 			if size += hdr.Size; hdr.Size < 0 || size > MaxArchiveBytes {
 				return invalid("archive: content exceeds %d bytes", MaxArchiveBytes)
 			}
-			if err := extractFile(root, name, tr, hdr.Size); collides(err) {
+			src := &entryReader{r: tr}
+			if err := extractFile(root, name, src, hdr.Size); collides(err) {
 				return invalid("archive entry %q: another entry has its name or is its parent", hdr.Name)
+			} else if err != nil && src.err != nil {
+				return invalid("archive entry %q: %v", hdr.Name, src.err)
 			} else if err != nil {
 				return fmt.Errorf("archive entry %q: %w", hdr.Name, err)
 			}
@@ -106,6 +109,21 @@ func Extract(r io.Reader, dir string) error {
 			return invalid("archive entry %q: links and special files are not allowed", hdr.Name)
 		}
 	}
+}
+
+// entryReader keeps the error of reading an entry's content, which tells a
+// cut or corrupt archive from a failed write of the file.
+type entryReader struct {
+	r   io.Reader
+	err error
+}
+
+func (e *entryReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && err != io.EOF {
+		e.err = err
+	}
+	return n, err
 }
 
 // collides reports an error of writing an entry where an earlier entry

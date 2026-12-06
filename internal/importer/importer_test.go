@@ -245,6 +245,23 @@ func TestExtractRefusesCollidingEntries(t *testing.T) {
 	}
 }
 
+func TestExtractRefusesCutArchive(t *testing.T) {
+	var tarball bytes.Buffer
+	tw := tar.NewWriter(&tarball)
+	tw.WriteHeader(&tar.Header{Name: "result.json", Mode: 0o644, Size: 100_000, Typeflag: tar.TypeReg})
+	tw.Write(bytes.Repeat([]byte("x"), 100_000))
+	tw.Close()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	zw.Write(tarball.Bytes()[:50_000])
+	zw.Close()
+	err := Extract(&buf, t.TempDir())
+	var invalid *InvalidBundleError
+	if !errors.As(err, &invalid) {
+		t.Errorf("got %v, want an InvalidBundleError", err)
+	}
+}
+
 func TestImportReportsEveryProblem(t *testing.T) {
 	st, err := store.Open(context.Background(), t.TempDir())
 	if err != nil {
