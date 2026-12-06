@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"io/fs"
@@ -13,6 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/johannesboyne/gofakes3"
+	"github.com/johannesboyne/gofakes3/backend/s3mem"
+
+	"github.com/lynxbase/nsop/internal/store"
 )
 
 // exampleResult is the result directory of docs/suites/examples whose ID is
@@ -88,8 +94,14 @@ func olderResult(t *testing.T) string {
 // environment and a release without results.
 func suitesServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	return storeServer(t, suitesStore(t), "")
+}
+
+// suitesStore returns the store of suitesServer.
+func suitesStore(t *testing.T) *store.Store {
+	t.Helper()
 	dir := filepath.Dir(exampleResult)
-	return resultsServer(t, "",
+	return resultsStore(t,
 		[]string{exampleResult, olderResult(t), filepath.Join(dir, "clickhouse-25.11"), filepath.Join(dir, "victorialogs-1.38")},
 		lynxdbRun("l3", "26.12.2.9", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", exampleEnv, 5),
 		lynxdbRun("l2", "26.12.1.106", strings.Repeat("b", 40), exampleEnv, 4),
@@ -329,4 +341,84 @@ func TestQueryProfile(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/octet-stream" {
 		t.Errorf("GET %s: %s %s", v["downloadUrl"], resp.Status, resp.Header.Get("Content-Type"))
 	}
+}
+
+// onBucket copies st to prefix data of bucket nsop on an in-process S3
+// server and returns the bucket's store and the server's backend. The AWS
+// environment points at throwaway credentials, so that no file or variable
+// of the machine is used.
+func onBucket(t *testing.T, st *store.Store) (*store.Store, *s3mem.Backend) {
+	t.Helper()
+	backend := s3mem.New()
+	if err := backend.CreateBucket("nsop"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(gofakes3.New(backend).Server())
+	t.Cleanup(srv.Close)
+	none := filepath.Join(t.TempDir(), "none")
+	for k, v := range map[string]string{
+		"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test", "AWS_SESSION_TOKEN": "",
+		"AWS_CONFIG_FILE": none, "AWS_SHARED_CREDENTIALS_FILE": none, "AWS_PROFILE": "",
+		"AWS_REGION": "", "AWS_DEFAULT_REGION": "", "AWS_ENDPOINT_URL": "", "AWS_ENDPOINT_URL_S3": "",
+	} {
+		t.Setenv(k, v)
+	}
+	ctx := context.Background()
+	bucket, err := store.Open(ctx, "s3://nsop/data?endpoint="+srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Sync(ctx, st, bucket, store.SyncOptions{Concurrency: 4}); err != nil {
+		t.Fatal(err)
+	}
+	return bucket, backend
+}
+
+// TestSuitesOnBucket reads result files and query profiles from an object
+// store, and from the catalogue's caches once read.
+func TestSuitesOnBucket(t *testing.T) {
+	bucket, backend := onBucket(t, suitesStore(t))
+	srv := storeServer(t, bucket, "")
+	in := at(t, getJSON(t, srv, "/suites/jsonbench/queries/q2?version=26.12.1.106"), "insight").(map[string]any)
+	id := in["result"].(string)
+	explain, err := os.ReadFile(filepath.Join(exampleResult, "files", "q2.explain.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(p string) (int, string, string) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header.Get("Content-Type"), string(b)
+	}
+	files := Prefix + "/suites/jsonbench/results/" + id + "/files/"
+	check := func(when string) {
+		t.Helper()
+		if code, ct, body := get(in["explain"].(string)); code != http.StatusOK || ct != "text/plain; charset=utf-8" || body != string(explain) {
+			t.Errorf("%s: explain: %d %s %q", when, code, ct, body)
+		}
+		if code, ct, _ := get(in["pprof"].(string)); code != http.StatusOK || ct != "application/octet-stream" {
+			t.Errorf("%s: pprof: %d %s", when, code, ct)
+		}
+		v := getJSON(t, srv, strings.TrimPrefix(in["profile"].(string), Prefix))
+		if v["type"] != "cpu" || v["total"] != float64(40_000_000) || at(t, v, "functions.0.name") != "example.com/m/pkg/a.match" {
+			t.Errorf("%s: profile %v %v %v", when, v["type"], v["total"], at(t, v, "functions.0.name"))
+		}
+		for _, p := range []string{files + "none.txt", strings.TrimSuffix(files, "/")} {
+			if code, _, body := get(p); code != http.StatusNotFound {
+				t.Errorf("%s: GET %s: %d %s, want 404", when, p, code, body)
+			}
+		}
+	}
+	check("from the bucket")
+	for _, f := range []string{"q2.explain.txt", "q2.cpu.pprof"} {
+		if _, err := backend.DeleteObject("nsop", "data/suites/"+id+"/files/"+f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("from the caches")
 }

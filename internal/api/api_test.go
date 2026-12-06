@@ -74,6 +74,12 @@ func newTestServer(t *testing.T, uploadToken string, extra ...map[string]string)
 // results in the store.
 func resultsServer(t *testing.T, uploadToken string, results []string, extra ...map[string]string) *httptest.Server {
 	t.Helper()
+	return storeServer(t, resultsStore(t, results, extra...), uploadToken)
+}
+
+// resultsStore returns the store of resultsServer.
+func resultsStore(t *testing.T, results []string, extra ...map[string]string) *store.Store {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +122,12 @@ func resultsServer(t *testing.T, uploadToken string, results []string, extra ...
 			t.Fatal(err)
 		}
 	}
+	return st
+}
+
+// storeServer serves st with uploads that take uploadToken.
+func storeServer(t *testing.T, st *store.Store, uploadToken string) *httptest.Server {
+	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cat, err := catalog.New(st, log, 2*time.Second)
 	if err != nil {
