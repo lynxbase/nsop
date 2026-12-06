@@ -1,12 +1,14 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,7 +157,7 @@ func (s *Server) suiteQuery(w http.ResponseWriter, r *http.Request) error {
 		resp.Systems = append(resp.Systems, suiteSystem(sys))
 	}
 	for _, t := range v.Texts {
-		resp.Texts = append(resp.Texts, queryText(st, v, t))
+		resp.Texts = append(resp.Texts, queryText(v, t))
 	}
 	for _, row := range v.Rows {
 		out := QueryRow{
@@ -442,20 +444,49 @@ func suiteResult(r *catalog.SuiteResult) SuiteResult {
 }
 
 // scriptsURL is where the scripts that produced result r are: the recorded
-// source.scripts, else for a result nsop ran the suite's directory at its
-// commit on GitHub; nil when it is not known.
+// source.scripts, else for a result nsop ran the suite's directory where
+// suiteFiles says the suite's files are; nil when it is not known.
 func scriptsURL(r *catalog.SuiteResult) *string {
 	if r.Source.Scripts != "" {
 		return &r.Source.Scripts
 	}
-	if r.Source.Kind != suite.SourceRun || !r.Own() || r.Revision.Commit == "" || r.Definition == nil || r.Definition.Dir == "" {
+	if r.Source.Kind != suite.SourceRun || !r.Own() || r.Definition == nil || r.Definition.Dir == "" {
 		return nil
 	}
-	repo := r.SuiteOf().Repo().Repository
-	if repo == nil {
+	repo, rev, ok := suiteFiles(r)
+	if !ok {
 		return nil
 	}
-	return githubURL(repo.Repo, "/tree/"+r.Revision.Commit+"/"+r.Definition.Dir)
+	return ptr(repo + "/tree/" + rev + "/" + r.Definition.Dir)
+}
+
+// githubTree is a directory at a revision on GitHub: the repository's URL
+// and the revision, which may hold slashes.
+var githubTree = regexp.MustCompile(`^(https://github\.com/[^/]+/[^/]+)/tree/(.+)$`)
+
+// suiteFiles is where the files of the suite of own result r are on
+// GitHub, as the repository's URL and a revision. When source.scripts is
+// set, it names the suite's directory, so the files are in that repository
+// at that revision, which is another repository for a suite kept outside
+// the system's own. Else they are in the repository of the store's runs at
+// r's commit, else its tag. ok is false when the place is not known.
+func suiteFiles(r *catalog.SuiteResult) (repo, rev string, ok bool) {
+	if s := r.Source.Scripts; s != "" {
+		if r.Definition == nil {
+			return "", "", false
+		}
+		at, found := strings.CutSuffix(s, "/"+r.Definition.Dir)
+		m := githubTree.FindStringSubmatch(at)
+		if !found || m == nil {
+			return "", "", false
+		}
+		return m[1], m[2], true
+	}
+	runs := r.SuiteOf().Repo().Repository
+	if runs == nil || runs.Repo.GitHub == "" {
+		return "", "", false
+	}
+	return "https://github.com/" + runs.Repo.GitHub, cmp.Or(r.Revision.Commit, r.Revision.Tag), true
 }
 
 // resultFilePath is the path of a file of result r under the API.
@@ -479,19 +510,15 @@ func attempts(as []*float64) []*float64 {
 
 // queryText is a text of the suite.json of v, with its language and where
 // it is published as the suite.json declares them: for the own system the
-// file at the revision of the result shown on GitHub, for another system
-// its declared source.
-func queryText(st *catalog.Suite, v *catalog.QueryView, t suite.Text) QueryText {
+// file on GitHub where suiteFiles says the files of the result shown are,
+// for another system its declared source.
+func queryText(v *catalog.QueryView, t suite.Text) QueryText {
 	out := QueryText{System: t.System, Text: t.Text}
 	language, source := v.Definition.Declared(t.System)
 	out.Language, out.Source = optString(language), optString(source)
 	if r := v.Shown; t.System == v.Definition.System.Key && r != nil && t.Path != "" {
-		if repo := st.Repo().Repository; repo != nil && repo.Repo.GitHub != "" {
-			at := r.Revision.Commit
-			if at == "" {
-				at = r.Revision.Tag
-			}
-			u := "https://github.com/" + repo.Repo.GitHub + "/blob/" + at + "/" + t.Path
+		if repo, rev, ok := suiteFiles(r); ok {
+			u := repo + "/blob/" + rev + "/" + t.Path
 			if t.Line > 0 {
 				u += "#L" + strconv.Itoa(t.Line)
 			}

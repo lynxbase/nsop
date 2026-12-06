@@ -775,7 +775,7 @@ export interface QueryText {
 	system: string;
 	language: string | null;
 	text: string;
-	/** The file at the revision on GitHub, or the system's declared source; null when neither is known. */
+	/** The own text's file on GitHub where the suite's files are, as the scripts link says, or the system's declared source; null when neither is known. */
 	source: string | null;
 }
 

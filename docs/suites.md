@@ -1073,7 +1073,7 @@ export interface QueryText {
 	system: string;
 	language: string | null;
 	text: string;
-	/** The file at the revision on GitHub, or the system's declared source; null when neither is known. */
+	/** The own text's file on GitHub where the suite's files are, as the scripts link says, or the system's declared source; null when neither is known. */
 	source: string | null;
 }
 
@@ -1223,11 +1223,11 @@ holds more than one repository, as for every other request and page.
 | Query title, kind and texts | `suite.json` `queries[]` and `texts`, by system |
 | System name | `result.json` `system.name` |
 | Type filter | `system.tags` of the systems shown, as ClickBench's filter does |
-| Query language and its source link | `system.language`, and `systems[].language` and `systems[].source` of `nsop.yaml`; for the own system, the text's file at the revision |
+| Query language and its source link | `system.language`, and `systems[].language` and `systems[].source` of `nsop.yaml`; for the own system, the text's file in the repository and at the revision that `source.scripts` names, else in the repository of the runs on GitHub at the revision. Without either, no link |
 | Machine and its spec | The environment's machine; `MachineInfo.spec` from `cores`, `memoryBytes` and `disk` |
 | Scale label | Derived from `rows`: "1 billion" |
 | Settings | `system.settings`; empty shows "as in" and the suite's title |
-| Scripts | `source.scripts`; for a result nsop ran, the suite's `dir` from `suite.json` at the revision's commit on GitHub, when a run names the repository's GitHub name |
+| Scripts | `source.scripts`; for a result nsop ran, the suite's `dir` from `suite.json` at the revision's commit, else its tag, on GitHub, when a run names the repository's GitHub name |
 | Result, original and log links | `files.result`, `files.original`, `files.log` |
 | Status chip and its reason | `status` and `failure`; a `partial` result keeps its score and gets a chip |
 | Source column | `source.kind`, `source.url`, `source.license` |

@@ -5641,7 +5641,7 @@ components:
           type: string
         source:
           type: [string, 'null']
-          description: For the own system the file at the result's revision on GitHub, for another system its declared source; null when neither is known.
+          description: For the own system the text's file on GitHub, in the repository and at the revision that the result's source.scripts names, else in the repository of the runs at the result's revision; for another system its declared source. Null when neither is known.
     QueryRow:
       type: object
       required: [result, cold, hot, best, ratio, error, answer]

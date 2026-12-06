@@ -323,6 +323,33 @@ func TestSuiteAnswers(t *testing.T) {
 	if hot, cold := at(t, q, "fastestHot"), at(t, q, "fastestCold"); fmt.Sprint(hot, cold) != "map[system:clickhouse value:1.769] map[system:clickhouse value:5.318]" {
 		t.Errorf("fastest hot %v, cold %v; want ClickHouse's 1.769 and 5.318", hot, cold)
 	}
+	if got, want := at(t, q, "texts.0.source"), "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/bench/jsonbench/queries/lynxdb/q2.ppl"; got != want {
+		t.Errorf("source of the own text %v, want %s", got, want)
+	}
+}
+
+// TestSuiteFilesElsewhere checks the links of an own result whose
+// source.scripts names the suite's directory in another repository, at a
+// branch whose name holds a slash.
+func TestSuiteFilesElsewhere(t *testing.T) {
+	const scripts = "https://github.com/lynxbase/JSONBench/tree/feat/nsop-suite/bench/jsonbench"
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(exampleResult)); err != nil {
+		t.Fatal(err)
+	}
+	b := resultWith(t, `"format": "nsop"`, `"format": "nsop", "scripts": "`+scripts+`"`)["result.json"]
+	if err := os.WriteFile(filepath.Join(dir, "result.json"), []byte(b), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := storeServer(t, resultsStore(t, []string{dir},
+		lynxdbRun("l3", "26.12.2.9", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", exampleEnv, 5)), "")
+	if got := at(t, getJSON(t, srv, "/suites/jsonbench"), "ranked.0.result.source.scripts"); got != scripts {
+		t.Errorf("scripts %v, want %s", got, scripts)
+	}
+	q := getJSON(t, srv, "/suites/jsonbench/queries/q2")
+	if got, want := at(t, q, "texts.0.source"), "https://github.com/lynxbase/JSONBench/blob/feat/nsop-suite/bench/jsonbench/queries/lynxdb/q2.ppl"; got != want {
+		t.Errorf("source of the own text %v, want %s", got, want)
+	}
 }
 
 func TestRunSuiteFigures(t *testing.T) {
