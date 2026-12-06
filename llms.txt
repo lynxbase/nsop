@@ -11,7 +11,7 @@ The API needs no authentication except for uploads. Responses are JSON unless no
 - **Store**: a directory or S3 bucket of plain files that the server reads. One store holds the runs of several repositories.
 - **Repository**: identified by its **slug**, `owner/name` for GitHub (`lynxbase/lynxdb`), else the Go module path. Slugs compare without regard to case. Pass `repo={slug}` on every run-scoped request: refs are unique only within a repository, and without `repo` the newest matching run of any repository wins (`/api/v1/runs/latest` alone returns the newest release of whichever repository released last).
 - **Run**: one `nsop run` of one commit. Its `id` is the UTC start time and short commit, `20261205T205714Z-e394d3a`. `kind` is `release` (a release tag points at the commit; `version` is the tag without `v` and `-stable`/`-lts`: `v26.12.2.9-stable` is `26.12.2.9`), `nightly` (a scheduled run on a branch) or `commit` (anything else). `status` is `ok`, `partial`, `failed`, `queued` or `running`; `failed`, `queued` and `running` runs have no results, are never a previous run, and their results endpoints answer 404. `failure` says why a run failed (`"no benchmarks found"`); its log says more. A run's `date` is the release date (the tag's) for a release and the start time otherwise; lists order runs by `date`, newest first, and "newest release" means the latest release date.
-- **Ref**: what names a run in a path or a `base`/`head` parameter: a version (`26.12.2.9`), a tag, a full or short commit hash (`e394d3a`), a run id, `latest` (the newest release with results), or a branch name (`main`: the run with results of the newest commit on it). When several runs match, the newest with results wins; a repository with no release with results answers 404 to `latest`. A run's `ref` field is the version of a release, otherwise the short commit, and always resolves to that run; a commit hash that two runs share resolves to the one that ran last.
+- **Ref**: what names a run in a path or a `base`/`head` parameter: a version (`26.12.2.9`), a tag, a full or short commit hash (`e394d3a`), a run id, `latest` (the newest release with results), or a branch name (`main`: the run with results of the newest commit on it). When several runs match, the newest with results wins. A repository with no release with results answers 404 to `latest` (`repository psviderski/uncloud has no release with results`), and a branch with no run with results answers `repository psviderski/uncloud has no run with results on branch main`. A run's `ref` field is the version of a release, otherwise the short commit, and always resolves to that run; a commit hash that two runs share resolves to the one that ran last.
 - **Previous run**: of a release, the release before it; of a nightly, the nightly of the newest earlier commit on its branch, else its parent release; of a commit run, its newest ancestor release. Every delta in `/api/v1/runs` and `/api/v1/runs/{ref}` is against the previous run.
 - **Benchmark**: named by `pkg` (the package path in the module, `pkg/colstore/tokenfilter`, or `.` for the module root, which the site shows as `(root)`) and `name` (`BenchmarkFilter/probe`, without the `-12` GOMAXPROCS suffix). A name with `/` is a sub-benchmark of the part before the first `/`.
 - **Samples**: each benchmark, every sub-benchmark on its own, ran `count` times (the run's `-count`, 10 by default) in one `go test` call; each repetition is a sample. The run's `flags` and the benchmark's `command` give the real `-count` and `-benchtime`. Values are medians of the samples with a 95% confidence interval; `ciPct` is the larger distance from the median to a bound in percent (the number benchstat prints after `±`), `null` with fewer than 6 samples.
@@ -33,7 +33,7 @@ GET /api/v1/runs?repo=OrlovEvgeny/go-mcache
          {"ref":"1.0.3","kind":"release",...,"previous":null,"geomeanPct":null}]}
 ```
 
-2. One run and all its benchmarks. `GET /api/v1/runs/26.12.2.9?repo=lynxbase/lynxdb` returns `run` (commit, tag, machine, Go version, flags, `failure`), `previous`, `summary` (geomean changes and faster/slower/unchanged counts against previous), `packages[].benchmarks[]` with every benchmark's medians (`secPerOp`, `bytesPerOp`, `allocsPerOp`, `bytesPerSec`, `custom`), `ciPct`, `delta` against previous, `profiles` and the test's source link, and `log`. It is not paged: 277 benchmarks are about 256 KB. `/api/v1/runs/26.12.2.9/csv?repo=lynxbase/lynxdb` is the same table as CSV, about 50 KB.
+2. One run and all its benchmarks. `GET /api/v1/runs/26.12.2.9?repo=lynxbase/lynxdb` returns `run` (commit, tag, machine, Go version, flags, `failure`), `previous`, `summary` (geomean changes and faster/slower/unchanged counts against previous), `packages[].benchmarks[]` with every benchmark's medians (`secPerOp`, `bytesPerOp`, `allocsPerOp`, `bytesPerSec`, `custom`), `samples` (how many values each median is of), `ciPct`, `delta` against previous, `profiles` and the test's source link, and `log`. It is not paged: 277 benchmarks are about 256 KB. `/api/v1/runs/26.12.2.9/csv?repo=lynxbase/lynxdb` is the same table as CSV, about 50 KB.
 
 3. What changed between two runs. `GET /api/v1/compare?repo=OrlovEvgeny/go-mcache&base=1.0.3&head=1.0.4` compares any two runs of one repository with results (base and head of different repositories are a 400). `metric` picks the unit, `sec/op` by default; `metrics` lists the others. `summary` has the counts and `geomeanPct`; `packages[].rows[]` each benchmark's base and head median, all sample `values`, `delta` and `p`; `onlyBase`/`onlyHead` the benchmarks one side lacks (the CSV below leaves them out); `commits` the commits between them. For a list of changes, the CSV is shorter:
 
@@ -89,12 +89,15 @@ The CPU profile of a benchmark as a flame graph: `/r/26.12.2.9/b/pkg/colstore/to
 
 ## Downloads
 
-Downloads carry `Content-Disposition` with a file name, so `curl -OJ` saves them under it. Every GET answer has an `ETag` that changes when the store changes; send it back in `If-None-Match` to get a 304. JSON and text answers of 1 KB or more are gzipped when the request sends `Accept-Encoding: gzip` (`curl --compressed`). Sizes are those of a LynxDB release with 277 benchmarks and 10 samples each.
+Downloads carry `Content-Disposition` with a file name, so `curl -OJ` saves them under it. When the server holds more than one repository, the name carries the slug with `/` as `-`: `nsop-lynxbase-lynxdb-26.12.2.9-raw.txt`, `nsop-lynxbase-lynxdb-26.12.2.9-results.json`, `nsop-lynxbase-lynxdb-BenchmarkFilter__probe.cpu.pprof`; with one repository it is `nsop-26.12.2.9-raw.txt`, `BenchmarkFilter__probe.cpu.pprof`. Every GET answer has an `ETag` that changes when the store changes; send it back in `If-None-Match` to get a 304. JSON and text answers of 1 KB or more are gzipped when the request sends `Accept-Encoding: gzip` (`curl --compressed`). Sizes are those of a LynxDB release with 277 benchmarks and 10 samples each.
 
 | What | Request | Format and size |
 |---|---|---|
 | Benchmark table of a run | `/api/v1/runs/26.12.2.9/csv?repo=lynxbase/lynxdb` | CSV, medians in base units, `delta_pct` and `significant` against previous; 53 KB |
 | Raw go test output of a run | `/api/v1/runs/26.12.2.9/raw?repo=lynxbase/lynxdb` | text, every sample of every benchmark as go test printed it, benchstat reads it; 878 KB, 75 KB gzipped |
+| Every sample as JSON | `/api/v1/runs/26.12.2.9/results.json?repo=lynxbase/lynxdb` | the run's `results.json` as the store holds it: `benchmarks[]` with `package`, `name`, `procs`, `iterations` (b.N per sample) and `metrics[]` of `unit` and `values` (one per sample, so the run's `flags.count` values; base units: `sec/op`, `B/op`, `allocs/op`, `B/s`, custom units; float64 as parsed, `9.390000000000002e-09`); 242 KB, 50 KB gzipped |
+| Run metadata as JSON | `/api/v1/runs/26.12.2.9/run.json?repo=lynxbase/lynxdb` | the run's `run.json` as stored: commit, tag, parent release and commits since it, machine, Go version, `flags` (`count`, `benchtime`), status, `failure`; 6 KB |
+| Raw go test output of one benchmark | `/api/v1/runs/26.12.2.9/raw?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe` | text, that benchmark's go test call, the same as `output` of its JSON |
 | Runner log | `/api/v1/runs/26.12.2.9/log?repo=lynxbase/lynxdb` | text, one `time source message` line per event; 1 KB |
 | One profile | `/api/v1/runs/26.12.2.9/pprof?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe&type=cpu` | pprof (gzipped protobuf); `type` is the file: `cpu`, `mem` (heap, all four heap sample types) or `mutex`; 2 to 30 KB |
 | All profiles of a run | `/api/v1/runs/26.12.2.9/profiles.zip?repo=lynxbase/lynxdb` | zip of `<pkg>/<name with / as __>.<cpu or mem>.pprof`; 554 files, 12 MB |
@@ -105,19 +108,21 @@ Downloads carry `Content-Disposition` with a file name, so `curl -OJ` saves them
 
 ```
 curl -sOJ "$NSOP/api/v1/runs/26.12.2.9/pprof?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe&type=cpu"
-# saves BenchmarkFilter__probe.cpu.pprof, 1985 bytes
-go tool pprof -top BenchmarkFilter__probe.cpu.pprof
-go tool pprof -sample_index=alloc_space -top BenchmarkFilter__probe.mem.pprof
-go tool pprof -http=:0 BenchmarkFilter__probe.cpu.pprof
+# saves nsop-lynxbase-lynxdb-BenchmarkFilter__probe.cpu.pprof, 1985 bytes
+go tool pprof -top nsop-lynxbase-lynxdb-BenchmarkFilter__probe.cpu.pprof
+go tool pprof -sample_index=alloc_space -top nsop-lynxbase-lynxdb-BenchmarkFilter__probe.mem.pprof
+go tool pprof -http=:0 nsop-lynxbase-lynxdb-BenchmarkFilter__probe.cpu.pprof
 ```
 
-`go tool pprof` needs no binary: the files are symbolized. `raw` and `log` show in a browser with `&inline=1`. A failed run has a log and an empty `raw`, and its table is a 404:
+`go tool pprof` needs no binary: the files are symbolized. `raw` and `log` show in a browser with `&inline=1`. A failed run has a log, a `run.json` with its `status` and `failure`, and an empty `raw`; its table and its `results.json` are a 404:
 
 ```
+GET /api/v1/runs/0.22.0/run.json?repo=psviderski/uncloud
 GET /api/v1/runs/0.22.0/csv?repo=psviderski/uncloud  -> 404 {"error":"run 0.22.0 has no results (status failed)"}
+GET /api/v1/runs/0.22.0/results.json?repo=psviderski/uncloud  -> 404 {"error":"run 0.22.0 has no results (status failed)"}
 ```
 
-The HTTP API has no download of a run's `results.json` (every sample in every unit as JSON); parse `raw` instead. To copy a whole store, use the store itself, not HTTP: with read access to its directory or bucket, `nsop sync <from> <to>` copies every run and blob that the target lacks, and `aws s3 sync` or `rsync` work as well, since the store is plain files. Layout: `runs/<id>/` holds `run.json` (metadata, commits since the parent release), `benchmarks.json` (one entry per go test call), `log.txt`, `raw/NNNN.txt`, `profiles/NNNN.{cpu,mem}.pprof`, `results.json` (benchmark by metric by sample rows), `functions.json` and `sources.json` (source path to blob hash); `blobs/<aa>/<sha256>` holds the source files. The [architecture document](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md#results-store) defines each file.
+`results.json` and `run.json` are the store's files as they are, not a shape of the API: the table above lists their fields, the layout below the other files of a run. To copy a whole store, use the store itself, not HTTP: with read access to its directory or bucket, `nsop sync <from> <to>` copies every run and blob that the target lacks, and `aws s3 sync` or `rsync` work as well, since the store is plain files. Layout: `runs/<id>/` holds `run.json` (metadata, commits since the parent release), `benchmarks.json` (one entry per go test call), `log.txt`, `raw/NNNN.txt`, `profiles/NNNN.{cpu,mem}.pprof`, `results.json` (benchmark by metric by sample rows), `functions.json` and `sources.json` (source path to blob hash); `blobs/<aa>/<sha256>` holds the source files. The [architecture document](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md#results-store) defines each file.
 
 ## Adding runs
 
