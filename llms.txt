@@ -196,7 +196,7 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 
 ### nsop suite list
 
-`nsop suite list --data ./data` prints the suite results of a store, one line each with its id; `--repo` and `--suite` filter, `--json` prints the results as JSON.
+`nsop suite list --data ./data` prints the suite results of a store, one line each with its id and the run of the store it matches (same repository, revision and environment id); `--repo` and `--suite` filter, `--json` prints the results as JSON.
 
 ### nsop suite check
 

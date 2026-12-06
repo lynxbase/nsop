@@ -14,6 +14,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/model"
 	"github.com/lynxbase/nsop/internal/release"
 	"github.com/lynxbase/nsop/internal/store"
@@ -329,7 +330,7 @@ func cmpOr(a, b string) string {
 func cmdSuiteList(args []string) error {
 	fs := flag.NewFlagSet("suite list", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: nsop suite list --data <store> [--repo slug] [--suite key] [--json]\n\nList the suite results of a store.\n\n")
+		fmt.Fprint(fs.Output(), "Usage: nsop suite list --data <store> [--repo slug] [--suite key] [--json]\n\nList the suite results of a store, each with the run of the store it\nmatches: same repository, revision and environment.\n\n")
 		fs.PrintDefaults()
 	}
 	data := fs.String("data", "", "results `store`: a directory or s3://bucket/prefix")
@@ -376,14 +377,27 @@ func cmdSuiteList(args []string) error {
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
+	runs, err := completeRuns(st)
+	if err != nil {
+		return err
+	}
+	matched := func(r *suite.Result) string {
+		for _, run := range runs {
+			if suite.MatchRun(r, suite.FactsOfRun(run, catalog.Slug(run.Repo))) == suite.Matched {
+				return run.ID
+			}
+		}
+		return ""
+	}
 	if *asJSON {
 		type entry struct {
 			ID     string        `json:"id"`
+			Run    string        `json:"run,omitempty"`
 			Result *suite.Result `json:"result"`
 		}
 		out := make([]entry, len(stored))
 		for i, s := range stored {
-			out[i] = entry{s.ID, s.Result}
+			out[i] = entry{s.ID, matched(s.Result), s.Result}
 		}
 		b, err := json.MarshalIndent(out, "", "  ")
 		if err != nil {
@@ -393,11 +407,11 @@ func cmdSuiteList(args []string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "REPOSITORY\tSUITE\tSCALE\tSYSTEM\tVERSION\tMACHINE\tDATE\tSTATUS\tID")
+	fmt.Fprintln(tw, "REPOSITORY\tSUITE\tSCALE\tSYSTEM\tVERSION\tMACHINE\tDATE\tSTATUS\tID\tRUN")
 	for _, s := range stored {
 		r := s.Result
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Repository, r.Suite, r.Scale.Key, r.System.Key,
-			r.System.Version, r.Environment.Machine(), r.Date, r.Status, s.ID)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Repository, r.Suite, r.Scale.Key, r.System.Key,
+			r.System.Version, r.Environment.Machine(), r.Date, r.Status, s.ID, cmpOr(matched(r), "-"))
 	}
 	return tw.Flush()
 }

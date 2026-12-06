@@ -823,13 +823,17 @@ to; matching still requires all of repository, revision and environment.
 
 ```
 $ nsop suite list --data ./data
-REPOSITORY       SUITE       SCALE  SYSTEM        VERSION       MACHINE      DATE        STATUS  ID
-lynxbase/lynxdb  clickbench  100m   clickhouse                  c6a.4xlarge  2026-12-05  ok      20261205-clickbench-clickhouse-100m-e0503fbb
-lynxbase/lynxdb  jsonbench   1000m  lynxdb        26.12.2.9     m6i.8xlarge  2026-12-05  ok      20261205-jsonbench-lynxdb-1000m-fc37cc5e
-lynxbase/lynxdb  jsonbench   1000m  clickhouse    26.12.1.1069  m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-c5b9a4ed
-lynxbase/lynxdb  jsonbench   1000m  clickhouse    25.11         m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-cedca967
-lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38          m6i.8xlarge  2026-11-02  ok      20261102-jsonbench-victorialogs-1000m-e64fd9ad
+REPOSITORY       SUITE       SCALE  SYSTEM        VERSION       MACHINE      DATE        STATUS  ID                                              RUN
+lynxbase/lynxdb  clickbench  100m   clickhouse                  c6a.4xlarge  2026-12-05  ok      20261205-clickbench-clickhouse-100m-e0503fbb    -
+lynxbase/lynxdb  jsonbench   1000m  lynxdb        26.12.2.9     m6i.8xlarge  2026-12-05  ok      20261205-jsonbench-lynxdb-1000m-fc37cc5e        -
+lynxbase/lynxdb  jsonbench   1000m  clickhouse    26.12.1.1069  m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-c5b9a4ed    -
+lynxbase/lynxdb  jsonbench   1000m  clickhouse    25.11         m6i.8xlarge  2026-11-30  ok      20261130-jsonbench-clickhouse-1000m-cedca967    -
+lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38          m6i.8xlarge  2026-11-02  ok      20261102-jsonbench-victorialogs-1000m-e64fd9ad  -
 ```
+
+`RUN` is the newest complete run of the store that the result matches (see
+[Matching](#matching)), `-` when there is none; `--json` prints it as
+`run`.
 
 `nsop suite check [--repo <dir>] [<result.json>...]` validates the
 declaration of the repository at `--repo` (default the current directory)
