@@ -2,7 +2,7 @@
 	The Query screen: one query of a suite at one scale and machine, as the
 	server answers it: each system's text, each result's attempts and answer,
 	the own system by revision, and, when the harness wrote them, the stages,
-	the explain output and the CPU profile of the own result shown.
+	the explain output and the profile of the own result shown.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -20,7 +20,14 @@
 	import FlameGraph from '#lib/profile/FlameGraph.svelte';
 	import TopTable from '#lib/profile/TopTable.svelte';
 	import ReleaseChart from '#lib/systems/ReleaseChart.svelte';
-	import { formatTime, formatTimeShort, ratioColor, sentence } from '#lib/systems/view.ts';
+	import {
+		formatTime,
+		formatTimeShort,
+		profileTypeOf,
+		profileWords,
+		ratioColor,
+		sentence
+	} from '#lib/systems/view.ts';
 	import { param, queryUrl, systemsUrl, withParams } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -31,6 +38,7 @@
 	import SectionHeading from '#lib/ui/SectionHeading.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
+	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
 
 	interface Props {
 		repos: SuiteRepository[];
@@ -223,33 +231,49 @@
 		return () => ac.abort();
 	});
 
-	let profile = $state.raw<{ path: string; data: QueryProfile | null; error: unknown }>({
-		path: '',
+	const profileTypes = $derived(insight?.profileTypes ?? []);
+	const profileType = $derived(profileTypeOf(profileTypes, param.string(page.url, 'type')));
+	const words = $derived(profileWords(profileType));
+	const typeOptions = $derived(
+		profileTypes.map((t) => ({
+			value: t,
+			label: t,
+			href: withParams(page.url, { type: t === profileTypes[0] ? null : t }),
+			keep: true
+		}))
+	);
+
+	/** The profile shown, keyed by the path and type it answers. */
+	let profile = $state.raw<{ key: string; data: QueryProfile | null; error: unknown }>({
+		key: '',
 		data: null,
 		error: null
 	});
+	const profileKey = $derived(insight?.profile ? `${insight.profile} ${profileType}` : '');
 	$effect(() => {
 		const path = insight?.profile;
+		const type = profileType;
 		if (!path) return;
+		const key = `${path} ${type}`;
 		const ac = new AbortController();
-		profile = { path, data: null, error: null };
-		getQueryProfile(path, 'cpu', { signal: ac.signal }).then(
-			(data) => (profile = { path, data, error: null }),
+		profile = { key, data: null, error: null };
+		getQueryProfile(path, type, { signal: ac.signal }).then(
+			(data) => (profile = { key, data, error: null }),
 			(error) => {
-				if (!ac.signal.aborted) profile = { path, data: null, error };
+				if (!ac.signal.aborted) profile = { key, data: null, error };
 			}
 		);
 		return () => ac.abort();
 	});
 
-	const shownProfile = $derived(profile.path === insight?.profile ? profile.data : null);
+	const shownProfile = $derived(profile.key === profileKey ? profile.data : null);
 	const tree = $derived(shownProfile ? buildTree(shownProfile.functions, shownProfile.root) : null);
 	const rootLabel = $derived.by(() => {
 		const p = shownProfile;
 		if (!p) return '';
 		const total = formatProfileValue(p.total, p.unit);
-		return p.durationNs
-			? `root · ${formatTime(p.durationNs / 1e9)} wall, ${total} ${p.type} 100%`
+		return p.durationNs && p.type === 'cpu'
+			? `root · ${formatTime(p.durationNs / 1e9)} wall, ${total} cpu 100%`
 			: `root · ${total} (100%)`;
 	});
 	let profileView = $state<'flame' | 'top'>('flame');
@@ -448,7 +472,7 @@
 						<h2>Where {ownName} spends the time</h2>
 						<span class="note">{insightVersion}, best hot attempt</span>
 						<div class="spacer"></div>
-						{#if insight.profile}<a href="#qprofile" class="small">CPU profile below</a>{/if}
+						{#if insight.profile}<a href="#qprofile" class="small">{words.title} below</a>{/if}
 					</div>
 					{#if stages.length > 0}
 						<div class="stages">
@@ -481,10 +505,13 @@
 		{#if insight?.profile}
 			<SectionHeading
 				id="qprofile"
-				title="{ownName} CPU profile"
+				title="{ownName} {words.title}"
 				note="{query.label}, {insightVersion}, top-down"
 			>
 				{#snippet actions()}
+					{#if profileTypes.length > 1}
+						<ToggleGroup label="Sample type" value={profileType} options={typeOptions} />
+					{/if}
 					<button
 						type="button"
 						class="tg"
@@ -516,8 +543,8 @@
 					{#if insight.pprof}<a class="btn" href={insight.pprof} download>Download .pprof</a>{/if}
 				{/snippet}
 			</SectionHeading>
-			{#if profile.path === insight.profile && profile.error}
-				<ErrorState error={profile.error} what="the CPU profile" />
+			{#if profile.key === profileKey && profile.error}
+				<ErrorState error={profile.error} what="the {words.title}" />
 			{:else if tree && shownProfile && profileView === 'flame'}
 				<FlameGraph
 					{tree}
@@ -542,8 +569,8 @@
 			{/if}
 			{#if shownProfile}
 				<div class="foot">
-					Width is CPU time. Click a frame to zoom; Alt-click opens the source of a function that
-					has a link. Open locally:
+					Width is {words.width}. Click a frame to zoom; Alt-click opens the source of a function
+					that has a link. Open locally:
 					<code class="m code">go tool pprof -http=: {shownProfile.file.split('/').pop()}</code>
 				</div>
 			{/if}

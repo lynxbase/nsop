@@ -5,6 +5,7 @@
 
 import type {
 	MachineInfo,
+	ProfileType,
 	RunSummary,
 	ScaleInfo,
 	SuiteFigure,
@@ -94,6 +95,27 @@ const importFormats: Record<SuiteResult['source']['format'], string | null> = {
 	clickbench: 'ClickBench',
 	jsonbench: 'JSONBench'
 };
+
+// --- the Query screen's profile ---------------------------------------------------
+
+/**
+ * The sample type the profile block shows: the URL's type when the query's
+ * pprof holds it, else the first type the API lists, which is cpu when there.
+ */
+export function profileTypeOf(types: readonly ProfileType[], picked: string): ProfileType {
+	return types.find((t) => t === picked) ?? types[0] ?? 'cpu';
+}
+
+/** What a profile of the type is called and what its frame widths measure. */
+export function profileWords(type: ProfileType): { title: string; width: string } {
+	return {
+		cpu: { title: 'CPU profile', width: 'CPU time' },
+		alloc_space: { title: 'heap profile', width: 'allocated bytes' },
+		alloc_objects: { title: 'heap profile', width: 'allocated objects' },
+		inuse_space: { title: 'heap profile', width: 'bytes in use' },
+		mutex: { title: 'mutex profile', width: 'contention time' }
+	}[type];
+}
 
 /** A server error text as a sentence: "no result of …" becomes "No result of …." */
 export function sentence(s: string): string {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MachineInfo, RunSummary, SuiteFigure } from '#lib/api/types.ts';
-import { figureCell, figureText, scaleLabel } from './view.ts';
+import { figureCell, figureText, profileTypeOf, profileWords, scaleLabel } from './view.ts';
 
 const m6i: MachineInfo = { key: 'm6i.8xlarge', label: 'm6i.8xlarge', spec: null };
 const column = { repo: 'lynxbase/lynxdb', suite: 'jsonbench', scale: '1000m' };
@@ -106,6 +106,21 @@ describe('figureText', () => {
 		expect(figureText({ ...click, state: 'other-environment', machine: m6i })).toBe(
 			'ClickBench 100m measured on m6i.8xlarge, another environment'
 		);
+	});
+});
+
+describe('profile of a query', () => {
+	it('shows the type the URL picks when the pprof holds it, else the first listed', () => {
+		expect(profileTypeOf(['cpu'], '')).toBe('cpu');
+		expect(profileTypeOf(['cpu'], 'alloc_space')).toBe('cpu');
+		const heap = ['alloc_space', 'alloc_objects', 'inuse_space'] as const;
+		expect(profileTypeOf(heap, '')).toBe('alloc_space');
+		expect(profileTypeOf(heap, 'inuse_space')).toBe('inuse_space');
+	});
+
+	it('names the profile and what its widths measure', () => {
+		expect(profileWords('cpu')).toEqual({ title: 'CPU profile', width: 'CPU time' });
+		expect(profileWords('inuse_space')).toEqual({ title: 'heap profile', width: 'bytes in use' });
 	});
 });
 
