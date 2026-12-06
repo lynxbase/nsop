@@ -74,6 +74,13 @@ Use cases:
 - Tick any two rows (two releases, a release and a nightly, two nightlies) and press Compare selected releases.
 - Spot a failed or partial run and open its log.
 
+A store with several repositories lists the runs of the 20 most recently active
+ones by date, each row with its repository under the version. The Repositories
+chooser picks which repositories the list shows: chips of the chosen ones, and a
+menu of the recently active others (those with a run in the last 30 days unless
+that box is cleared) or of those matching the typed text. The choice is the
+`repo` parameter of the URL. Compare takes two runs of the same repository.
+
 ### Release: micro benchmarks
 
 One run, one version. The title row holds the version picker. The meta block
@@ -129,6 +136,9 @@ The table follows benchstat: per benchmark the base value ±, the head value ±,
 the change, p and n, and the samples of both runs as dots. By default it shows
 only changed benchmarks, with unchanged ones counted per package. Below: the
 commits between base and head from the CHANGELOG, linked to GitHub.
+
+In a store with several repositories, a Repository select comes before the
+pickers, and the pickers offer the runs of that repository.
 
 Use cases: check a release against the previous one or an older one; check a
 nightly against the last release; review a performance PR; find which commits
@@ -201,8 +211,9 @@ screen that answers it.
 How it behaves:
 
 - Results come from the release shown on the current page; on pages with no release, the newest one. `in:` picks another.
+- In a store with several repositories, the In select at the right of the scope chips picks one repository or all of them; across repositories the search looks in the latest release of each, and each result names its repository. `repo:filetrace` narrows to repositories whose slug holds the text.
 - Plain words match names by prefix and by parts of camel case (`setadd` finds `HashSet128Add`).
-- Filters narrow it: `pkg:tokenfilter`, `func:span`, `is:slower`, `is:faster`, `in:26.12.1.106`, `suite:jsonbench`, and `re:^Hash` for a regular expression.
+- Filters narrow it: `repo:filetrace`, `pkg:tokenfilter`, `func:span`, `is:slower`, `is:faster`, `in:26.12.1.106`, `suite:jsonbench`, and `re:^Hash` for a regular expression.
 - Scope chips at the top of the panel limit it to one group and show each group's count.
 - Each group shows three results; its "all N" link and Shift+Enter open a full results page.
 - Up and down arrows move, Enter opens, Esc closes. The matched part of each name is set bold.
