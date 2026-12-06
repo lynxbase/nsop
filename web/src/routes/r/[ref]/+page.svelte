@@ -14,6 +14,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import BenchTable from '#lib/release/BenchTable.svelte';
 	import ColumnsMenu from '#lib/release/ColumnsMenu.svelte';
+	import MachineRow from '#lib/release/MachineRow.svelte';
 	import RunLog from '#lib/release/RunLog.svelte';
 	import RunMeta from '#lib/release/RunMeta.svelte';
 	import { hasResults, shortCommand, splitFlags } from '#lib/release/runs.ts';
@@ -39,7 +40,6 @@
 	import Select from '#lib/ui/Select.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
-	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
 
 	/** Log entries shown under the table; the Run log tab shows all. */
 	const logTail = 5;
@@ -100,22 +100,6 @@
 	const run = $derived(detail?.run ?? null);
 	/** The picker offers the runs of the run's machine, which it is compared with. */
 	const pickerRuns = $derived(run ? runs.filter((r) => r.machineKey === run.machineKey) : runs);
-	/** The revision's run on each machine, shown when the repository's runs are on several. */
-	const machineOptions = $derived(
-		detail && run && detail.repo.machines.length > 1
-			? detail.machines.map((m) => ({
-					value: m.machine.key,
-					label: m.machine.label,
-					href: releaseUrl(
-						{ ref: run.version ?? run.shortCommit, repo: run.repo },
-						{ machine: m.machine.key }
-					)
-				}))
-			: []
-	);
-	const otherMachine = $derived(
-		detail?.machines.find((m) => m.machine.key !== run?.machineKey) ?? null
-	);
 	const kind = $derived(run?.kind ?? runs.find((r) => r.ref === ref)?.kind ?? 'release');
 	const kindLabel = $derived({ release: 'Release', nightly: 'Nightly', commit: 'Commit' }[kind]);
 	const withResults = $derived(run !== null && hasResults(run));
@@ -269,25 +253,7 @@
 {:else if !detail || !run}
 	<div class="blocks pending"></div>
 {:else}
-	{#if machineOptions.length > 0}
-		<div class="toolbar">
-			<span class="lbl">Machine</span>
-			<ToggleGroup wrap label="Machine" value={run.machineKey} options={machineOptions} />
-			{#if otherMachine}
-				<span class="note">
-					<a
-						href={compareUrl({
-							repo: run.repo,
-							base: otherMachine.run.ref,
-							head: run.ref
-						})}
-					>
-						Compare with {otherMachine.machine.label}
-					</a>
-				</span>
-			{/if}
-		</div>
-	{/if}
+	<MachineRow {detail} />
 	<RunMeta {detail} />
 	{#if !withResults}
 		{@render logSection(true)}
@@ -425,10 +391,6 @@
 <div style="height: 32px"></div>
 
 <style>
-	.lbl {
-		font-size: 12px;
-		color: #5f6368;
-	}
 	.note {
 		font-size: 12px;
 		color: #5f6368;

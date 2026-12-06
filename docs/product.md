@@ -126,10 +126,9 @@ Use cases:
 - Jump to a benchmark's page, or straight to its profile.
 - Download raw output, CSV or all profiles.
 
-When the repository's runs were measured on several machines, a Machine row
-above the meta block names the run's machine and the other machines that
-measured the same version or commit, each a link to that run, with a link to
-compare the two. The previous run, the history and every Δ are of the run's
+When the same version or commit was measured on several machines, a row of
+chips above the meta block names the run's machine and the others, each a
+link to that run, with a link to compare the two. The previous run, the history and every Δ are of the run's
 own machine.
 
 ### Benchmark: history and CPU profile
