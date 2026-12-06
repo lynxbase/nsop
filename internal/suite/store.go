@@ -55,7 +55,7 @@ func ResultID(r *Result, data []byte) string {
 }
 
 // Slot is what one result stands for. Of the results of one slot the site
-// shows the newest.
+// shows the one Pick returns.
 type Slot struct {
 	Repository, Suite, Scale, System, Environment string
 	// Revision is the commit, else "tag " and the tag, of a result of the

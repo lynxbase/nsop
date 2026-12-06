@@ -667,7 +667,7 @@ penalty for missing times added.
 | Hot time of a query | The smallest successful hot attempt |
 | Cold time of a query | The smallest successful cold attempt |
 | Time ratio | `(t + 0.01) / (best + 0.01)` in seconds, `best` the smallest time of that query among the results compared; 10 ms keeps a few milliseconds from making a large ratio |
-| Missing time | A query of the suite with no successful attempt, or absent from a partial result, counts as `2 × max(300 s, the result's largest successful time of that kind)` |
+| Missing time | A query of the suite with no successful attempt, or absent from the result, counts as `2 × max(300 s, the largest time of that kind among the result's queries)`, and its cell is marked as a penalty. A penalty never sets the best value of a row unless every result has one |
 | Load ratio | Time ratio of `load.seconds`; left out when absent |
 | Storage ratio | `bytes / best`, `best` the smallest non-zero size compared; left out when absent |
 | Cold score, hot score | Geometric mean of the cold or hot ratios over the suite's queries |
@@ -699,10 +699,17 @@ machine; its place is among them.
 A slot is what one result stands for: the repository, suite, scale, system
 and environment ID, with the revision's commit (or tag) for the own system
 and the system version for another. When a slot holds several results, the
-site uses the one with the latest `date`, then the latest `finishedAt`, then
-the greatest ID; the others stay in the store and in `nsop suite list`. On
-the Systems screen, each other system shows the newest result at the scale
-and machine, whatever its version.
+site uses the newest `ok` or `partial` one. A `failed` result counts only
+when the slot holds no `ok` or `partial` one, and the site then shows it as
+failed with its reason; scores never include it. Newest is the latest
+`date`, then the latest `finishedAt`, then the greatest ID. The other
+results stay in the store and in `nsop suite list`. `Pick` in
+`internal/suite` is the rule, and its tests check these cases.
+
+On the Systems screen, each other system shows the result that counts among
+all its results at the scale and machine, whatever its version, by the same
+rule. A result of another system that records no version, as most ClickBench
+files do, shows its date as its version.
 
 `nsop suite import` refuses a result whose slot already holds one of the
 same date, and says so; with `--replace` it stores the new result and then
