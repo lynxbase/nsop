@@ -2,6 +2,25 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.3.1 (2026-12-06)
+
+### Bug Fix
+
+- Measure only the called benchmark when its name prefixes another ([5707f41](https://github.com/lynxbase/nsop/commit/5707f41e063ec60aa0abd61dcaeb74fbc7df58ab))
+- Import a benchmark from its own go test call only ([e22e879](https://github.com/lynxbase/nsop/commit/e22e8791e06ccebbba534c8c023efbfd2a21801f))
+- Serve each benchmark of a stored run once ([9a21a5d](https://github.com/lynxbase/nsop/commit/9a21a5d85b3920022e87077f38045254f7f04cf1))
+- List each benchmark of an API answer once in the web app ([291eb72](https://github.com/lynxbase/nsop/commit/291eb721c5597044ad892a550d7723e7d425a3a8))
+- Discover a benchmark whose one iteration took no measurable time ([60e752a](https://github.com/lynxbase/nsop/commit/60e752a101be489d0429575a31e0bfea520f829a))
+- Keep a trailing -N of a benchmark name in a run with GOMAXPROCS 1 ([20e4b72](https://github.com/lynxbase/nsop/commit/20e4b7205fda47d12bbd14c138451785afdae400))
+
+### Documentation
+
+- Record the 0.3.0 changelog ([9965ad3](https://github.com/lynxbase/nsop/commit/9965ad33b1716924d22a0fdfdc440b096b1eebc4))
+
+### Testing
+
+- Read runs while the store changes under the catalog ([33b4a9d](https://github.com/lynxbase/nsop/commit/33b4a9de79016b3e9c88e723325b3ce457c23314))
+
 ## 0.3.0 (2026-12-06)
 
 ### New Feature
