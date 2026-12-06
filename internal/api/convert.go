@@ -84,7 +84,18 @@ func repository(repo *catalog.Repository) Repository {
 		DefaultMachine: repo.DefaultMachine().Key,
 	}
 	for _, m := range repo.Machines() {
-		out.Machines = append(out.Machines, RepoMachine{SuiteMachine: suiteMachine(m), Runs: len(repo.RunsOn(m.Key))})
+		runs := repo.RunsOn(m.Key)
+		newest := runs[0]
+		for _, r := range runs[1:] {
+			if r.StartedAt.After(newest.StartedAt) {
+				newest = r
+			}
+		}
+		out.Machines = append(out.Machines, RepoMachine{
+			SuiteMachine: suiteMachine(m),
+			Runs:         len(runs),
+			Environment:  environment(newest.Env()),
+		})
 	}
 	return out
 }

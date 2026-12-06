@@ -56,6 +56,9 @@ type Repository struct {
 type RepoMachine struct {
 	SuiteMachine
 	Runs int `json:"runs"`
+	// Environment is that of the machine's newest run, whose runner note,
+	// disk and kernel may differ from older runs'.
+	Environment Environment `json:"environment"`
 }
 
 // MachineRun is the run of a revision on one machine.

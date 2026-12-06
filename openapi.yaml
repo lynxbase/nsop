@@ -342,6 +342,21 @@ paths:
                             label: "Apple M4 Pro, 12 cores, 24 GiB"
                             spec: "12 cores, 24 GiB"
                             runs: 3
+                            environment:
+                              id: "6ccec965df30"
+                              machine: "6ccec965df30"
+                              name: null
+                              machineType: null
+                              cpu: "Apple M4 Pro"
+                              cores: 12
+                              memoryBytes: 25769803776
+                              os: "darwin"
+                              arch: "arm64"
+                              nodes: 1
+                              osVersion: "macOS 26.7.1"
+                              kernel: "25.6.0"
+                              disk: null
+                              note: null
                         defaultMachine: "6ccec965df30"
                       - module: "github.com/OrlovEvgeny/go-mcache"
                         github: "OrlovEvgeny/go-mcache"
@@ -354,6 +369,21 @@ paths:
                             label: "Apple M4 Pro, 12 cores, 24 GiB"
                             spec: "12 cores, 24 GiB"
                             runs: 3
+                            environment:
+                              id: "6ccec965df30"
+                              machine: "6ccec965df30"
+                              name: null
+                              machineType: null
+                              cpu: "Apple M4 Pro"
+                              cores: 12
+                              memoryBytes: 25769803776
+                              os: "darwin"
+                              arch: "arm64"
+                              nodes: 1
+                              osVersion: "macOS 26.7.1"
+                              kernel: "25.6.0"
+                              disk: null
+                              note: null
                         defaultMachine: "6ccec965df30"
                       - module: "github.com/lynxbase/lynxdb"
                         github: "lynxbase/lynxdb"
@@ -366,6 +396,21 @@ paths:
                             label: "Apple M4 Pro, 12 cores, 24 GiB"
                             spec: "12 cores, 24 GiB"
                             runs: 8
+                            environment:
+                              id: "6ccec965df30"
+                              machine: "6ccec965df30"
+                              name: null
+                              machineType: null
+                              cpu: "Apple M4 Pro"
+                              cores: 12
+                              memoryBytes: 25769803776
+                              os: "darwin"
+                              arch: "arm64"
+                              nodes: 1
+                              osVersion: "macOS 26.7.1"
+                              kernel: "25.6.0"
+                              disk: null
+                              note: null
                         defaultMachine: "6ccec965df30"
                     shown: ["psviderski/uncloud", "OrlovEvgeny/go-mcache", "lynxbase/lynxdb"]
                     runs:
@@ -618,6 +663,21 @@ paths:
                           label: "Apple M4 Pro, 12 cores, 24 GiB"
                           spec: "12 cores, 24 GiB"
                           runs: 3
+                          environment:
+                            id: "6ccec965df30"
+                            machine: "6ccec965df30"
+                            name: null
+                            machineType: null
+                            cpu: "Apple M4 Pro"
+                            cores: 12
+                            memoryBytes: 25769803776
+                            os: "darwin"
+                            arch: "arm64"
+                            nodes: 1
+                            osVersion: "macOS 26.7.1"
+                            kernel: "25.6.0"
+                            disk: null
+                            note: null
                       defaultMachine: "6ccec965df30"
                     run:
                       id: "20261205T233853Z-f013678"
@@ -877,6 +937,21 @@ paths:
                           label: "Apple M4 Pro, 12 cores, 24 GiB"
                           spec: "12 cores, 24 GiB"
                           runs: 8
+                          environment:
+                            id: "6ccec965df30"
+                            machine: "6ccec965df30"
+                            name: null
+                            machineType: null
+                            cpu: "Apple M4 Pro"
+                            cores: 12
+                            memoryBytes: 25769803776
+                            os: "darwin"
+                            arch: "arm64"
+                            nodes: 1
+                            osVersion: "macOS 26.7.1"
+                            kernel: "25.6.0"
+                            disk: null
+                            note: null
                       defaultMachine: "6ccec965df30"
                     run:
                       id: "20261205T205714Z-e394d3a"
@@ -2004,6 +2079,21 @@ paths:
                           label: "Apple M4 Pro, 12 cores, 24 GiB"
                           spec: "12 cores, 24 GiB"
                           runs: 8
+                          environment:
+                            id: "6ccec965df30"
+                            machine: "6ccec965df30"
+                            name: null
+                            machineType: null
+                            cpu: "Apple M4 Pro"
+                            cores: 12
+                            memoryBytes: 25769803776
+                            os: "darwin"
+                            arch: "arm64"
+                            nodes: 1
+                            osVersion: "macOS 26.7.1"
+                            kernel: "25.6.0"
+                            disk: null
+                            note: null
                       defaultMachine: "6ccec965df30"
                     base:
                       id: "20261205T205714Z-ee28805"
@@ -3581,12 +3671,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/MachineInfo'
         - type: object
-          required: [runs]
+          required: [runs, environment]
           properties:
             runs:
               type: integer
               minimum: 1
               description: Runs of the repository on the machine, of every status.
+            environment:
+              description: The environment of the machine's newest run, for a description of the machine. Older runs on it may record another runner note, disk or kernel.
+              $ref: '#/components/schemas/Environment'
     MachineRun:
       type: object
       description: The run of a revision on one machine.

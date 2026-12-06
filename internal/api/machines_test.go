@@ -34,6 +34,9 @@ func TestRunsOfTwoMachines(t *testing.T) {
 		at(t, list, "repositories.0.machines.1.runs") != 3.0 {
 		t.Errorf("machines = %v", at(t, list, "repositories.0.machines"))
 	}
+	if at(t, list, "repositories.0.machines.0.environment.arch") != "arm64" || at(t, list, "repositories.0.machines.1.environment.arch") != "amd64" {
+		t.Errorf("machine environments = %v", at(t, list, "repositories.0.machines"))
+	}
 	previous := map[string]any{"s2": "s1", "s1": nil, "r2": "r1", "r1": nil}
 	for _, run := range at(t, list, "runs").([]any) {
 		r := run.(map[string]any)
