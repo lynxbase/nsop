@@ -261,6 +261,51 @@ store holds the same result already; a result whose slot holds another of the
 same date is refused with `409`, which `nsop suite import --replace` resolves,
 and an invalid one with `400` and its problems.
 
+## Run a suite kept in another repository
+
+The harness and the texts of a suite can live outside the system's
+repository: in a fork of the benchmark's own repository, on a branch, next
+to the harnesses of the other systems. Run the suite there with a binary of
+the system's revision and write the result directory, then import it as a
+result of the system's repository at that revision:
+
+```
+$ nsop suite run --repo https://github.com/lynxbase/searchbench --ref feat/lynxdb-nsop-suite \
+    --suite searchbench --scale 1b --binary ./lynxdb --machine-type c8g.4xlarge --out ./result
+$ nsop suite import --data s3://nsop/data --repo lynxbase/lynxdb \
+    --commit e394d3ab395c9349a2d738b6d3d7fcd45acdf3be --tag v26.12.2.9-stable ./result
+nsop: lynxdb 26.12.2.9 on searchbench 1b, c8g.4xlarge, 2026-12-06: ok, 2 queries
+nsop: stored 20261206-searchbench-lynxdb-1b-a6d94c95 in s3://nsop/data
+```
+
+`nsop suite run` records what it ran: the fork's slug as `repository`, the
+fork's commit, branch and commit date as the revision. The import, given
+`--repo` and `--commit`, `--tag` or both for a result whose `repository` is
+another one, records it as a result of `--repo` at that revision:
+
+| Field | What the import records |
+|---|---|
+| `repository` | `--repo` |
+| `revision` | `commit` and `tag` as given and the tag's `version`; `branch` and `commitDate` of the newest complete run of the store at that commit, or at that tag without `--commit`, and none without such a run. Nothing of the fork's revision is kept |
+| `system.version` | What the harness wrote, else `--system-version`, else the tag's version, else the short commit; the short commit of the fork that nsop writes when the harness writes no version is dropped |
+| `source.scripts` | The suite's `dir` in the fork at the commit that ran, `https://github.com/lynxbase/searchbench/tree/<commit>/lynxdb`, unless the result names its scripts; none when the fork's slug is not a GitHub owner/name |
+| The rest | As measured. `suite.json` and `log.txt` are kept as they are: the log names the fork, and `texts[].path` are paths in the fork |
+
+Run the system's micro benchmarks at the revision before the import, in the
+same environment, so that the import finds the run's branch and commit
+date and the result [matches](#matching) the run: `nsop suite list` names
+the run in `RUN`, and the release's row shows the suite's figure. The
+Systems screen links the result's scripts, and the Query screen the own
+system's texts, into the fork at the commit that ran.
+
+A harness that writes `system.version` from a build without a version
+records `dev`. The import stores what the harness wrote, and warns when it
+is not the tag's version, or without a tag has no digit:
+
+```
+nsop: warning: ./result: system.version "dev" is not 26.12.2.9, the version of v26.12.2.9-stable; --system-version overrides it
+```
+
 ## Bring in other systems' results
 
 Results of other systems come in with `nsop suite import`. It takes nsop's own
@@ -823,7 +868,7 @@ nsop removes.
 | `--scale` | Overrides the scale: a key such as `1000m`, which is 1,000,000,000 rows, or `key=rows` | from the file |
 | `--query-keys` | Names of the file's queries, in order | the declared queries, else `q1` to `qN` |
 | `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
-| `--commit`, `--tag` | Make the result one of the own system at that revision: a full commit hash, a release tag. `system.version` is then the tag's version, else the short commit, unless the file or `--system-version` gives one | none |
+| `--commit`, `--tag` | Make the result one of the own system at that revision: a full commit hash, a release tag. `system.version` is then the tag's version, else the short commit, unless the file or `--system-version` gives one. With `--repo`, a result of another repository's own system gets this revision alone (see [Run a suite kept in another repository](#run-a-suite-kept-in-another-repository)) | none |
 | `--env-from-run <ref>` | Record the environment of the newest complete run of the store with that id, tag or version as the result's | none |
 | `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
 
