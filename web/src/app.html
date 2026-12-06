@@ -5,9 +5,27 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<title>nsop</title>
+		<meta
+			name="description"
+			content="nsop: Go benchmark results, profiles and source code by release. AI agents and scripts: read /llms.txt first; it explains the data, the API and the downloads."
+		/>
+		<link
+			rel="alternate"
+			type="text/plain"
+			href="/llms.txt"
+			title="nsop for AI agents and scripts"
+		/>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<noscript>
+			<p>This is nsop, a site of Go benchmark results. Its pages need JavaScript.</p>
+			<p>
+				If you are an AI agent or a script: read <a href="/llms.txt">/llms.txt</a> first. It
+				explains the data, the API and the downloads.
+				<a href="/api/v1/openapi.yaml">/api/v1/openapi.yaml</a> describes the API.
+			</p>
+		</noscript>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>
