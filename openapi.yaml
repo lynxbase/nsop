@@ -1980,7 +1980,7 @@ paths:
               example: |
                 goos: darwin
                 goarch: arm64
-                pkg: github.com/OrlovEvgeny/go-mcache/.
+                pkg: github.com/OrlovEvgeny/go-mcache
                 cpu: Apple M4 Pro
                                 │    1.0.3     │                1.0.4                 │
                                 │    sec/op    │    sec/op      vs base               │

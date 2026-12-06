@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"cmp"
 	"os"
 	"strconv"
 	"strings"
@@ -30,7 +31,8 @@ func readGoTest(t testing.TB, path, module string) *model.Results {
 		if !ok {
 			continue
 		}
-		pkg := strings.TrimPrefix(strings.TrimPrefix(string(rec.GetConfig("pkg")), module), "/")
+		// The store names the package at the module root ".".
+		pkg := cmp.Or(strings.TrimPrefix(strings.TrimPrefix(string(rec.GetConfig("pkg")), module), "/"), ".")
 		name, procs := splitProcs(rec.Name.String())
 		k := Key{pkg, "Benchmark" + name}
 		i, ok := index[k]

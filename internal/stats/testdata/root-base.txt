@@ -1,0 +1,18 @@
+goos: linux
+goarch: amd64
+pkg: example.com/m
+cpu: AMD EPYC 9R14
+BenchmarkCacheSet-8   	 1000000	      31 ns/op
+BenchmarkCacheSet-8   	 1000000	      32 ns/op
+BenchmarkCacheSet-8   	 1000000	      33 ns/op
+BenchmarkCacheSet-8   	 1000000	      34 ns/op
+BenchmarkCacheSet-8   	 1000000	      35 ns/op
+BenchmarkCacheSet-8   	 1000000	      36 ns/op
+BenchmarkCacheGet-8   	 2000000	      9 ns/op
+BenchmarkCacheGet-8   	 2000000	      10 ns/op
+BenchmarkCacheGet-8   	 2000000	      11 ns/op
+BenchmarkCacheGet-8   	 2000000	      9 ns/op
+BenchmarkCacheGet-8   	 2000000	      10 ns/op
+BenchmarkCacheGet-8   	 2000000	      11 ns/op
+PASS
+ok  	example.com/m	1.000s

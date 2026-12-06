@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: example.com/m
+cpu: AMD EPYC 9R14
+           │     base     │                head                 │
+           │    sec/op    │    sec/op     vs base               │
+CacheSet-8   33.50n ±  7%   37.50n ±  7%  +11.94% (p=0.011 n=6)
+CacheGet-8   10.00n ± 10%   10.00n ± 10%        ~ (p=1.000 n=6)
+geomean      18.30n         19.36n         +5.80%

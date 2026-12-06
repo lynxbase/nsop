@@ -110,7 +110,7 @@ func WriteBenchstat(w io.Writer, base, head BenchstatRun, module string) error {
 			config = append(config, [2]string{"goos", goos}, [2]string{"goarch", goarch})
 		}
 		if i == 0 || t.pkg != sorted[i-1].pkg {
-			config = append(config, [2]string{"pkg", strings.Trim(module+"/"+t.pkg, "/")})
+			config = append(config, [2]string{"pkg", importPath(module, t.pkg)})
 		}
 		if i == 0 {
 			config = append(config, [2]string{"cpu", cpu})
@@ -377,4 +377,13 @@ func superscript(i int) string {
 		buf = append([]rune{superDigits[i%10]}, buf...)
 	}
 	return string(buf)
+}
+
+// importPath is the import path of package pkg of module as go test prints
+// it after "pkg:"; the package at the module root, ".", is module itself.
+func importPath(module, pkg string) string {
+	if pkg == "." {
+		return module
+	}
+	return strings.Trim(module+"/"+pkg, "/")
 }

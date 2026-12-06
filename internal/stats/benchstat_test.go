@@ -10,6 +10,7 @@ import (
 //
 //	benchstat 26.12.1.106=old.txt 26.12.2.9=new.txt > benchstat.txt
 //	benchstat base=edge-base.txt head=edge-head.txt > edge-benchstat.txt
+//	benchstat base=root-base.txt head=root-head.txt > root-benchstat.txt
 func TestWriteBenchstat(t *testing.T) {
 	for _, tc := range []struct {
 		base, head, golden   string
@@ -18,6 +19,7 @@ func TestWriteBenchstat(t *testing.T) {
 	}{
 		{"old.txt", "new.txt", "benchstat.txt", "26.12.1.106", "26.12.2.9", lynxdb},
 		{"edge-base.txt", "edge-head.txt", "edge-benchstat.txt", "base", "head", "example.com/m"},
+		{"root-base.txt", "root-head.txt", "root-benchstat.txt", "base", "head", "example.com/m"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			base := benchstatRun(t, "testdata/"+tc.base, tc.baseLabel, tc.module)
