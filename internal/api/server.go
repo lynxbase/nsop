@@ -92,12 +92,34 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	route(http.MethodGet, "/openapi.yaml", staticFile("application/yaml", nsop.OpenAPI))
 	route(http.MethodPost, "/runs", s.handle(s.upload))
 	route(http.MethodPost, "/suites/results", s.handle(s.uploadResult))
-	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
-		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
-	}))
+	s.mux.Handle(apiFallback, s.handle(s.noEndpoint))
 	s.mux.Handle("GET /llms.txt", staticFile("text/plain; charset=utf-8", nsop.LLMs))
 	s.mux.Handle("/", web.Handler())
 	return s
+}
+
+// apiFallback is the pattern of every API request no route takes.
+const apiFallback = "/api/"
+
+// noEndpoint answers a request no route takes: 405 with the methods that
+// path takes in Allow when it is the path of a route, else 404.
+func (s *Server) noEndpoint(w http.ResponseWriter, r *http.Request) error {
+	var allow []string
+	for _, m := range []string{http.MethodGet, http.MethodPost} {
+		probe := r.Clone(r.Context())
+		probe.Method = m
+		if _, pattern := s.mux.Handler(probe); pattern != apiFallback {
+			allow = append(allow, m)
+			if m == http.MethodGet {
+				allow = append(allow, http.MethodHead)
+			}
+		}
+	}
+	if allow == nil {
+		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
+	}
+	w.Header().Set("Allow", strings.Join(allow, ", "))
+	return &httpError{http.StatusMethodNotAllowed, fmt.Sprintf("%s takes %s, not %s", r.URL.Path, strings.Join(allow, ", "), r.Method)}
 }
 
 // staticFile serves a file embedded in the binary. Its ETag is a hash of

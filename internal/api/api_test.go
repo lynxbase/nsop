@@ -288,6 +288,34 @@ func TestComparePackageCounts(t *testing.T) {
 	}
 }
 
+func TestWrongMethod(t *testing.T) {
+	srv := testServer(t)
+	for _, tt := range []struct{ method, path, allow string }{
+		{http.MethodDelete, "/runs/0.2.0", "GET, HEAD"},
+		{http.MethodPost, "/compare", "GET, HEAD"},
+		{http.MethodPut, "/runs", "GET, HEAD, POST"},
+		{http.MethodGet, "/suites/results", "POST"},
+		{http.MethodGet, "/nothing", ""},
+		{http.MethodPost, "/runs/0.2.0/nothing", ""},
+	} {
+		req, _ := http.NewRequest(tt.method, srv.URL+Prefix+tt.path, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body APIError
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		resp.Body.Close()
+		want := http.StatusMethodNotAllowed
+		if tt.allow == "" {
+			want = http.StatusNotFound
+		}
+		if resp.StatusCode != want || resp.Header.Get("Allow") != tt.allow || err != nil || body.Error == "" {
+			t.Errorf("%s %s: %s, Allow %q, error %q; want %d, Allow %q", tt.method, tt.path, resp.Status, resp.Header.Get("Allow"), body.Error, want, tt.allow)
+		}
+	}
+}
+
 func TestRepositories(t *testing.T) {
 	// A release of another repository with the version of r2, started later.
 	other := strings.Replace(runJSON("o1", "release", "0.2.0", strings.Repeat("4", 40), "", 4, "ok"),

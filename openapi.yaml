@@ -183,8 +183,10 @@ info:
     An error is a JSON object `{"error": "<message>"}` with a 4xx or 5xx status:
     400 for a missing or invalid parameter, 404 for an unknown run, repository,
     benchmark, profile, function or file (and for every path under `/api/` that
-    is not described here), 401 and 413 for uploads, 500 for a failure of the
-    server, which it logs. The message says what was wrong in one line.
+    is not described here), 405 for a method a described path does not take
+    (with an `Allow` header that lists the ones it takes, such as `GET, HEAD`),
+    401 and 413 for uploads, 500 for a failure of the server, which it logs. The
+    message says what was wrong in one line.
 
     ## How to answer common questions
 
