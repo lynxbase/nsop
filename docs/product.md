@@ -64,8 +64,17 @@ search opens over any of them.
 
 Shows every release and the nightly runs on `main` as one list, newest first:
 version, date, commit, number of micro benchmarks, geomean change against the
-previous run, counts of faster and slower benchmarks, JSONBench and ClickBench
-score and place, run status (ok, partial, failed with its log, queued).
+previous run, counts of faster and slower benchmarks, a column per suite of the
+repositories shown with the score of that commit's suite result and, after the
+first suite, its place, and the run status (ok, partial, failed with its log,
+queued).
+
+A suite cell shows the score of a result measured at the run's commit in the
+run's environment, with a partial or failed chip when the result is one; "on
+m6i.8xlarge" in grey when the commit was measured only in another environment;
+"not run" for a release without a result; "–" for other runs; "no suites" for a
+repository without suite results. A figure opens the Systems screen at that
+version and machine.
 
 Use cases:
 
@@ -85,8 +94,11 @@ that box is cleared) or of those matching the typed text. The choice is the
 
 One run, one version. The title row holds the version picker. The meta block
 lists the run: release, commit, date, trigger, runner, Go version, CPU,
-GOMAXPROCS, flags, duration, and a summary against the previous release (geomean
-sec/op, B/op, allocs/op; faster, unchanged, slower). Tabs filter the table: All,
+GOMAXPROCS, flags, duration, the environment ID (its facts in the tooltip), the
+suite results of the commit at every scale ("JSONBench 1000m ×1.83, 2 of 9 on
+m6i.8xlarge", or "measured on m6i.8xlarge, another environment"), and a summary
+against the previous release (geomean sec/op, B/op, allocs/op; faster,
+unchanged, slower). Tabs filter the table: All,
 Changed, Faster, Slower, plus Run log.
 
 The table is grouped by package, each group collapsible with its count and
@@ -146,17 +158,24 @@ fall in the range of a regression; copy the benchstat text into a PR or issue.
 
 ### Systems: one suite
 
-Tabs pick the suite: JSONBench, ClickBench, LogBench, SearchBench. Filters:
-scale (1m to 1000m rows), systems, type (column-oriented, search, time-series,
-embedded, language), machine, metric (combined, cold run, hot run, load time,
-storage size), and the LynxDB version, with an option to show a second LynxDB
-version as its own row.
+Tabs pick a suite of the repository; a Repository select comes first when more
+than one repository has suite results. Filters: scale (the suite's scales, 1m to
+1000m rows for JSONBench), systems, type (the systems' tags: column-oriented,
+search, time-series, embedded, language), machine (by its label; a machine
+without a cloud type shows its CPU, cores and memory), metric (combined, cold
+run, hot run, load time, storage size), and the version of the repository's own
+system, with an option to show a second version as its own row.
 
-Shows a relative bar per system (the same score at 1x, 10x and 100x zoom, so
-small differences stay visible), queued and failed systems with the reason, a
-matrix of load time, storage size, data quality and each query with the ratio to
-the best system, and a table of runs: version, settings, date, scripts, results
-file and log.
+The server computes every score, place and ratio; the metric reorders the bars
+by the scores it sent. Shows a relative bar per system (the same score at 1x,
+10x and 100x zoom, so small differences stay visible), failed systems with the
+reason, a matrix of load time, storage size, data quality and each query with
+the ratio to the best system, and a table of runs: version (the date for an
+imported result that records none), type, settings, date, source (run by nsop,
+or imported with its source and licence), scripts, the result file, the
+original file of an import, and the log. When a filter leaves no system, or the
+scale, machine or version has no result, the screen says so and links to the
+suite at its default.
 
 Use cases: see where LynxDB ranks on a suite; see which queries hold it back;
 check the settings and scripts behind any number; follow a LynxDB version to its
@@ -166,10 +185,12 @@ release page.
 
 One query of a suite, with tabs for its sibling queries. Shows the query text in
 each system's language (PPL for LynxDB, SQL for ClickHouse, LogsQL, ES|QL and so
-on), the cold run and three hot runs per system with the best, the ratio to the
-fastest, the answer check, LynxDB's time on this query by release with the
-fastest system as a reference line, where LynxDB spends the time by stage
-(`explain analyze`), and LynxDB's CPU profile for the query.
+on; two side by side, picked by toggles), the cold run and the hot attempts per
+system with the best, the ratio to the fastest, the answer check, LynxDB's time
+and peak memory on this query by version with the fastest system as a reference
+line, and, when the harness wrote them for the result shown, where LynxDB spends
+the time by stage, its explain output and its CPU profile as a flame graph and a
+top table with the `.pprof` download.
 
 Use cases: see why LynxDB is slow or fast on one query; compare how each system
 writes it; track one query across LynxDB releases; open the profile behind a
@@ -206,7 +227,7 @@ screen that answers it.
 | Benchmarks | Benchmark and sub-benchmark names, package paths, test file names | Name, package, current sec/op, change against the previous release | The Benchmark page |
 | Functions in CPU profiles | Function names in every profile of the run, with file and line | Function, file:line, how many benchmark profiles contain it, its highest cum% | The CPU profile of the benchmark where it weighs most, with the function search filled in; a function with no samples opens its source on GitHub |
 | Releases and commits | Versions, commit hashes, CHANGELOG entries | Hash, message, the release it first shipped in, date | Compare from the release before it to the release with it |
-| Systems | Suite names, query names, query text in each system's language, system names | Suite and query, a short form of the query, LynxDB's ratio to the fastest | The Query page |
+| Systems | Suite names, query names, query text in each system's language, system names | Suite and query, a short form of the query, the own system's ratio to the fastest | The Query page |
 
 How it behaves:
 
@@ -265,7 +286,7 @@ be trusted or acted on.
 ### States
 
 - Runs in progress show as queued or running; failed runs show the reason and the log; partial runs show how many benchmarks finished.
-- A system that failed a suite shows the step and reason in place of its bar.
+- A system that failed a suite shows the reason in place of its bar.
 
 ### Keyboard and export
 

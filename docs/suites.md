@@ -1,19 +1,19 @@
 # Suites
 
-Status: this document is the specification of suites. Of what it describes,
-these parts exist: the package `internal/suite` with the formats of
-`nsop.yaml`, `result.json` and `suite.json` and their validation, the
-matching of a result with a run, and the importers of ClickBench and
-JSONBench results, tested against the files in
-[suites/examples](suites/examples/); the environment that `nsop run` records,
-`nsop env`, and the environment of a run in the API; the `suites/` directory
-of the store, with `nsop sync`; `nsop suite run`, `import`, `list` and
-`check`, and `POST /api/v1/suites/results`. The other suite endpoints of the
-API and the screens are not implemented yet, and their output below is what
-they are to print.
-The web app already hides everything about suites, since no store has suite
-results; its Systems and Query screens draw from fixture data only in the
-dev server started with `VITE_SUITES_FIXTURE=1`.
+Status: this document is the specification of suites, and what it describes
+exists: the package `internal/suite` with the formats of `nsop.yaml`,
+`result.json` and `suite.json` and their validation, the matching of a result
+with a run, and the importers of ClickBench and JSONBench results, tested
+against the files in [suites/examples](suites/examples/); the environment
+that `nsop run` records, `nsop env`, and the environment of a run in the API;
+the `suites/` directory of the store, with `nsop sync`; `nsop suite run`,
+`import`, `list` and `check`; the suite endpoints of the API with the scores
+and query profiles; and on the site the Systems and Query screens, the suite
+columns of the Releases page, the suite results and environment of the
+Release page and the Systems group of search, which draw from the API and
+stay hidden while the store has no suite results.
+The dev server started with `VITE_SUITES_FIXTURE=1` still draws the screens
+from fixture data instead.
 [Implementation plan](#implementation-plan) lists the order of the work.
 
 ## What a suite is
@@ -1294,7 +1294,7 @@ Each step ships on its own and leaves the site working.
    `web/src/routes/r/`, `web/src/lib/search/rows.ts`,
    `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,
    `docs/architecture.md` (routes), `docs/product.md`.
-7. Query profiles. The profile view of a query's pprof through
+7. Query profiles (done). The profile view of a query's pprof through
    `internal/profile` (served), and the profile block of the Query screen.
    Files: `internal/api/suiteview.go`, `internal/api/profile.go`,
    `internal/catalog/suites.go`, `web/src/routes/systems/[suite]/[query]/`.

@@ -234,5 +234,7 @@ README come from LynxDB.
 Suites compare a project with other systems on one set of queries such as
 JSONBench or ClickBench. A repository declares them in `nsop.yaml`; `nsop suite
 run` runs one and stores the result, and `nsop suite import` brings in the
-published results of other systems. The site does not show them yet.
+published results of other systems. The Systems screen ranks the systems of a
+suite and opens each query, and the Releases page shows a release's score next
+to its micro benchmarks when both ran in one environment.
 [docs/suites.md](docs/suites.md) specifies them.
