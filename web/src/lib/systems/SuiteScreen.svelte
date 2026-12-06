@@ -106,6 +106,33 @@
 		load.state === 'error' && load.error instanceof ApiError && load.error.status === 404
 	);
 
+	/**
+	 * The view the filter rows offer their choices from: the one shown, else,
+	 * when the choice has no result, the last one of this suite, else the
+	 * suite's view without the machine and versions (and then without the
+	 * scale). The rows stay, so the reader can change the choice that emptied
+	 * the screen.
+	 */
+	let lastView = $state.raw<{ key: string; view: SuiteView } | null>(null);
+	const lastKey = $derived(`${repo.repo} ${suite.key}`);
+	$effect(() => {
+		if (view) lastView = { key: untrack(() => lastKey), view };
+	});
+	$effect(() => {
+		if (!notFound || untrack(() => lastView?.key) === lastKey) return;
+		const key = lastKey;
+		const ac = new AbortController();
+		const q = { repo: repo.repo, systems: systemsParam, types: typesParam };
+		getSuiteView(suite.key, { ...q, scale: scaleParam }, { signal: ac.signal })
+			.catch(() => getSuiteView(suite.key, q, { signal: ac.signal }))
+			.then(
+				(v) => (lastView = { key, view: v }),
+				() => {}
+			);
+		return () => ac.abort();
+	});
+	const filterView = $derived(view ?? (lastView?.key === lastKey ? lastView.view : null));
+
 	// --- what the view shows ---------------------------------------------------------
 
 	const scaleKey = $derived(view?.scale.key ?? scaleParam ?? suite.defaultScale);
@@ -161,7 +188,7 @@
 
 	/** Tags of the systems at the scale and machine, for the Type filter. */
 	const tags = $derived(
-		[...new Set(view?.systems.flatMap((s) => s.tags) ?? [])].sort((a, b) =>
+		[...new Set(filterView?.systems.flatMap((s) => s.tags) ?? [])].sort((a, b) =>
 			a.localeCompare(b, 'en', { sensitivity: 'base' })
 		)
 	);
@@ -274,14 +301,14 @@
 			options={suite.scales.map((s) => ({ value: s.key, label: s.key }))}
 		/>
 	</div>
-	{#if view && view.systems.length > 0}
+	{#if filterView && filterView.systems.length > 0}
 		<div class="frow">
 			<span class="flabel">System</span>
 			<MultiToggle
 				label="System"
 				param="systems"
 				value={systemsParam}
-				options={view.systems.map((s) => ({ value: s.key, label: s.name }))}
+				options={filterView.systems.map((s) => ({ value: s.key, label: s.name }))}
 			/>
 		</div>
 		<div class="frow">
@@ -318,38 +345,40 @@
 			options={metrics.map((m) => ({ value: m.key, label: m.label }))}
 		/>
 	</div>
-	{#if view && view.version !== null}
-		{@const versions = view.versions}
+	{#if filterView && filterView.version !== null}
+		{@const versions = filterView.versions}
+		{@const shownVersion = view?.version ?? versionParam ?? filterView.version}
+		{@const shownSecond = view ? view.second : secondParam}
 		<div class="frow">
 			<span class="flabel">{own?.name ?? 'Version'}</span>
 			<div class="versions">
 				<Select
 					items={versions}
 					key={(v) => v.ref}
-					value={view.version}
+					value={shownVersion}
 					label="{own?.name ?? 'Own'} version"
 					width={200}
 					onselect={(v) =>
 						setParams({
 							version: v.ref === versions[0]?.ref ? null : v.ref,
-							second: v.ref === view.second ? null : view.second
+							second: v.ref === shownSecond ? null : shownSecond
 						})}
 				>
-					{#snippet button()}{view.version}{/snippet}
+					{#snippet button()}{shownVersion}{/snippet}
 					{#snippet row(v, { selected })}<span class="m" style:font-weight={selected ? 500 : 400}>
 							{v.ref}
 						</span>{/snippet}
 				</Select>
 				<span class="note">and show</span>
 				<Select
-					items={['', ...versions.map((v) => v.ref).filter((v) => v !== view.version)]}
+					items={['', ...versions.map((v) => v.ref).filter((v) => v !== shownVersion)]}
 					key={(v) => v || 'none'}
-					value={view.second ?? ''}
+					value={shownSecond ?? ''}
 					label="Second {own?.name ?? 'own'} version"
 					width={200}
 					onselect={(v) => setParams({ second: v || null })}
 				>
-					{#snippet button()}{view.second ?? 'no version'}{/snippet}
+					{#snippet button()}{shownSecond ?? 'no version'}{/snippet}
 					{#snippet row(v, { selected })}<span
 							class:m={v !== ''}
 							style:font-weight={selected ? 500 : 400}
