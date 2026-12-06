@@ -702,8 +702,9 @@ const maxUpload = importer.MaxArchiveBytes
 
 // uploaded is the answer to POST /runs.
 type uploaded struct {
-	Run        RunRef `json:"run"`
-	Benchmarks int    `json:"benchmarks"`
+	// Run is nil for a run older than the runs the server serves.
+	Run        *RunRef `json:"run"`
+	Benchmarks int     `json:"benchmarks"`
 }
 
 // authorizeUpload checks the bearer token of an upload.
@@ -741,11 +742,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	run := snap.Resolve(imp.Run.ID)
-	if run == nil {
-		return fmt.Errorf("imported run %s is not in the store", imp.Run.ID)
-	}
-	b, err := json.Marshal(uploaded{Run: runRef(run), Benchmarks: imp.Benchmarks})
+	b, err := json.Marshal(uploaded{Run: runRefPtr(snap.Resolve(imp.Run.ID)), Benchmarks: imp.Benchmarks})
 	if err != nil {
 		return err
 	}

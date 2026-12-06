@@ -15,6 +15,12 @@ info:
     any two runs and a search over benchmarks, functions and commits. Bundles of new
     runs can be uploaded with a bearer token.
 
+    The server serves the newest 100 runs of its store by start time, across all
+    repositories. Older runs stay in the store, but the API does not list them,
+    resolve a ref to them, compare with them or search them, and previous runs,
+    histories and commit ranges are found among the 100 only. A repository whose
+    runs are all older is absent from `listRuns`.
+
     The server serves this document at `GET /api/v1/openapi.yaml`. All paths below
     are relative to `/api/v1` on the server's address.
 
@@ -411,7 +417,9 @@ paths:
       description: |
         Imports one run bundle, the directory that `nsop run --out <dir>` writes,
         sent as a gzip-compressed tar archive, and answers with the stored run.
-        The run is visible to every other call as soon as this call returns.
+        The run is visible to every other call as soon as this call returns,
+        unless it started before the newest 100 runs of the store: such a run
+        is stored but not served, and `run` is null.
 
         The archive holds the files of the bundle directory, either at its top
         level or inside one top-level directory: `run.json` (required), and for a
@@ -5119,7 +5127,10 @@ components:
       required: [run, benchmarks]
       properties:
         run:
-          $ref: '#/components/schemas/RunRef'
+          description: The stored run; null when it started before the newest 100 runs of the store, which are the runs the server serves.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
         benchmarks:
           type: integer
           description: Benchmarks with results in the run.

@@ -14,8 +14,8 @@ import (
 // historyLen is the number of releases a history covers, the run included.
 const historyLen = 6
 
-// Snapshot is the store at one change token: every run, named, ordered and
-// grouped by repository. It does not change once built.
+// Snapshot is the store at one change token: its newest runs (see New),
+// named, ordered and grouped by repository. It does not change once built.
 type Snapshot struct {
 	// Token changes whenever the store's change token or a run of the
 	// snapshot does.
@@ -142,7 +142,7 @@ func (repo *Repository) index() {
 	}
 }
 
-// Runs returns every run, newest first by date.
+// Runs returns every run of the snapshot, newest first by date.
 func (s *Snapshot) Runs() []*Run { return s.runs }
 
 // Repositories returns the repositories with runs, most recently active

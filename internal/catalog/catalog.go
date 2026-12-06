@@ -4,12 +4,15 @@
 package catalog
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +22,9 @@ import (
 )
 
 const (
+	// maxRuns bounds the runs of a snapshot: the newest complete runs of the
+	// store by start time. Older runs are not served.
+	maxRuns = 100
 	// maxProfiles bounds the parsed profiles and trees kept in memory.
 	maxProfiles = 64
 	// loadConcurrency bounds the runs read at once when the store changed.
@@ -30,15 +36,17 @@ const (
 // Catalog serves snapshots of a store and the values derived from its runs.
 // It is safe for concurrent use.
 type Catalog struct {
-	st   *store.Store
-	log  *slog.Logger
-	poll time.Duration
+	st      *store.Store
+	log     *slog.Logger
+	poll    time.Duration
+	maxRuns int
 
 	mu      sync.Mutex // guards the fields below, and serializes reloads
 	snap    *Snapshot
 	token   string // the store's change token of snap
 	checked time.Time
-	// pending are runs that were not complete at the last load.
+	// pending are runs that were not complete at the last load, among
+	// those it read.
 	pending []string
 	// results are the suite results of snap by id.
 	results map[string]*resultData
@@ -51,11 +59,16 @@ type Catalog struct {
 
 type pairKey struct{ base, head *runData }
 
-// New reads the store and starts computing the summary of every run against
-// its previous run in the background. Snapshot asks the store whether it
-// changed at most once per poll.
+// New reads the newest runs of the store and starts computing the summary of
+// every run against its previous run in the background. Snapshot asks the
+// store whether it changed at most once per poll.
 func New(st *store.Store, log *slog.Logger, poll time.Duration) (*Catalog, error) {
-	c := &Catalog{st: st, log: log, poll: poll, profiles: newLRU(maxProfiles)}
+	return newCatalog(st, log, poll, maxRuns)
+}
+
+// newCatalog is New with snapshots of at most max runs.
+func newCatalog(st *store.Store, log *slog.Logger, poll time.Duration, max int) (*Catalog, error) {
+	c := &Catalog{st: st, log: log, poll: poll, maxRuns: max, profiles: newLRU(maxProfiles)}
 	if st.Remote() {
 		c.objects = newObjectCache(maxObjectBytes)
 	}
@@ -112,9 +125,9 @@ func (c *Catalog) Reload() (*Snapshot, error) {
 	return c.load(token)
 }
 
-// load builds the snapshot at token, keeping what was read from runs whose
-// change token is the same, and drops the caches of the other runs. c.mu is
-// held.
+// load builds the snapshot at token from the newest runs, keeping what was
+// read from runs whose change token is the same, and drops the caches of the
+// other runs. c.mu is held.
 func (c *Catalog) load(token string) (*Snapshot, error) {
 	start := time.Now()
 	old := make(map[string]*runData)
@@ -127,38 +140,18 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	type loaded struct {
-		data    *runData
-		pending bool
-		err     error
+	data, pending, unread, err := c.newest(ids, old)
+	if err != nil {
+		return nil, err
 	}
-	out := make([]loaded, len(ids))
-	sem := make(chan struct{}, loadConcurrency)
-	var wg sync.WaitGroup
-	for i, id := range ids {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			d, pending, err := c.loadRun(id, old[id])
-			out[i] = loaded{d, pending, err}
-		})
+	if unread > 0 {
+		c.log.Info("store holds more runs than are served", "stored", len(ids), "served", len(data))
 	}
-	wg.Wait()
 
-	var data []*runData
-	var pending []string
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\n", token)
-	for i, l := range out {
-		switch {
-		case l.err != nil:
-			return nil, l.err
-		case l.pending:
-			pending = append(pending, ids[i])
-		case l.data != nil:
-			data = append(data, l.data)
-			fmt.Fprintf(h, "%s %s\n", l.data.id, l.data.token)
-		}
+	for _, d := range data {
+		fmt.Fprintf(h, "%s %s\n", d.id, d.token)
 	}
 	s := newSnapshot(hex.EncodeToString(h.Sum(nil)), data)
 	results, err := loadResults(c.st, c.log, c.results)
@@ -184,6 +177,109 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	c.log.Info("catalog loaded", "runs", len(s.runs), "incomplete", len(pending), "suite results", len(results), "duration", time.Since(start))
 	go c.warm(s)
 	return s, nil
+}
+
+// runIDTime is the layout of the start time that begins the id the runner
+// gives a run: 20261205T205437Z-7c035e5.
+const runIDTime = "20060102T150405Z"
+
+// startOf returns the start time that run id begins with, when the runner
+// named it.
+func startOf(id string) (time.Time, bool) {
+	if len(id) <= len(runIDTime) || id[len(runIDTime)] != '-' {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(runIDTime, id[:len(runIDTime)])
+	return t, err == nil
+}
+
+// candidate is a run directory and the time its run started.
+type candidate struct {
+	id string
+	at time.Time
+	l  *loaded // nil until read
+}
+
+// newest reads the newest c.maxRuns complete runs of ids by start time. It
+// returns them, the runs it found incomplete, and the number of runs it did
+// not read. A run whose id does not begin with its start time is read to
+// learn that time; the others are read newest first until enough are
+// complete.
+func (c *Catalog) newest(ids []string, old map[string]*runData) (data []*runData, pending []string, unread int, err error) {
+	var cands []candidate
+	var other []string
+	for _, id := range ids {
+		if at, ok := startOf(id); ok {
+			cands = append(cands, candidate{id: id, at: at})
+		} else {
+			other = append(other, id)
+		}
+	}
+	for i, l := range c.loadRuns(other, old) {
+		switch {
+		case l.err != nil:
+			return nil, nil, 0, l.err
+		case l.pending:
+			pending = append(pending, other[i])
+		case l.data != nil:
+			cands = append(cands, candidate{id: other[i], at: l.data.run.StartedAt, l: &l})
+		}
+	}
+	slices.SortFunc(cands, func(a, b candidate) int { return cmp.Or(b.at.Compare(a.at), strings.Compare(b.id, a.id)) })
+
+	next := 0
+	for len(data) < c.maxRuns && next < len(cands) {
+		// The batch holds as many runs as are missing, so it never ends
+		// past the newest c.maxRuns complete runs.
+		batch := cands[next:min(len(cands), next+c.maxRuns-len(data))]
+		next += len(batch)
+		var read []string
+		for _, cd := range batch {
+			if cd.l == nil {
+				read = append(read, cd.id)
+			}
+		}
+		ls := c.loadRuns(read, old)
+		for _, cd := range batch {
+			l := cd.l
+			if l == nil {
+				l, ls = &ls[0], ls[1:]
+			}
+			switch {
+			case l.err != nil:
+				return nil, nil, 0, l.err
+			case l.pending:
+				pending = append(pending, cd.id)
+			case l.data != nil:
+				data = append(data, l.data)
+			}
+		}
+	}
+	return data, pending, len(cands) - next, nil
+}
+
+// loaded is what loadRun returned for a run.
+type loaded struct {
+	data    *runData
+	pending bool
+	err     error
+}
+
+// loadRuns reads runs ids, at most loadConcurrency at once.
+func (c *Catalog) loadRuns(ids []string, old map[string]*runData) []loaded {
+	out := make([]loaded, len(ids))
+	sem := make(chan struct{}, loadConcurrency)
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			d, pending, err := c.loadRun(id, old[id])
+			out[i] = loaded{d, pending, err}
+		})
+	}
+	wg.Wait()
+	return out
 }
 
 // loadRun reads run id unless prev holds it at the same state. It reports
