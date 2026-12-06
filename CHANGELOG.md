@@ -2,6 +2,45 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.4.0 (2026-12-06)
+
+### Backward Incompatible Change
+
+- Address a run by its ref and environment ([3e34df4](https://github.com/lynxbase/nsop/commit/3e34df437846ebb1290b92036a6c3a040b5d9a18))
+
+### New Feature
+
+- Name the machine of each run and resolve refs on a machine ([d2cb491](https://github.com/lynxbase/nsop/commit/d2cb491acb0fe428b55b27eb8eb6bad6a26734a8))
+- List the runs of one machine at a time on the Releases page ([b49bca7](https://github.com/lynxbase/nsop/commit/b49bca7eddcbe6eb22443965d9fd2d30ff672ce5))
+- Show and switch the machine of a run on its pages ([072ab3f](https://github.com/lynxbase/nsop/commit/072ab3f952c3bebcd331a854da88c20c528bc3e3))
+- Label a comparison of two machines and drop its verdict colours ([aca8668](https://github.com/lynxbase/nsop/commit/aca86680b4e9970dd7fdb1c2ef5eaddaa018246b))
+- List the environment of each machine of a repository ([7c5a911](https://github.com/lynxbase/nsop/commit/7c5a9114278c428afa6effe8957583676c5c8a92))
+- Show the machine of each run on the Releases page ([f00847a](https://github.com/lynxbase/nsop/commit/f00847ae1f9a136da549b27bc5cae371cc8ea53e))
+- Redirect a run page to the address with its environment ([8cf7e3c](https://github.com/lynxbase/nsop/commit/8cf7e3c00e30778d959c9a812ea749ecee452fa7))
+- Link every run of the web app by its address ([00fc950](https://github.com/lynxbase/nsop/commit/00fc95029538d6a7d0c91e8e9f080a00aba9fbaa))
+
+### Bug Fix
+
+- Compare a run only with runs on its own machine ([e0ecf2b](https://github.com/lynxbase/nsop/commit/e0ecf2b5bdf76d1d2c0a405db5df7eec87be79d1))
+- Put the machine chips of the Releases page in its controls row ([43d7e87](https://github.com/lynxbase/nsop/commit/43d7e877f39d8837b01b0f00ebe497e382c9e2bb))
+- Drop the explanation beside the machine row of a run ([cd1c83e](https://github.com/lynxbase/nsop/commit/cd1c83ea88a84c4c9ada980334af2e50b7440c4c))
+- Show the machine row of a run only for several machines, unlabelled ([a2bd091](https://github.com/lynxbase/nsop/commit/a2bd091f376c2633b10753beeea979ff3a0cddc7))
+- Shorten the note of a comparison of two machines ([94eb94d](https://github.com/lynxbase/nsop/commit/94eb94d8eb4d3247384cbe16b52610dd351ea33e))
+- List a recursive function under test once ([2bd9587](https://github.com/lynxbase/nsop/commit/2bd958729c28360aaa3bcc5a428707ad5850eafc))
+- Serve each function under test of a stored run once ([7fda70d](https://github.com/lynxbase/nsop/commit/7fda70d05e85ec2a61dc398e5463e110bcb16561))
+- Key each list of the web app so that no repeated item stops a page ([5326aa6](https://github.com/lynxbase/nsop/commit/5326aa6330a549f09ca109fbed24e54dfafb6ffd))
+
+### Refactoring
+
+- Share the environment facts of a run page ([53bb503](https://github.com/lynxbase/nsop/commit/53bb503530e3136789acead31c992b90f3bef1de))
+
+### Documentation
+
+- Record the 0.3.1 changelog ([895fbc8](https://github.com/lynxbase/nsop/commit/895fbc8754c9f8c20b5998040aa58c885dbce2ec))
+- Describe runs of several machines ([db400c1](https://github.com/lynxbase/nsop/commit/db400c1b84efa75a59108fcfa3f1e7068c1c2eca))
+- Describe the environment of run.json in the API description ([7bc38d1](https://github.com/lynxbase/nsop/commit/7bc38d1e2fb81e25e5ab70e7e3b731445b3e0592))
+- Describe run addresses with their environment ([b0a2882](https://github.com/lynxbase/nsop/commit/b0a28829cec963a7b5b3501d2bc056df3739a6fc))
+
 ## 0.3.1 (2026-12-06)
 
 ### Bug Fix
