@@ -59,6 +59,14 @@
 
 <div class="blocks">
 	<MetaList>
+		<MetaItem label="Repository">
+			{#if detail.repo.url}
+				<a class="m" href={detail.repo.url}>{detail.repo.slug}</a>
+			{:else}
+				<span class="m">{detail.repo.slug}</span>
+			{/if}
+			<span class="muted">· Go</span>
+		</MetaItem>
 		<MetaItem label={run.kind === 'release' ? 'Release' : 'Run'}>
 			{#if tagUrl}<a href={tagUrl}>{run.label}</a>{:else}{run.label}{/if}
 			{#if previous}
