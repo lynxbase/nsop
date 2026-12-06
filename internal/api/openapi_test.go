@@ -181,6 +181,8 @@ func TestOpenAPIResponses(t *testing.T) {
 		{op: "search", path: "/search?q=faster+re%3A%22%5EFaster+p%22", status: 200},
 		{op: "search", path: "/search?q=is%3Aworse", status: 200},
 		{op: "search", path: "/search?q=phrase&limit=1001", status: 400, badRequest: true},
+		{op: "search", path: "/search?q=phrase&scope=systems", status: 400, badRequest: true},
+		{op: "search", path: "/search?q=suite%3Ajsonbench+phrase", status: 200},
 		{op: "getOpenAPIDocument", path: "/openapi.yaml", status: 200},
 		{op: "uploadRun", method: "POST", path: "/runs", header: bearer, body: bundleArchive(t, commitBundle()), status: 201},
 		{op: "uploadRun", method: "POST", path: "/runs", header: bearer, body: []byte("not gzip"), status: 400},

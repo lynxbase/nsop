@@ -141,7 +141,7 @@ export function search(
 		q: string;
 		in?: string | null;
 		repo?: string | null;
-		scope?: SearchScope | null;
+		scope?: Exclude<SearchScope, 'systems'> | null;
 		limit?: number | null;
 	},
 	opts?: RequestOptions

@@ -21,8 +21,6 @@ var searchScopes = map[string]search.Scope{
 	"benchmarks": search.ScopeBenchmarks,
 	"functions":  search.ScopeFunctions,
 	"commits":    search.ScopeCommits,
-	// Systems are searched by the client; the server only counts.
-	"systems": "systems",
 }
 
 // search runs a query over the repositories in scope: those whose slug
@@ -36,7 +34,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	scopeName := cmp.Or(query.Get("scope"), "all")
 	scope, ok := searchScopes[scopeName]
 	if !ok {
-		return badRequest("bad parameter scope: %q is not one of all, benchmarks, functions, commits, systems", scopeName)
+		return badRequest("bad parameter scope: %q is not one of all, benchmarks, functions, commits", scopeName)
 	}
 	limit, hasLimit, err := intParam(r, "limit")
 	if err != nil {

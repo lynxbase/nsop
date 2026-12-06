@@ -2123,7 +2123,6 @@ paths:
           required: false
           description: |
             Which groups of hits to return. `counts` always counts every group.
-            `systems` returns no hits: suites are searched by the web app.
           schema:
             $ref: '#/components/schemas/SearchScope'
           example: benchmarks
@@ -2742,8 +2741,6 @@ components:
           its `Benchmark` prefix, a function's short name with or without its
           package qualifier, a commit's subject. The quoted form takes everything
           up to the next `"`; a quote cannot be escaped.
-        - `suite:<key>` is for suite queries, which the web app answers. The
-          server returns no hits for a query with it.
 
         `parsed` in the answer shows how the query was split and `parsed.error`
         the first filter that cannot be applied; such a query matches nothing.
@@ -4247,7 +4244,7 @@ components:
     SearchScope:
       type: string
       description: Groups of hits to return.
-      enum: [all, benchmarks, functions, commits, systems]
+      enum: [all, benchmarks, functions, commits]
       default: all
     SearchFilterKey:
       description: The key of a filter of a search query; the `q` parameter describes each.
@@ -4262,8 +4259,6 @@ components:
           description: '`is:slower` or `is:faster`: benchmarks significantly slower or faster in `sec/op` than in the previous run.'
         - const: in
           description: '`in:<ref>`: the run to search.'
-        - const: suite
-          description: '`suite:<key>`: suite queries; the server returns no hits.'
         - const: re
           description: '`re:<expr>` or `re:"<expr>"`: a Go regular expression the displayed name must match.'
     SearchResponse:
@@ -4326,7 +4321,8 @@ components:
       required: [key, value]
       properties:
         key:
-          $ref: '#/components/schemas/SearchFilterKey'
+          type: string
+          description: The key, one of `SearchFilterKey`, or a key the web app reserves for its own searches; a query with such a key has no hits here.
         value:
           type: string
           description: The value; for `re:"..."` without the quotes.

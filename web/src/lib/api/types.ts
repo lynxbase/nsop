@@ -503,6 +503,7 @@ export interface CommitInfo {
 
 // GET /api/v1/search?q=&in=&repo=&scope=&limit=
 
+/** Scopes of the Search screen; the API takes all but systems, which the web app searches itself. */
 export type SearchScope = 'all' | 'benchmarks' | 'functions' | 'commits' | 'systems';
 
 /** A matched part of a name as [start, end) in UTF-16 units. */
@@ -513,6 +514,7 @@ export interface SearchResponse {
 	/** The query split into words and filters, so the client can apply the same to systems. */
 	parsed: {
 		terms: string[];
+		/** suite is the web app's own filter: the server lists it and returns no hits for it. */
 		filters: { key: 'repo' | 'pkg' | 'func' | 'is' | 'in' | 'suite' | 're'; value: string }[];
 		error: string | null;
 	};
