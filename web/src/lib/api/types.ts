@@ -33,6 +33,8 @@ export interface RunRef {
 	status: RunStatus;
 	/** Slug of the run's repository: "lynxbase/lynxdb". */
 	repo: string;
+	/** Key of the machine the run measured on: "c8g.4xlarge". Runs compare only with runs on their machine. */
+	machineKey: string;
 }
 
 /**
@@ -62,6 +64,22 @@ export interface Repository extends RepoInfo {
 	runs: number;
 	/** Start of its newest run. */
 	lastRunAt: string;
+	/** The machines its runs measured on, by key. */
+	machines: RepoMachine[];
+	/** Key of the machine of its newest run with results, the machine the Releases page shows. */
+	defaultMachine: string;
+}
+
+/** A machine runs of a repository measured on. */
+export interface RepoMachine extends MachineInfo {
+	/** Runs of the repository on the machine. */
+	runs: number;
+}
+
+/** The run of a revision on one machine. */
+export interface MachineRun {
+	machine: MachineInfo;
+	run: RunRef;
 }
 
 /** A place in a source file at the run's commit. */
@@ -151,6 +169,8 @@ export interface RunDetail {
 	log: LogEntry[];
 	/** Every suite and scale with results of the run's revision, matched or not; absent without any. */
 	suites?: SuiteFigure[];
+	/** The run of the revision on each machine that measured it, this run included, by machine key. */
+	machines: MachineRun[];
 }
 
 /** Where a run or a suite result ran (docs/suites.md, "Environment"). */

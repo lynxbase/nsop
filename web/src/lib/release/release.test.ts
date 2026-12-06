@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
-import type { BenchmarkRow, PackageGroup, RunSummary } from '#lib/api/types.ts';
+import type { BenchmarkRow, PackageGroup, Repository, RunSummary } from '#lib/api/types.ts';
 import {
 	comparePair,
 	groupRuns,
+	machineView,
 	selectionKey,
 	shortCommand,
 	splitFlags,
@@ -29,6 +30,7 @@ function run(
 		date,
 		status,
 		repo,
+		machineKey: 'm6i.8xlarge',
 		benchmarks: 1,
 		benchmarksExpected: 1,
 		previous: null,
@@ -217,4 +219,51 @@ test('flags keep their values', () => {
 		'./...'
 	]);
 	expect(splitFlags('go test -count 10 …')).toEqual(['go', 'test', '-count 10 …']);
+});
+
+function repository(
+	slug: string,
+	defaultMachine: string,
+	runs: Record<string, number>
+): Repository {
+	return {
+		slug,
+		module: 'example.com/' + slug,
+		github: slug,
+		url: null,
+		runs: Object.values(runs).reduce((a, b) => a + b, 0),
+		lastRunAt: '2026-12-06T00:00:00Z',
+		machines: Object.entries(runs).map(([key, n]) => ({ key, label: key, spec: null, runs: n })),
+		defaultMachine
+	};
+}
+
+test("runs of two machines list one machine at a time, the newest run's by default", () => {
+	const repo = repository('acme/toy', 'c8g.4xlarge', { '32vcpu-128gb': 3, 'c8g.4xlarge': 3 });
+	const a = {
+		...run('1.1.0', 'release', '2026-11-15T10:00:00Z', 'ok', 'acme/toy'),
+		machineKey: '32vcpu-128gb'
+	};
+	const b = { ...a, id: 'b', machineKey: 'c8g.4xlarge' };
+
+	const byDefault = machineView([repo], '');
+	expect(byDefault.machines.map((m) => [m.key, m.runs])).toEqual([
+		['32vcpu-128gb', 3],
+		['c8g.4xlarge', 3]
+	]);
+	expect([byDefault.selected, byDefault.fallback]).toEqual(['c8g.4xlarge', 'c8g.4xlarge']);
+	expect([a, b].filter(byDefault.shows)).toEqual([b]);
+
+	const chosen = machineView([repo], '32vcpu-128gb');
+	expect([chosen.selected, chosen.fallback]).toEqual(['32vcpu-128gb', 'c8g.4xlarge']);
+	expect([a, b].filter(chosen.shows)).toEqual([a]);
+	// A machine no run is on shows the default one.
+	expect(machineView([repo], 'm6i.8xlarge').selected).toBe('c8g.4xlarge');
+});
+
+test('runs of one machine show no machine selector and all runs', () => {
+	const view = machineView([repository('acme/toy', 'c8g.4xlarge', { 'c8g.4xlarge': 3 })], 'x');
+	expect(view.machines).toEqual([]);
+	expect(view.selected).toBeNull();
+	expect(view.shows(run('1.1.0', 'release', '2026-11-15T10:00:00Z'))).toBe(true);
 });

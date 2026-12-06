@@ -11,6 +11,7 @@
 		geomeanCell,
 		groupRuns,
 		hasResults,
+		machineView,
 		selectionKey,
 		shows,
 		toggleSelection
@@ -65,7 +66,14 @@
 	const suiteColumns = $derived(data?.suites ?? []);
 	const columns = $derived(9 + suiteColumns.length);
 
-	const runs = $derived(data?.runs ?? []);
+	const machine = $derived(
+		machineView(
+			data?.repositories.filter((r) => data?.shown.includes(r.slug)) ?? [],
+			param.string(page.url, 'machine')
+		)
+	);
+	const machineRuns = $derived(machine.machines.reduce((n, m) => n + m.runs, 0));
+	const runs = $derived((data?.runs ?? []).filter(machine.shows));
 	const groups = $derived(groupRuns(runs, q, show, several));
 	const keyOf = (run: RunSummary) => selectionKey(run, several);
 	const pair = $derived(comparePair(runs, sel, several));
@@ -253,6 +261,23 @@
 			onchange={(slugs) => setParams({ repo: slugs.length > 0 ? slugs : null })}
 		/>
 		{#if shownNote}<span class="lbl">{shownNote}</span>{/if}
+	</div>
+{/if}
+{#if machine.selected}
+	<div class="toolbar repos">
+		<span class="lbl">Machine</span>
+		<ToggleGroup
+			wrap
+			label="Machine"
+			param="machine"
+			defaultValue={machine.fallback ?? undefined}
+			value={machine.selected}
+			options={machine.machines.map((m) => ({ value: m.key, label: m.label, count: m.runs }))}
+		/>
+		<span class="lbl">
+			{machineRuns} runs on {machine.machines.length} machines; a run is compared only with runs on its
+			own machine
+		</span>
 	</div>
 {/if}
 

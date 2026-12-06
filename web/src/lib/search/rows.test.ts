@@ -13,7 +13,8 @@ const run: RunRef = {
 	branch: 'master',
 	date: '2026-10-06T11:19:28Z',
 	status: 'ok',
-	repo: 'OrlovEvgeny/go-mcache'
+	repo: 'OrlovEvgeny/go-mcache',
+	machineKey: 'm6i.8xlarge'
 };
 
 function response(pkgs: string[]): SearchResponse {

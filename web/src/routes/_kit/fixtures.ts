@@ -21,6 +21,7 @@ function run(
 		date,
 		status: 'ok',
 		repo: 'lynxbase/lynxdb',
+		machineKey: 'm6i.8xlarge',
 		benchmarks: 142,
 		benchmarksExpected: 142,
 		previous: null,

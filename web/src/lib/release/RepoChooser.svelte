@@ -57,7 +57,9 @@
 					github: null,
 					url: null,
 					runs: 0,
-					lastRunAt: ''
+					lastRunAt: '',
+					machines: [],
+					defaultMachine: ''
 				}
 		)
 	);

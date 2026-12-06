@@ -1,7 +1,7 @@
 // The Releases screen: which runs show, how they group, and the two runs
 // ticked for Compare.
 
-import type { RunRef, RunSummary } from '#lib/api/types.ts';
+import type { RepoMachine, Repository, RunRef, RunSummary } from '#lib/api/types.ts';
 
 export const shows = ['all', 'releases', 'nightly', 'failed'] as const;
 export type Show = (typeof shows)[number];
@@ -9,6 +9,47 @@ export type Show = (typeof shows)[number];
 /** Runs that have rows to compare; queued, running and failed runs have none. */
 export function hasResults(run: { status: RunRef['status'] }): boolean {
 	return run.status === 'ok' || run.status === 'partial';
+}
+
+/** The machine the Releases page lists the runs of. */
+export interface MachineView {
+	/** The machines of the repositories shown, by key, with their runs; empty when there is one. */
+	machines: RepoMachine[];
+	/** Key of the machine listed; null when every run is on one machine. */
+	selected: string | null;
+	/** Key of the machine listed without the machine parameter. */
+	fallback: string | null;
+	/** Whether the page lists the run. */
+	shows: (run: RunSummary) => boolean;
+}
+
+/**
+ * The machine of the machine parameter when a repository shown has runs on
+ * it; else each repository's default machine, the machine of its newest run
+ * with results, and the selector names that of the first repository with
+ * several. Runs of two machines are never listed together.
+ */
+export function machineView(repos: Repository[], param: string): MachineView {
+	const byKey = new Map<string, RepoMachine>();
+	for (const repo of repos) {
+		for (const m of repo.machines) {
+			const seen = byKey.get(m.key);
+			byKey.set(m.key, seen ? { ...seen, runs: seen.runs + m.runs } : { ...m });
+		}
+	}
+	if (byKey.size <= 1) return { machines: [], selected: null, fallback: null, shows: () => true };
+	const machines = [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+	const fallback = (repos.find((r) => r.machines.length > 1) ?? repos[0]).defaultMachine;
+	if (byKey.has(param)) {
+		return { machines, selected: param, fallback, shows: (run) => run.machineKey === param };
+	}
+	const defaults = new Map(repos.map((r) => [r.slug, r.defaultMachine]));
+	return {
+		machines,
+		selected: fallback,
+		fallback,
+		shows: (run) => run.machineKey === defaults.get(run.repo)
+	};
 }
 
 /**
