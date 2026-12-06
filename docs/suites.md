@@ -689,7 +689,8 @@ The results compared are, at one suite, scale and machine, one own result
 and the newest `ok` or `partial` result of each other system, filtered by the
 System and Type filters of the Systems screen. "2 of 9" counts them. A second
 own row ("and show ... as a second row") is ratioed against the same best
-values and sets none. Failed results are not compared. With only the three
+values and sets none; its load time or storage size is left out when no
+compared result has one. Failed results are not compared. With only the three
 example results, LynxDB 26.12.2.9 scores ×1.80 and is 2 of 3.
 
 The server computes every figure; the web app only formats them, colours the

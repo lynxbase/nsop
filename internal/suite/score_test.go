@@ -141,6 +141,16 @@ func TestSecondRow(t *testing.T) {
 	if !scored[0].Hot[0].Best || extra[0].Hot[0].Best || extra[0].Hot[0].Ratio >= 1 {
 		t.Errorf("a faster second row: compared %+v, second %+v; want the best kept by the compared", scored[0].Hot[0], extra[0].Hot[0])
 	}
+
+	// No compared result has a load time or a storage size to ratio the
+	// second row's against: they are left out of its scores.
+	load, bytes := 100.0, int64(1<<30)
+	second.Load, second.Storage = &Load{Seconds: &load}, &Storage{Bytes: &bytes}
+	_, extra = Compare([]*Result{a}, []*Result{second}, []string{"q1"})
+	s := extra[0]
+	if want := TimeRatio(0.5, 1); s.Load != nil || s.Storage != nil || s.Scores.Combined != want {
+		t.Errorf("second row with the only load and storage: load %+v, storage %+v, combined %v; want neither and %v", s.Load, s.Storage, s.Scores.Combined, want)
+	}
 }
 
 func TestPick(t *testing.T) {

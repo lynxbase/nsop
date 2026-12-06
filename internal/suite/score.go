@@ -130,12 +130,14 @@ func Compare(compared, extra []*Result, queries []string) (scored, extraScored [
 		s.Cold = cells(cold[i], bestCold)
 		s.Hot = cells(hot[i], bestHot)
 		var combined []float64
-		if v, ok := loadSeconds(r); ok {
+		// A best value is infinite when no compared result has one, which
+		// leaves an extra result's value without a ratio.
+		if v, ok := loadSeconds(r); ok && !math.IsInf(bestLoad, 1) {
 			s.Load = &Cell{Value: v, Ratio: TimeRatio(v, bestLoad), Best: v == bestLoad}
 			s.Scores.Load = &s.Load.Ratio
 			combined = append(combined, s.Load.Ratio)
 		}
-		if v, ok := storageBytes(r); ok {
+		if v, ok := storageBytes(r); ok && !math.IsInf(bestStorage, 1) {
 			s.Storage = &Cell{Value: v, Ratio: v / bestStorage, Best: v == bestStorage}
 			s.Scores.Storage = &s.Storage.Ratio
 			combined = append(combined, s.Storage.Ratio)
