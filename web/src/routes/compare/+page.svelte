@@ -10,9 +10,9 @@
 		getRun,
 		getRuns
 	} from '#lib/api/client.ts';
-	import type { CompareResponse, RunRef, RunsResponse } from '#lib/api/types.ts';
+	import type { CompareResponse, RunRef, RunsResponse, SampleStat } from '#lib/api/types.ts';
 	import {
-		ciText,
+		ciCell,
 		compareView,
 		defaultPair,
 		directionWords,
@@ -341,6 +341,11 @@
 	</title>
 </svelte:head>
 
+{#snippet ci(s: SampleStat)}
+	{@const c = ciCell(s)}
+	<td class="muted" title={c.title}>{c.text}</td>
+{/snippet}
+
 {#snippet topList(title: string, rows: TopRow[], d: CompareResponse)}
 	<div>
 		<div class="toph">{title}</div>
@@ -591,11 +596,11 @@
 									</a>
 								</td>
 								<td>{b}</td>
-								<td class="muted">{ciText(row.base)}</td>
+								{@render ci(row.base)}
 								<td class:better={r.verdict === 'better'} class:worse={r.verdict === 'worse'}>
 									{h}
 								</td>
-								<td class="muted">{ciText(row.head)}</td>
+								{@render ci(row.head)}
 								<td><DeltaChip delta={row.delta} higherIsBetter={d.higherIsBetter} /></td>
 								<td class="muted">{row.p.toFixed(3)}</td>
 								<td class="muted">{sampleCount(row)}</td>

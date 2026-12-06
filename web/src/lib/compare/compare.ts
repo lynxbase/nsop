@@ -142,10 +142,24 @@ export function scaledPair(base: number, head: number, unit: string): [string, s
 	return [formatScaled(base, s), formatScaled(head, s)];
 }
 
-/** The ± column as benchstat prints it: "2%", "∞" with too few samples, "?" around a median of zero. */
-export function ciText(s: SampleStat): string {
-	if (s.ciPct === null && s.median === 0) return '?';
-	return formatCiPct(s.ciPct);
+/** Samples a side needs for a 95% interval of its median. */
+const intervalSamples = 6;
+
+/**
+ * The ± cell: "2%" as benchstat prints it. A side with fewer than six
+ * samples has no interval, so the cell stays empty and its title says why;
+ * an interval that reaches past zero prints "?", as benchstat does.
+ */
+export function ciCell(s: SampleStat): { text: string; title?: string } {
+	if (s.ciPct !== null) return { text: formatCiPct(s.ciPct) };
+	const n = s.values.length;
+	if (n < intervalSamples) {
+		return {
+			text: '',
+			title: `The interval needs at least ${intervalSamples} samples; this run has ${n}`
+		};
+	}
+	return { text: '?', title: 'The interval of the median reaches past zero' };
 }
 
 /** Samples of base and head: "10", or "10/8" when the counts differ. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CompareResponse, CompareRow, RunSummary } from '#lib/api/types.ts';
-import { barScale, compareView, defaultPair, scaledPair } from './compare.ts';
+import { barScale, ciCell, compareView, defaultPair, scaledPair } from './compare.ts';
 
 function row(name: string, base: number, head: number, significant: boolean): CompareRow {
 	const stat = (median: number) => ({ median, ciPct: 1, values: [median] });
@@ -117,6 +117,18 @@ describe('barScale', () => {
 		expect(barScale([-12])).toBe(20);
 		expect(barScale([0.1])).toBe(0.5);
 		expect(barScale([])).toBe(0.5);
+	});
+});
+
+describe('ciCell', () => {
+	it('leaves the interval of fewer than six samples empty and says why', () => {
+		const five = [1, 2, 3, 4, 5];
+		expect(ciCell({ median: 3, ciPct: null, values: five })).toEqual({
+			text: '',
+			title: 'The interval needs at least 6 samples; this run has 5'
+		});
+		expect(ciCell({ median: 3, ciPct: 1.6, values: [...five, 6] }).text).toBe('2%');
+		expect(ciCell({ median: 0, ciPct: null, values: [...five, 6] }).text).toBe('?');
 	});
 });
 
