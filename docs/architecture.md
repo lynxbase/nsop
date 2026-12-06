@@ -313,7 +313,8 @@ URL.
 In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
 path segment that begins with `Benchmark`:
 `/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkPhrase/phrase`. Each segment
-is percent-encoded.
+is percent-encoded. A benchmark of the module's root package `.` has no package
+segment: `/r/1.0.4/b/BenchmarkCacheGet`.
 
 A link to a run-scoped page carries `repo=<slug>` only when the store holds
 more than one repository, so the URLs of a store with one repository have no

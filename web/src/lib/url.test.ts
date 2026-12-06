@@ -20,8 +20,15 @@ describe('benchmark route', () => {
 			pkg: 'pkg/vec',
 			name: 'BenchmarkHash/BenchmarkInner'
 		});
-		expect(parseBenchmarkPath('BenchmarkHash')).toBeNull();
 		expect(parseBenchmarkPath('pkg/vec')).toBeNull();
+	});
+
+	it('leaves the root package out of the path', () => {
+		expect(benchmarkUrl('1.0.4', '.', 'BenchmarkCacheGet')).toBe('/r/1.0.4/b/BenchmarkCacheGet');
+		expect(parseBenchmarkPath('BenchmarkCacheGet/n=10')).toEqual({
+			pkg: '.',
+			name: 'BenchmarkCacheGet/n=10'
+		});
 	});
 });
 

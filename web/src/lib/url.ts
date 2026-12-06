@@ -131,23 +131,26 @@ export function releaseUrl(ref: string, p?: ParamUpdates): string {
 }
 
 /**
- * Benchmark: one benchmark in one run, /r/{ref}/b/{pkg}/{name}.
- * Parameters: tab, metric, type, view, fn, zoom, src.
+ * Benchmark: one benchmark in one run, /r/{ref}/b/{pkg}/{name}; a benchmark
+ * of the module's root package "." leaves the package out, as browsers drop
+ * a "." segment. Parameters: tab, metric, type, view, fn, zoom, src.
  */
 export function benchmarkUrl(ref: string, pkg: string, name: string, p?: ParamUpdates): string {
-	return withQuery(`/r/${encodeSegment(ref)}/b/${encodePath(pkg)}/${encodePath(name)}`, p);
+	const dir = pkg === '.' ? '' : `${encodePath(pkg)}/`;
+	return withQuery(`/r/${encodeSegment(ref)}/b/${dir}${encodePath(name)}`, p);
 }
 
 /**
  * Splits the decoded rest of a Benchmark route, "pkg/vec/BenchmarkHash/bytes=8",
  * into package and name: the package ends at the first segment that starts
- * with "Benchmark". null when there is no such segment or no package before it.
+ * with "Benchmark", and is the root package "." when that segment comes
+ * first. null when there is no such segment.
  */
 export function parseBenchmarkPath(rest: string): { pkg: string; name: string } | null {
 	const segs = rest.split('/').filter((s) => s !== '');
 	const i = segs.findIndex((s) => s.startsWith('Benchmark'));
-	if (i < 1) return null;
-	return { pkg: segs.slice(0, i).join('/'), name: segs.slice(i).join('/') };
+	if (i < 0) return null;
+	return { pkg: i === 0 ? '.' : segs.slice(0, i).join('/'), name: segs.slice(i).join('/') };
 }
 
 /** Compare. Parameters: base, head, metric, show. */
