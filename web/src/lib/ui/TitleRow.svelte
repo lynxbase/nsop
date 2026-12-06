@@ -81,10 +81,11 @@
 		font-size: 12px;
 		padding: 2px 8px;
 	}
-	/* The page title is a step above the 14 px section headings. */
+	/* The page title is the size of the section headings and set apart by
+	   weight. */
 	.subject {
-		font-size: 18px;
-		font-weight: 500;
+		font-size: 14px;
+		font-weight: 600;
 	}
 	.head {
 		min-width: 0;
@@ -93,14 +94,14 @@
 	h1 {
 		display: inline;
 		margin: 0;
-		font-size: 18px;
-		font-weight: 400;
+		font-size: 14px;
+		font-weight: 600;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
 	/* Takes the height of a line of the title and centres on it. */
 	.head > :global(.btn) {
-		margin: 0 0 -1px 12px;
+		margin: -3px 0 -3px 12px;
 		vertical-align: top;
 	}
 	/* A piece moves to the next line whole; only one wider than the line
@@ -114,15 +115,17 @@
 		white-space: nowrap;
 	}
 	.title-m {
-		font-size: 18px;
+		font-size: 14px;
 	}
 	.suffix-m {
 		font-size: 12px;
+		font-weight: 400;
 		color: #5f6368;
 	}
 	.suffix {
 		color: #5f6368;
 		font-size: 12px;
+		font-weight: 400;
 	}
 	@media (max-width: 600px) {
 		.row {
