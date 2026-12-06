@@ -200,8 +200,10 @@ to its id. Two repositories can both have a `0.9.0` and a `main`.
   wins. A ref that is none of these is a branch (`main`): the run with results
   of the newest commit on it, a nightly or commit run before a release; a run
   that names no branch is on `main`. A run's `ref` is unique within its
-  repository; without the `repo` parameter, the run each repository resolves a
-  ref to competes by the same rule and the newest wins.
+  repository; without the `repo` parameter, the runs each repository resolves a
+  ref to compete by date, as the lists order them: with results first, then
+  the later release date of a release or start of another run, then the later
+  start.
 - Releases are ordered by release date. The **previous** run of a release is the
   release before it; of a nightly, the nightly of the newest earlier commit on
   the same branch, or its parent release when there is none; of a commit run,

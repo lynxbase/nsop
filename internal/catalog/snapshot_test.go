@@ -125,6 +125,22 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestLatestAcrossRepositoriesByDate(t *testing.T) {
+	// b1 was run long after its release; a1 was released later.
+	a1 := release("a1", "1.0.0", 9, "a1", nil, model.StatusOK, nil)
+	a1.Repo = model.Repo{Module: "example.com/a"}
+	b1 := release("b1", "2.0.0", 5, "b1", nil, model.StatusOK, nil)
+	b1.Repo = model.Repo{Module: "example.com/b"}
+	b1.StartedAt = day(30)
+	s := newSnapshot("token", []*runData{{id: "a1", token: "t", run: a1}, {id: "b1", token: "t", run: b1}})
+	if got := s.Resolve("latest"); got == nil || got.ID != "a1" {
+		t.Errorf("Resolve(latest) = %v, want a1, the later release date", got)
+	}
+	if got := ids(s.Runs()); got != "a1 b1" {
+		t.Errorf("Runs() = %s, want a1 b1", got)
+	}
+}
+
 func TestResolveAcrossRepositories(t *testing.T) {
 	s := testSnapshot()
 	two := s.Repository("EXAMPLE.com/acme/TWO")
@@ -202,7 +218,7 @@ func TestRefAndLabel(t *testing.T) {
 		{"m1", "e900000", "main @ e900000"},
 	}
 	for _, tt := range tests {
-		r := s.refs.ids[tt.id]
+		r := s.Resolve(tt.id)
 		if r.Ref != tt.ref || r.Label != tt.label {
 			t.Errorf("run %s: ref %q label %q, want %q %q", tt.id, r.Ref, r.Label, tt.ref, tt.label)
 		}
@@ -229,7 +245,7 @@ func TestPreviousAndHistory(t *testing.T) {
 		{"m1", "s2", "s1 s2 m1"},
 	}
 	for _, tt := range tests {
-		r := s.refs.ids[tt.id]
+		r := s.Resolve(tt.id)
 		got := ""
 		if p := s.Previous(r); p != nil {
 			got = p.ID
@@ -255,10 +271,10 @@ func TestHistoryLength(t *testing.T) {
 	c := other("c", model.KindCommit, "", 30, "c", prev, model.StatusOK, nil)
 	data = append(data, &runData{id: "c", token: "t", run: c})
 	s := newSnapshot("token", data)
-	if got := ids(s.History(s.refs.ids["r7"])); got != "r2 r3 r4 r5 r6 r7" {
+	if got := ids(s.History(s.Resolve("r7"))); got != "r2 r3 r4 r5 r6 r7" {
 		t.Errorf("History(r7) = %s", got)
 	}
-	if got := ids(s.History(s.refs.ids["c"])); got != "r3 r4 r5 r6 r7 c" {
+	if got := ids(s.History(s.Resolve("c"))); got != "r3 r4 r5 r6 r7 c" {
 		t.Errorf("History(c) = %s", got)
 	}
 }
@@ -284,7 +300,7 @@ func TestCommits(t *testing.T) {
 		{"r1", "m1", "nil"},
 	}
 	for _, tt := range tests {
-		cs := s.Commits(s.refs.ids[tt.base], s.refs.ids[tt.head])
+		cs := s.Commits(s.Resolve(tt.base), s.Resolve(tt.head))
 		got := "nil"
 		if cs != nil {
 			var names []string
@@ -307,7 +323,7 @@ func TestCommits(t *testing.T) {
 		{"m1", "c3", ""},
 	} {
 		got := ""
-		if r := s.Shipped(s.refs.ids[tt.run], sha(tt.commit)); r != nil {
+		if r := s.Shipped(s.Resolve(tt.run), sha(tt.commit)); r != nil {
 			got = r.ID
 		}
 		if got != tt.want {

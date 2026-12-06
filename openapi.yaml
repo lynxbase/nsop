@@ -94,9 +94,10 @@ info:
     Run-scoped calls take an optional `repo` parameter, a repository slug. With it
     the ref is resolved in that repository only, and an unknown slug is a 404.
     Without it every repository resolves the ref by the rules above and the
-    candidates compete by the same rule (with results first, then the latest
-    start): so without `repo`, `latest` is the release that was run most
-    recently in any repository, not the newest version. When the server holds
+    candidates compete by the date the run lists order by: a run with results
+    first, then the later `date` (the release date of a release, the start
+    otherwise), then the later start. So without `repo`, `latest` is the
+    release with the newest release date in any repository. When the server holds
     more than one repository, always pass `repo` (the `repo` field of every run
     object holds the slug) to get the run you mean.
 
@@ -2584,9 +2585,9 @@ components:
       description: |
         Slug of the repository to resolve `{ref}` in, compared without regard to
         case. Without it the ref is resolved in every repository, and among the
-        runs it names a run with results wins over one without, then the one
-        started last, as within one repository (see "Addressing a run" in the
-        API description). An unknown slug is a 404.
+        runs it names a run with results wins over one without, then the later
+        `date`, then the later start (see "Addressing a run" in the API
+        description). An unknown slug is a 404.
       schema:
         type: string
       example: lynxbase/lynxdb

@@ -24,7 +24,6 @@ type Snapshot struct {
 	runs   []*Run        // newest first by Date
 	repos  []*Repository // most recently active first
 	bySlug map[string]*Repository
-	refs   refIndex
 }
 
 func newSnapshot(token string, data []*runData) *Snapshot {
@@ -60,18 +59,8 @@ func newSnapshot(token string, data []*runData) *Snapshot {
 		r.repo = repo
 	}
 	slices.SortFunc(s.repos, newestFirst)
-
-	s.refs = newRefIndex(s.runs)
 	for _, repo := range s.repos {
 		repo.index()
-		for branch, r := range repo.refs.branches {
-			if q := s.refs.branches[branch]; q == nil || better(r, q) {
-				s.refs.branches[branch] = r
-			}
-		}
-		if r := repo.refs.latest; r != nil && (s.refs.latest == nil || better(r, s.refs.latest)) {
-			s.refs.latest = r
-		}
 	}
 	return s
 }
@@ -167,15 +156,15 @@ func (s *Snapshot) Repository(slug string) *Repository { return s.bySlug[slugKey
 // Within a repository, when several runs match a version, tag or hash, the
 // newest by start time with results wins; a run without results only when
 // no other run matches. Across repositories the runs each repository
-// resolves ref to compete by the same rule.
-func (s *Snapshot) Resolve(ref string) *Run { return s.refs.resolve(ref) }
+// resolves ref to compete by newerAcross.
+func (s *Snapshot) Resolve(ref string) *Run { return ResolveIn(s.repos, ref) }
 
 // ResolveIn returns the run ref names in one of repos, or nil, by the rules
 // of Resolve.
 func ResolveIn(repos []*Repository, ref string) *Run {
 	var best *Run
 	for _, repo := range repos {
-		if r := repo.Resolve(ref); r != nil && (best == nil || better(r, best)) {
+		if r := repo.Resolve(ref); r != nil && (best == nil || newerAcross(r, best)) {
 			best = r
 		}
 	}
@@ -206,10 +195,26 @@ func laterBranchHead(r, q *Run) bool {
 	return commitBefore(q, r)
 }
 
-// better reports whether r wins over q among runs a ref matches.
+// better reports whether r wins over q among runs of one repository a ref
+// matches. Runs of one version share their release date, so the later start
+// decides: a run again of a release replaces the first.
 func better(r, q *Run) bool {
 	if r.HasResults() != q.HasResults() {
 		return r.HasResults()
+	}
+	return r.StartedAt.After(q.StartedAt)
+}
+
+// newerAcross reports whether r wins over q among runs of different
+// repositories a ref matches: a run with results, then the later Date, the
+// date the run lists order by (the release date of a release), then the
+// later start.
+func newerAcross(r, q *Run) bool {
+	if r.HasResults() != q.HasResults() {
+		return r.HasResults()
+	}
+	if c := r.Date.Compare(q.Date); c != 0 {
+		return c > 0
 	}
 	return r.StartedAt.After(q.StartedAt)
 }
