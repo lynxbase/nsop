@@ -115,6 +115,10 @@ export function searchSystems(
 		}
 	}
 	if (parsed.filters.some((f) => microFilters.has(f.key))) return { total: 0, hits: [] };
+	// The suites measure one repository; repo: matches part of its slug.
+	if (parsed.filters.some((f) => f.key === 'repo' && !repo.includes(f.value.toLowerCase()))) {
+		return { total: 0, hits: [] };
+	}
 	if (terms.length === 0 && patterns.length === 0 && suiteFilter.length === 0) {
 		return { total: 0, hits: [] };
 	}

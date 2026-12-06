@@ -3,12 +3,21 @@
 	import { getRuns, search } from '#lib/api/client.ts';
 	import type { RunSummary, SearchResponse, SearchScope } from '#lib/api/types.ts';
 	import ResultRow from '#lib/search/ResultRow.svelte';
-	import { scopeLabels, searchGroups, searchScopes, type Group } from '#lib/search/rows.ts';
+	import { sameSlug } from '#lib/repos.ts';
+	import {
+		nothingToSearch,
+		scopeLabels,
+		searchedRuns,
+		searchGroups,
+		searchScopes,
+		type Group
+	} from '#lib/search/rows.ts';
 	import { param, setParams } from '#lib/url.ts';
 	import Chevron from '#lib/ui/Chevron.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import RunPicker from '#lib/ui/RunPicker.svelte';
+	import Select from '#lib/ui/Select.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
 
@@ -19,6 +28,9 @@
 
 	const q = $derived(param.string(page.url, 'q').trim());
 	const inRef = $derived(param.string(page.url, 'in') || null);
+	const several = $derived(page.data.repositories.length > 1);
+	/** The repository searched; every repository without it. */
+	const repo = $derived(several ? param.string(page.url, 'repo') || null : null);
 	const scope = $derived(param.oneOf(page.url, 'scope', scopes, 'all'));
 
 	interface Answer {
@@ -37,6 +49,7 @@
 	$effect(() => {
 		const text = q;
 		const ref = inRef;
+		const slug = repo;
 		void attempt;
 		failure = null;
 		if (text === '') {
@@ -44,13 +57,13 @@
 			return;
 		}
 		const controller = new AbortController();
-		search({ q: text, in: ref, limit }, { signal: controller.signal }).then(
+		search({ q: text, in: ref, repo: slug, limit }, { signal: controller.signal }).then(
 			(res) => {
-				answer = {
-					q: text,
-					res,
-					groups: searchGroups(res, suites?.searchSystems(res.parsed, limit) ?? null)
-				};
+				const systems =
+					suites && (!slug || sameSlug(slug, suites.repo))
+						? { ...suites.searchSystems(res.parsed, limit), repo: suites.repo }
+						: null;
+				answer = { q: text, res, groups: searchGroups(res, systems, several) };
 			},
 			(e: unknown) => {
 				if (!controller.signal.aborted) failure = e;
@@ -59,9 +72,12 @@
 		return () => controller.abort();
 	});
 
+	// The run picker offers the runs of the repository searched; across
+	// repositories there is no run to pick.
 	$effect(() => {
+		if (several && !repo) return;
 		const controller = new AbortController();
-		getRuns({ signal: controller.signal }).then(
+		getRuns({ repo: repo ? [repo] : [] }, { signal: controller.signal }).then(
 			(r) => (runs = r.runs),
 			() => {}
 		);
@@ -100,7 +116,21 @@
 
 <TitleRow kind="Search" title={q || 'Search'} mono={q !== ''}>
 	{#snippet picker()}
-		{#if q}
+		{#if q && several}
+			<Select
+				items={['', ...page.data.repositories.map((r) => r.slug)]}
+				key={(s) => s}
+				value={repo ?? ''}
+				onselect={(s) => setParams({ repo: s || null, in: null })}
+				label="Repository to search"
+				size="title"
+				width={280}
+			>
+				{#snippet button()}{repo ?? 'All repositories'}{/snippet}
+				{#snippet row(s)}<span class:m={s !== ''}>{s || 'All repositories'}</span>{/snippet}
+			</Select>
+		{/if}
+		{#if q && (!several || repo)}
 			<RunPicker
 				size="title"
 				{runs}
@@ -124,7 +154,9 @@
 {#if q === ''}
 	<EmptyState title="Type a search in the header">
 		Press / to focus the field. Words match names by prefix and by parts of camel case; filters
-		narrow the search: <span class="m">pkg:tokenfilter</span>, <span class="m">func:span</span>,
+		narrow the search:
+		{#if several}<span class="m">repo:filetrace</span>,{/if}
+		<span class="m">pkg:tokenfilter</span>, <span class="m">func:span</span>,
 		<span class="m">is:slower</span>, <span class="m">in:26.12.1.106</span>,
 		{#if suites}<span class="m">suite:jsonbench</span>,{/if}
 		<span class="m">re:^Hash</span>.
@@ -146,7 +178,9 @@
 				>
 					<Chevron size={12} dir={open ? 'down' : 'right'} />
 				</button>
-				<span id="group-{g.key}">{g.title} · {g.count}</span>
+				<span id="group-{g.key}">
+					{g.title} · {g.count}{g.repositories ? ` in ${g.repositories} repositories` : ''}
+				</span>
 				{#if g.count > g.rows.length}
 					<span class="muted note">the first {g.rows.length} are listed</span>
 				{/if}
@@ -161,10 +195,17 @@
 		</section>
 	{:else}
 		<EmptyState title="Nothing matches">
-			No benchmark, function{suites ? ', commit or systems query' : ' or commit'} in
-			{answer.res.runs.map((r) => r.label).join(', ')} matches <span class="m">{answer.q}</span>.
-			Filters narrow or widen a search: <span class="m">pkg:</span>, <span class="m">func:</span>,
-			<span class="m">is:</span>, <span class="m">in:</span>,
+			{#if nothingToSearch(answer.res.runs)}
+				{searchedRuns(answer.res.runs, several)} has no results, so only its releases and commits are
+				searched, and none of them matches <span class="m">{answer.q}</span>.
+			{:else}
+				No benchmark, function{suites ? ', commit or systems query' : ' or commit'} in
+				{searchedRuns(answer.res.runs, several)} matches <span class="m">{answer.q}</span>.
+			{/if}
+			Filters narrow or widen a search:
+			{#if several}<span class="m">repo:</span>,{/if}
+			<span class="m">pkg:</span>, <span class="m">func:</span>, <span class="m">is:</span>,
+			<span class="m">in:</span>,
 			{#if suites}<span class="m">suite:</span>,{/if}
 			<span class="m">re:</span>.
 		</EmptyState>

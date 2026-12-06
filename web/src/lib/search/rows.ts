@@ -12,6 +12,7 @@ import {
 	formatSeconds
 } from '#lib/format.ts';
 import type { SystemHit } from '#lib/systems/suites.ts';
+import { sameSlug } from '#lib/repos.ts';
 import { benchmarkUrl, compareUrl, releaseUrl } from '#lib/url.ts';
 import { wordRanges } from './highlight.ts';
 
@@ -61,29 +62,55 @@ export interface Group {
 	/** Matches in total; rows holds the first of them. */
 	count: number;
 	rows: Row[];
+	/** Repositories the matches are in, when rows holds them all and they are in several. */
+	repositories?: number;
+}
+
+/** True when every run a search looked in failed, so only releases and commits were searched. */
+export function nothingToSearch(runs: RunRef[]): boolean {
+	return runs.length > 0 && runs.every((r) => r.status !== 'ok' && r.status !== 'partial');
+}
+
+/** The runs a search looked in: "26.12.2.9", or "1.0.4 of OrlovEvgeny/go-mcache, …" across repositories. */
+export function searchedRuns(runs: RunRef[], several: boolean): string {
+	return runs.map((r) => (several ? `${r.label} of ${r.repo}` : r.label)).join(', ');
 }
 
 /**
  * The groups of a search, in the panel's order. Systems hits come from the
- * store's suites; null leaves the group out.
+ * store's suites, which measure the repository systems.repo; null leaves the
+ * group out. In a store of several repositories each row names its
+ * repository first.
  */
 export function searchGroups(
 	res: SearchResponse,
-	systems: { total: number; hits: SystemHit[] } | null
+	systems: { total: number; hits: SystemHit[]; repo: string } | null,
+	several = false
 ): Group[] {
-	const label = res.runs.map((r) => r.label).join(', ');
+	const of = (repo: string) => (several ? `${repo} · ` : '');
+	const spread = (count: number, repos: string[]) => {
+		const n = new Set(repos.map((r) => r.toLowerCase())).size;
+		return several && count === repos.length && n > 1 ? n : undefined;
+	};
 	const groups: Group[] = [
 		{
 			key: 'benchmarks',
-			title: `Benchmarks in ${label}`,
+			title:
+				several && res.runs.length > 1
+					? 'Benchmarks, latest release of each repository'
+					: `Benchmarks in ${res.runs.map((r) => r.label).join(', ')}`,
 			count: res.counts.benchmarks,
+			repositories: spread(
+				res.counts.benchmarks,
+				res.benchmarks.map((b) => b.run.repo)
+			),
 			rows: res.benchmarks.map((b): Row => ({
-				key: `${b.pkg} ${b.name}`,
-				href: benchmarkUrl(b.run.ref, b.pkg, b.name),
+				key: `${b.run.repo} ${b.pkg} ${b.name}`,
+				href: benchmarkUrl(b.run, b.pkg, b.name),
 				external: false,
 				name: b.name,
 				matches: b.matches,
-				detail: b.pkg,
+				detail: of(b.run.repo) + b.pkg,
 				value: formatSeconds(b.secPerOp),
 				change: change(b.delta)
 			}))
@@ -92,11 +119,15 @@ export function searchGroups(
 			key: 'functions',
 			title: 'Functions in CPU profiles',
 			count: res.counts.functions,
+			repositories: spread(
+				res.counts.functions,
+				res.functions.map((f) => f.run.repo)
+			),
 			rows: res.functions.map((f): Row => {
-				const at = f.link ? `${f.link.file}:${f.link.line} · ` : '';
+				const at = of(f.run.repo) + (f.link ? `${f.link.file}:${f.link.line} · ` : '');
 				if (f.benchmarks === 0 || !f.top) {
 					return {
-						key: f.name,
+						key: `${f.run.repo} ${f.name}`,
 						href: f.link?.url || null,
 						external: true,
 						name: f.short,
@@ -106,8 +137,8 @@ export function searchGroups(
 					};
 				}
 				return {
-					key: f.name,
-					href: benchmarkUrl(f.run.ref, f.top.pkg, f.top.name, { tab: 'profile', fn: f.short }),
+					key: `${f.run.repo} ${f.name}`,
+					href: benchmarkUrl(f.run, f.top.pkg, f.top.name, { tab: 'profile', fn: f.short }),
 					external: false,
 					name: f.short,
 					matches: f.matches,
@@ -120,37 +151,44 @@ export function searchGroups(
 			key: 'commits',
 			title: 'Releases and commits',
 			count: res.counts.commits,
-			rows: res.commits.map(({ commit, release, before, matches }): Row => {
+			repositories: spread(
+				res.counts.commits,
+				res.commits.map((c) => c.repo)
+			),
+			rows: res.commits.map(({ commit, release, before, matches, repo }): Row => {
 				const lead = commit.short + ' ';
+				const searched = res.runs.find((r) => sameSlug(r.repo, repo)) ?? res.runs[0];
 				const row = {
-					key: commit.sha,
+					key: `${repo} ${commit.sha}`,
 					name: lead + commit.subject,
 					matches: matches.map(([a, b]): MatchRange => [a + lead.length, b + lead.length]),
-					aside: commitDate(commit.date, res.runs[0])
+					aside: searched ? commitDate(commit.date, searched) : formatDate(commit.date)
 				};
 				if (release && before) {
 					return {
 						...row,
-						href: compareUrl({ base: before.ref, head: release.ref }),
+						href: compareUrl({ repo: release.repo, base: before.ref, head: release.ref }),
 						external: false,
-						detail: `first in ${release.label} · opens Compare ${before.label} → ${release.label}`
+						detail:
+							of(repo) +
+							`first in ${release.label} · opens Compare ${before.label} → ${release.label}`
 					};
 				}
 				if (release) {
 					return {
 						...row,
-						href: releaseUrl(release.ref),
+						href: releaseUrl(release),
 						external: false,
-						detail: `first in ${release.label} · opens the release`
+						detail: of(repo) + `first in ${release.label} · opens the release`
 					};
 				}
 				return {
 					...row,
 					href: commit.url || null,
 					external: true,
-					detail: commit.url
-						? 'in no release yet · opens the commit on GitHub'
-						: 'in no release yet'
+					detail:
+						of(repo) +
+						(commit.url ? 'in no release yet · opens the commit on GitHub' : 'in no release yet')
 				};
 			})
 		}
@@ -168,7 +206,7 @@ export function searchGroups(
 				external: false,
 				name,
 				matches: wordRanges(name, res.parsed),
-				detail: h.detail,
+				detail: of(systems.repo) + h.detail,
 				aside: h.ratio === null ? 'no LynxDB result' : `LynxDB ${formatRatio(h.ratio)}`
 			};
 		})
@@ -193,18 +231,21 @@ function plural(n: number, word: string): string {
 }
 
 /**
- * The run a search from the current page looks in: the run of a Release or
- * Benchmark page, head on Compare, in on the full results page. null means
- * the newest release, which the API searches when in is left out.
+ * The run a search from the current page looks in, and its repository: the
+ * run of a Release or Benchmark page, head on Compare, in on the full
+ * results page, each with the page's repo. A null ref means the newest
+ * release, which the API searches when in is left out; a null repo, every
+ * repository.
  */
 export function pageRun(page: {
 	route: { id: string | null };
 	params: Record<string, string>;
 	url: { readonly searchParams: { get(key: string): string | null } };
-}): string | null {
+}): { ref: string | null; repo: string | null } {
 	const id = page.route.id ?? '';
-	if (id.startsWith('/r/[ref]')) return page.params.ref ?? null;
-	if (id === '/compare') return page.url.searchParams.get('head') || null;
-	if (id === '/search') return page.url.searchParams.get('in') || null;
-	return null;
+	const get = (key: string) => page.url.searchParams.get(key) || null;
+	if (id.startsWith('/r/[ref]')) return { ref: page.params.ref ?? null, repo: get('repo') };
+	if (id === '/compare') return { ref: get('head'), repo: get('repo') };
+	if (id === '/search') return { ref: get('in'), repo: get('repo') };
+	return { ref: null, repo: null };
 }

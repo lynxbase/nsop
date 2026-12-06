@@ -5,7 +5,9 @@
 
 	It searches the run of the current page (pageRun) as the reader types,
 	after a short pause, and keeps the previous results on screen until the
-	answer to the newest text arrives; answers to older text are dropped.
+	answer to the newest text arrives; answers to older text are dropped. In a
+	store of several repositories the In select changes the repository: all
+	of them, or one, at the page's run when it is the page's repository.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
@@ -13,14 +15,18 @@
 	import { search } from '#lib/api/client.ts';
 	import type { SearchResponse, SearchScope } from '#lib/api/types.ts';
 	import ResultRow from '#lib/search/ResultRow.svelte';
+	import { sameSlug } from '#lib/repos.ts';
 	import {
+		nothingToSearch,
 		pageRun,
 		scopeLabels,
+		searchedRuns,
 		searchGroups,
 		searchScopes,
 		type Group,
 		type Row
 	} from '#lib/search/rows.ts';
+	import Select from '#lib/ui/Select.svelte';
 	import { searchUrl } from '#lib/url.ts';
 	import { tick } from 'svelte';
 
@@ -58,7 +64,9 @@
 	const debounceMs = 120;
 	const suites = $derived(page.data.suites);
 	const scopes = $derived(searchScopes(suites !== null));
+	const several = $derived(page.data.repositories.length > 1);
 	const filterHints = $derived([
+		...(several ? ['repo:filetrace'] : []),
 		'pkg:tokenfilter',
 		'func:span',
 		'is:slower',
@@ -80,13 +88,18 @@
 	let body: HTMLDivElement | undefined = $state();
 
 	const text = $derived(query.trim());
-	const inRef = $derived(pageRun(page));
+	const at = $derived(pageRun(page));
+	/** The repository of the In select; undefined while it is the page's. */
+	let chosenRepo = $state<string | null | undefined>(undefined);
+	const inRepo = $derived(chosenRepo === undefined ? at.repo : chosenRepo);
+	const inRef = $derived(chosenRepo === undefined || sameSlug(chosenRepo, at.repo) ? at.ref : null);
 	// Bumped for every new text: an answer is shown only if no newer text was typed since.
 	let generation = 0;
 
 	$effect(() => {
 		const q = text;
 		const ref = inRef;
+		const repo = inRepo;
 		if (!open) return;
 		const gen = ++generation;
 		if (q === '') {
@@ -96,14 +109,16 @@
 		}
 		const controller = new AbortController();
 		const timer = setTimeout(() => {
-			search({ q, in: ref }, { signal: controller.signal }).then(
+			search({ q, in: ref, repo }, { signal: controller.signal }).then(
 				(res) => {
 					if (gen !== generation) return;
+					const systems =
+						suites && (!repo || sameSlug(repo, suites.repo))
+							? { ...suites.searchSystems(res.parsed, limit), repo: suites.repo }
+							: null;
 					answer = {
 						res,
-						groups: res.parsed.error
-							? []
-							: searchGroups(res, suites?.searchSystems(res.parsed, limit) ?? null)
+						groups: res.parsed.error ? [] : searchGroups(res, systems, several)
 					};
 					failure = res.parsed.error;
 					active = 0;
@@ -128,6 +143,7 @@
 		answer = null;
 		failure = null;
 		scope = 'all';
+		chosenRepo = undefined;
 		active = 0;
 	});
 
@@ -165,7 +181,12 @@
 	}
 
 	function fullUrl(s: SearchScope): string {
-		return searchUrl({ q: text, scope: s === 'all' ? undefined : s, in: inRef ?? undefined });
+		return searchUrl({
+			q: text,
+			scope: s === 'all' ? undefined : s,
+			in: inRef ?? undefined,
+			repo: inRepo
+		});
 	}
 
 	async function move(to: number) {
@@ -216,6 +237,12 @@
 		onrefocus();
 	}
 
+	function chooseRepo(slug: string) {
+		chosenRepo = slug || null;
+		active = 0;
+		onrefocus();
+	}
+
 	function addFilter(f: string) {
 		query = query.trimEnd() === '' ? f : `${query.trimEnd()} ${f}`;
 		onrefocus();
@@ -246,6 +273,21 @@
 						{counts[s]}
 					</button>
 				{/each}
+				{#if several}
+					<span class="spacer"></span>
+					<span class="in">In</span>
+					<Select
+						items={['', ...page.data.repositories.map((r) => r.slug)]}
+						key={(s) => s}
+						value={inRepo ?? ''}
+						onselect={chooseRepo}
+						label="Repository to search"
+						width={280}
+					>
+						{#snippet button()}{inRepo ?? 'All repositories'}{/snippet}
+						{#snippet row(s)}<span class:m={s !== ''}>{s || 'All repositories'}</span>{/snippet}
+					</Select>
+				{/if}
 			</div>
 		{/if}
 		<div class="body" bind:this={body} {id} role="listbox" aria-label="Search results">
@@ -255,7 +297,9 @@
 					<div class="group" role="group" aria-labelledby="{id}-{g.key}">
 						<div class="head">
 							<span id="{id}-{g.key}">{g.title} · {g.count}</span>
-							<a href={fullUrl(g.key)} onclick={onrowclick} tabindex="-1">all {g.count}</a>
+							<a href={fullUrl(g.key)} onclick={onrowclick} tabindex="-1">
+								all {g.count}{g.repositories ? ` in ${g.repositories} repositories` : ''}
+							</a>
 						</div>
 						{#each g.rows as row, ri (row.key)}
 							<ResultRow
@@ -270,14 +314,15 @@
 					</div>
 				{/each}
 				{#if flat.length === 0}
+					{@const searched = searchedRuns(answer.res.runs, several)}
 					<div class="none">
-						{#if scope === 'all'}
-							Nothing matches in {answer.res.runs.map((r) => r.label).join(', ')}. A filter below
-							narrows the search, in: searches another release.
+						{#if nothingToSearch(answer.res.runs)}
+							Nothing matches. {searched} has no results, so only its releases and commits are searched.
+						{:else if scope === 'all'}
+							Nothing matches in {searched}. A filter below narrows the search, in: searches another
+							release.
 						{:else}
-							No {scopeLabels[scope].toLowerCase()} match in {answer.res.runs
-								.map((r) => r.label)
-								.join(', ')}.
+							No {scopeLabels[scope].toLowerCase()} match in {searched}.
 						{/if}
 					</div>
 				{/if}
@@ -307,7 +352,8 @@
 		border: 1px solid #dadce0;
 		border-radius: 6px;
 		box-shadow: 0 4px 12px rgba(60, 64, 67, 0.28);
-		overflow: hidden;
+		/* Visible, so that the menu of the In select can reach past a short panel. */
+		overflow: visible;
 		text-align: left;
 		display: flex;
 		flex-direction: column;
@@ -325,7 +371,21 @@
 		padding: 10px 14px 8px;
 		flex-wrap: wrap;
 	}
+	.chips {
+		align-items: center;
+	}
 	.chips .tg {
+		font-size: 12px;
+		padding: 2px 8px;
+	}
+	.spacer {
+		flex: 1;
+	}
+	.in {
+		font-size: 12px;
+		color: #5f6368;
+	}
+	.chips :global(.sel) {
 		font-size: 12px;
 		padding: 2px 8px;
 	}
@@ -365,6 +425,7 @@
 	.foot {
 		border-top: 1px solid #dadce0;
 		background: #f8f9fa;
+		border-radius: 0 0 6px 6px;
 		padding: 8px 14px;
 		font-size: 12px;
 		color: #5f6368;
