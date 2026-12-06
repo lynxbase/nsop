@@ -258,10 +258,8 @@ func (r *Result) Validate() error {
 	}
 	r.validateStatus(&p)
 	r.Source.validate(&p)
+	r.checkTimes(&p)
 	if r.Load != nil {
-		if s := r.Load.Seconds; s != nil && !isSeconds(*s) {
-			p.add("load.seconds", "%v is not a time in seconds", *s)
-		}
 		nonNegativeInt(&p, "load.rows", r.Load.Rows)
 	}
 	if r.Storage != nil {
@@ -344,17 +342,33 @@ func (q QueryResult) measured() bool {
 
 func notNil(v *float64) bool { return v != nil }
 
-func (q QueryResult) validate(p *problems, path string, scopeOf map[string]string) {
-	for _, kind := range []struct {
-		name  string
-		times []*float64
-	}{{"cold", q.Cold}, {"hot", q.Hot}} {
-		for j, t := range kind.times {
-			if t != nil && !isSeconds(*t) {
-				p.add(index(field(path, kind.name), j), "%v is not a time in seconds", *t)
+// CheckTimes reports the load time and attempts of r that are not times in
+// seconds (isSeconds). The scores of other times are not finite numbers.
+func (r *Result) CheckTimes() error {
+	var p problems
+	r.checkTimes(&p)
+	return p.err()
+}
+
+func (r *Result) checkTimes(p *problems) {
+	if r.Load != nil && r.Load.Seconds != nil && !isSeconds(*r.Load.Seconds) {
+		p.add("load.seconds", "%v is not a time in seconds", *r.Load.Seconds)
+	}
+	for i, q := range r.Queries {
+		for _, kind := range []struct {
+			name  string
+			times []*float64
+		}{{"cold", q.Cold}, {"hot", q.Hot}} {
+			for j, t := range kind.times {
+				if t != nil && !isSeconds(*t) {
+					p.add(index(field(index("queries", i), kind.name), j), "%v is not a time in seconds", *t)
+				}
 			}
 		}
 	}
+}
+
+func (q QueryResult) validate(p *problems, path string, scopeOf map[string]string) {
 	if !q.measured() && q.Error == "" {
 		p.add(path, "no attempt succeeded and error is empty")
 	}

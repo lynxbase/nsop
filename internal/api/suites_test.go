@@ -174,6 +174,24 @@ func TestUploadResult(t *testing.T) {
 	}
 }
 
+// TestUnscorableResultLeftOut serves a store holding a result whose load
+// time no score can take, written there without the validation of nsop.
+func TestUnscorableResultLeftOut(t *testing.T) {
+	st := suitesStore(t)
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(exampleResult), "clickhouse-25.11", "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.Replace(bytes.Replace(b, []byte(`"key": "clickhouse"`), []byte(`"key": "duckdb"`), 1), []byte(`"seconds": 5868`), []byte(`"seconds": -1`), 1)
+	if err := st.AddResult("20261130-jsonbench-duckdb-1000m-00000000", t.TempDir(), b); err != nil {
+		t.Fatal(err)
+	}
+	srv := storeServer(t, st, "")
+	if systems := fmt.Sprint(at(t, getJSON(t, srv, "/suites/jsonbench"), "systems")); strings.Contains(systems, "duckdb") {
+		t.Errorf("systems %s, want the result of duckdb left out", systems)
+	}
+}
+
 func TestSuiteAnswers(t *testing.T) {
 	srv := suitesServer(t)
 	v := getJSON(t, srv, "/suites/jsonbench")

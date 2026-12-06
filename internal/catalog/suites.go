@@ -241,6 +241,12 @@ func readResult(st *store.Store, id, version string) (*resultData, error) {
 	if r.Repository == "" || r.Suite == "" || r.Scale.Key == "" || r.System.Key == "" {
 		return nil, errors.New("result.json lacks its repository, suite, scale or system")
 	}
+	// Results are validated before they are stored, but a store can be
+	// written by other means; a time that no score can take would make the
+	// answers that compare the result fail.
+	if err := r.CheckTimes(); err != nil {
+		return nil, fmt.Errorf("result.json: %w", err)
+	}
 	d := &resultData{id: id, version: version, result: r}
 	if r.Revision == nil {
 		return d, nil

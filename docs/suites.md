@@ -1267,7 +1267,8 @@ and is a breaking change in the terms of [RELEASING.md](../RELEASING.md).
 
 `nsop suite import` and `nsop suite check` refuse fields the format does not
 have, so that a misspelt field fails at once. The server ignores unknown
-fields when it reads the store.
+fields when it reads the store, and leaves out a result it cannot read or
+whose times are not times in seconds, with a line in its log.
 
 ## Implementation plan
 
