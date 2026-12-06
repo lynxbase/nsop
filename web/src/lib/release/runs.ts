@@ -46,9 +46,10 @@ export interface RunGroup {
 /**
  * The table's groups after filtering: releases, nightly runs per branch,
  * then other commits, each newest first by its date (release date for
- * releases). Groups without rows are left out.
+ * releases). Groups without rows are left out. Runs of several repositories
+ * interleave by date.
  */
-export function groupRuns(runs: RunSummary[], q: string, show: Show): RunGroup[] {
+export function groupRuns(runs: RunSummary[], q: string, show: Show, several = false): RunGroup[] {
 	const visible = runs.filter((r) => shown(r, show) && matchesRun(r, q));
 	const byDate = (a: RunSummary, b: RunSummary) => Date.parse(b.date) - Date.parse(a.date);
 
@@ -69,7 +70,9 @@ export function groupRuns(runs: RunSummary[], q: string, show: Show): RunGroup[]
 		add(
 			`nightly:${b}`,
 			b ? `Nightly on ${b}` : 'Nightly',
-			'micro benchmarks only, compared with the night before',
+			several
+				? 'micro benchmarks only, compared with the night before in the same repository'
+				: 'micro benchmarks only, compared with the night before',
 			nightly.filter((r) => (r.branch ?? '') === b)
 		);
 	}
@@ -83,24 +86,35 @@ export function groupRuns(runs: RunSummary[], q: string, show: Show): RunGroup[]
 }
 
 /**
- * The selection after ticking or unticking ref. At most two runs stay
- * ticked: ticking a third drops the one ticked first.
+ * How the sel parameter names a ticked run: its ref, and in a store of
+ * several repositories its repository too, "OrlovEvgeny/go-mcache@1.0.4",
+ * since two repositories can tag the same version.
  */
-export function toggleSelection(sel: string[], ref: string): string[] {
-	if (sel.includes(ref)) return sel.filter((r) => r !== ref);
-	return [...sel, ref].slice(-2);
+export function selectionKey(run: RunRef, several: boolean): string {
+	return several ? `${run.repo}@${run.ref}` : run.ref;
+}
+
+/**
+ * The selection after ticking or unticking a run's key. At most two runs
+ * stay ticked: ticking a third drops the one ticked first.
+ */
+export function toggleSelection(sel: string[], key: string): string[] {
+	if (sel.includes(key)) return sel.filter((k) => k !== key);
+	return [...sel, key].slice(-2);
 }
 
 /**
  * Base and head for Compare from two ticked runs: the older run is the
- * base. null unless exactly two ticked refs name runs with results.
+ * base. null unless exactly two ticked keys name runs with results. The
+ * two may be of different repositories, which Compare does not take.
  */
 export function comparePair(
 	runs: RunSummary[],
-	sel: string[]
+	sel: string[],
+	several = false
 ): { base: RunSummary; head: RunSummary } | null {
 	const picked = sel
-		.map((ref) => runs.find((r) => r.ref === ref))
+		.map((key) => runs.find((r) => selectionKey(r, several) === key))
 		.filter((r): r is RunSummary => r !== undefined && hasResults(r));
 	if (picked.length !== 2) return null;
 	const [a, b] = picked;

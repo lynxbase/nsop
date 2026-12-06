@@ -1,16 +1,24 @@
 import { expect, test } from 'vitest';
 import type { BenchmarkRow, PackageGroup, RunSummary } from '#lib/api/types.ts';
-import { comparePair, groupRuns, shortCommand, splitFlags, toggleSelection } from './runs.ts';
+import {
+	comparePair,
+	groupRuns,
+	selectionKey,
+	shortCommand,
+	splitFlags,
+	toggleSelection
+} from './runs.ts';
 import { customText, nameFilter, nextSort, shownPackages, sortRows, tabCounts } from './table.ts';
 
 function run(
 	ref: string,
 	kind: RunSummary['kind'],
 	date: string,
-	status: RunSummary['status'] = 'ok'
+	status: RunSummary['status'] = 'ok',
+	repo = 'lynxbase/lynxdb'
 ) {
 	return {
-		id: ref,
+		id: `${repo}/${ref}`,
 		ref,
 		kind,
 		version: kind === 'release' ? ref : null,
@@ -20,7 +28,7 @@ function run(
 		branch: 'main',
 		date,
 		status,
-		repo: 'lynxbase/lynxdb',
+		repo,
 		benchmarks: 1,
 		benchmarksExpected: 1,
 		previous: null,
@@ -67,6 +75,26 @@ test('the older of two ticked runs is the base; runs without results do not coun
 		head: { ref: 'n2' }
 	});
 	expect(comparePair(runs, ['n2', 'x'])).toBeNull();
+});
+
+test('a version two repositories tag names the run of the ticked row', () => {
+	const runs = [
+		run('1.0.4', 'release', '2026-11-06T10:00:00Z', 'ok', 'psviderski/uncloud'),
+		run('1.0.4', 'release', '2026-10-06T11:00:00Z', 'ok', 'OrlovEvgeny/go-mcache'),
+		run('1.0.3', 'release', '2026-07-06T14:00:00Z', 'ok', 'OrlovEvgeny/go-mcache')
+	];
+	const [uncloud, mcache, older] = runs;
+	expect(selectionKey(mcache, true)).toBe('OrlovEvgeny/go-mcache@1.0.4');
+	expect(selectionKey(mcache, false)).toBe('1.0.4');
+
+	const sel = [selectionKey(older, true), selectionKey(mcache, true)];
+	expect(comparePair(runs, sel, true)).toMatchObject({
+		base: { id: older.id },
+		head: { id: mcache.id }
+	});
+	// Across repositories the pair is there, for the page to refuse.
+	const across = comparePair(runs, [selectionKey(uncloud, true), selectionKey(older, true)], true);
+	expect([across?.base.repo, across?.head.repo]).toEqual([older.repo, uncloud.repo]);
 });
 
 test('groups keep releases first, newest release date first, and drop empty groups', () => {

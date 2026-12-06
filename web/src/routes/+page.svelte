@@ -1,20 +1,23 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { getRuns } from '#lib/api/client.ts';
+	import { ApiError, getRuns } from '#lib/api/client.ts';
 	import type { RunsResponse, RunSummary } from '#lib/api/types.ts';
 	import { formatDate, formatDayTime, formatRatio } from '#lib/format.ts';
+	import RepoChooser from '#lib/release/RepoChooser.svelte';
 	import {
 		benchmarksText,
 		comparePair,
 		geomeanCell,
 		groupRuns,
 		hasResults,
+		selectionKey,
 		shows,
 		toggleSelection
 	} from '#lib/release/runs.ts';
+	import { findRepository } from '#lib/repos.ts';
 	import type { SuiteScore } from '#lib/systems/suites.ts';
-	import { compareUrl, param, releaseUrl, setParams } from '#lib/url.ts';
+	import { compareUrl, param, releasesUrl, releaseUrl, setParams } from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -23,14 +26,20 @@
 	import PageHeading from '#lib/ui/PageHeading.svelte';
 	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
 
+	const repositories = $derived(page.data.repositories);
+	const several = $derived(repositories.length > 1);
+	/** The repositories the reader chose; without them, the most recently active. */
+	const chosen = $derived(several ? param.list(page.url, 'repo') : []);
+
 	let data = $state<RunsResponse | null>(null);
 	let error = $state<unknown>(null);
 	let attempt = $state(0);
 
 	$effect(() => {
 		void attempt;
+		const repo = chosen;
 		const ac = new AbortController();
-		getRuns({ signal: ac.signal }).then(
+		getRuns({ repo }, { signal: ac.signal }).then(
 			(r) => {
 				data = r;
 				error = null;
@@ -56,29 +65,41 @@
 	const columns = $derived(suites ? 12 : 9);
 
 	const runs = $derived(data?.runs ?? []);
-	const groups = $derived(groupRuns(runs, q, show));
-	const pair = $derived(comparePair(runs, sel));
-	const selected = $derived(sel.filter((ref) => runs.some((r) => r.ref === ref)).length);
-	const repoUrl = $derived(data?.repositories[0]?.url ?? '');
-	/** Labels that several runs share, such as a nightly and a rerun of its commit. */
+	const groups = $derived(groupRuns(runs, q, show, several));
+	const keyOf = (run: RunSummary) => selectionKey(run, several);
+	const pair = $derived(comparePair(runs, sel, several));
+	const acrossRepositories = $derived(pair !== null && pair.base.repo !== pair.head.repo);
+	const selected = $derived(sel.filter((key) => runs.some((r) => keyOf(r) === key)).length);
+	const repoUrl = (run: RunSummary) => findRepository(repositories, run.repo)?.url ?? '';
+	/** The name of a run in its checkbox: the label, and the repository and id where needed. */
+	const nameOf = (run: RunSummary) => (several ? `${run.label} of ${run.repo}` : run.label);
+	/** Names that several runs share, such as a nightly and a rerun of its commit. */
 	const repeated = $derived.by(() => {
 		const seen = new Set<string>();
 		const twice = new Set<string>();
-		for (const r of runs) (seen.has(r.label) ? twice : seen).add(r.label);
+		for (const r of runs) (seen.has(nameOf(r)) ? twice : seen).add(nameOf(r));
 		return twice;
 	});
+	/** "20 of 34 repositories shown", while the page shows the most recently active of more. */
+	const shownNote = $derived(
+		data && chosen.length === 0 && data.shown.length < data.repositories.length
+			? `the ${data.shown.length} most recently active of ${data.repositories.length} repositories are shown`
+			: null
+	);
+	const unknownRepository = $derived(
+		error instanceof ApiError && error.status === 404 && chosen.length > 0
+	);
 
 	/** JSONBench and ClickBench figures of each release, by run id; null for a repository without suites. */
-	const scores = $derived.by(() => {
-		const repo = data?.repositories[0]?.github ?? '';
-		return new Map(
+	const scores = $derived(
+		new Map(
 			runs.flatMap((r) =>
 				suites && r.kind === 'release' && r.version
-					? [[r.id, suites.releaseScores(repo, r.version)] as const]
+					? [[r.id, suites.releaseScores(r.repo, r.version)] as const]
 					: []
 			)
-		);
-	});
+		)
+	);
 	const isLink = (s: SuiteScore) => s.state === 'ok' && s.href !== null;
 	/** Suites with a figure that links to the suite among the rows shown. */
 	const linkedSuites = $derived.by(() => {
@@ -89,8 +110,8 @@
 		].filter((n) => n !== null);
 	});
 
-	function tick(ref: string) {
-		setParams({ sel: toggleSelection(sel, ref) }, { replace: true });
+	function tick(run: RunSummary) {
+		setParams({ sel: toggleSelection(sel, keyOf(run)) }, { replace: true });
 	}
 </script>
 
@@ -107,29 +128,38 @@
 {/snippet}
 
 {#snippet row(run: RunSummary)}
-	{@const ticked = sel.includes(run.ref)}
+	{@const ticked = sel.includes(keyOf(run))}
+	{@const url = repoUrl(run)}
 	{@const geo = geomeanCell(run.geomeanPct)}
 	{@const figures = scores.get(run.id)}
 	<tr class:ticked>
 		<td>
 			<input
 				type="checkbox"
-				aria-label="Select {run.label}{repeated.has(run.label) ? ` (${run.id})` : ''} to compare"
+				aria-label="Select {nameOf(run)}{repeated.has(nameOf(run))
+					? ` (${run.id})`
+					: ''} to compare"
 				checked={ticked}
 				disabled={!hasResults(run)}
 				title={hasResults(run) ? undefined : `A ${run.status} run has no results to compare`}
-				onchange={() => tick(run.ref)}
+				onchange={() => tick(run)}
 			/>
 		</td>
 		<td class="l">
-			<a href={releaseUrl(run.ref)} class:release={run.kind === 'release'}>{run.label}</a>
+			<a href={releaseUrl(run)} class:release={run.kind === 'release'}>{run.label}</a>
+			{#if several}
+				<br />
+				{#if url}<a class="repo" href={url}>{run.repo}</a>{:else}<span class="repo">
+						{run.repo}
+					</span>{/if}
+			{/if}
 		</td>
 		<td class="l sans muted">
 			{run.kind === 'release' ? formatDate(run.date) : formatDayTime(run.date)}
 		</td>
 		<td class="l">
-			{#if repoUrl}
-				<a href="{repoUrl}/commit/{run.commit}">{run.shortCommit}</a>
+			{#if url}
+				<a href="{url}/commit/{run.commit}">{run.shortCommit}</a>
 			{:else}
 				{run.shortCommit}
 			{/if}
@@ -167,7 +197,7 @@
 		<td class="l">
 			<span title={run.failure ?? undefined}><Chip status={run.status} /></span>
 			{#if (run.status === 'failed' || run.status === 'partial') && run.hasLog}
-				<a class="sans" href={releaseUrl(run.ref, { tab: 'log' })}>log</a>
+				<a class="sans" href={releaseUrl(run, { tab: 'log' })}>log</a>
 			{/if}
 		</td>
 	</tr>
@@ -175,18 +205,36 @@
 
 <PageHeading
 	title="Releases"
-	note={suites
-		? 'Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release.'
-		: 'Every tag runs the micro benchmarks.'}
+	note={several
+		? suites
+			? 'Go repositories. Every tag runs the micro benchmarks; JSONBench and ClickBench run for LynxDB after each minor release.'
+			: 'Go repositories. Every tag runs the micro benchmarks.'
+		: suites
+			? 'Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release.'
+			: 'Every tag runs the micro benchmarks.'}
 >
 	{#snippet actions()}
-		<span class="count">{selected} selected</span>
-		{#if pair}
-			<a class="cta" href={compareUrl({ base: pair.base.ref, head: pair.head.ref })}>
+		<span class="count">
+			{selected} selected{several ? ' · Compare works within one repository' : ''}
+		</span>
+		{#if pair && !acrossRepositories}
+			<a
+				class="cta"
+				href={compareUrl({ repo: pair.head.repo, base: pair.base.ref, head: pair.head.ref })}
+			>
 				Compare selected releases
 			</a>
 		{:else}
-			<button type="button" class="cta" disabled title="Tick two runs with results to compare them">
+			<button
+				type="button"
+				class="cta"
+				disabled
+				title={pair
+					? `Compare works within one repository: ${pair.base.label} is in ${pair.base.repo}, ${pair.head.label} in ${pair.head.repo}`
+					: several
+						? 'Tick two runs of the same repository with results to compare them'
+						: 'Tick two runs with results to compare them'}
+			>
 				Compare selected releases
 			</button>
 		{/if}
@@ -214,8 +262,25 @@
 		]}
 	/>
 </div>
+{#if several}
+	<div class="toolbar repos">
+		<span class="lbl">Repositories</span>
+		<RepoChooser
+			{repositories}
+			value={chosen}
+			placeholder="All repositories"
+			onchange={(slugs) => setParams({ repo: slugs.length > 0 ? slugs : null })}
+		/>
+		{#if shownNote}<span class="lbl">{shownNote}</span>{/if}
+	</div>
+{/if}
 
-{#if error && !data}
+{#if unknownRepository}
+	<EmptyState title="No such repository">
+		{(error as ApiError).message.replace(/^unknown/, 'The store has no')}. Choose another one above
+		or show <a href={releasesUrl()}>all repositories</a>.
+	</EmptyState>
+{:else if error && !data}
 	<ErrorState {error} what="the list of runs" onretry={() => attempt++} />
 {:else if data && runs.length === 0}
 	<EmptyState title="No runs yet">
@@ -223,11 +288,11 @@
 	</EmptyState>
 {:else}
 	<div class="tbox">
-		<table class="t">
+		<table class="t runs">
 			<thead>
 				<tr>
 					<th style="width: 28px"><span class="sr">Select</span></th>
-					<th class="l">Release</th>
+					<th class="l">{several ? 'Release · repository' : 'Release'}</th>
 					<th class="l">Date</th>
 					<th class="l">Commit</th>
 					<th>Micro benchmarks</th>
@@ -267,8 +332,9 @@
 		</table>
 	</div>
 	<div class="foot">
-		Open a release for its micro benchmarks. Tick two rows to compare them.{#if linkedSuites.length > 0}{' '}Click
-			a {linkedSuites.join(' or ')} figure to open that suite at this release.{/if}
+		Open a release for its micro benchmarks. Tick two rows{several ? ' of the same repository' : ''} to
+		compare them.{#if linkedSuites.length > 0}{' '}Click a {linkedSuites.join(' or ')} figure to open
+			that suite at this release.{/if}
 	</div>
 {/if}
 <div style="height: 24px"></div>
@@ -288,6 +354,31 @@
 	}
 	.toolbar {
 		padding: 0 16px 10px;
+	}
+	/* Columns take the width of their content and keep 20 px between them;
+	   the room left goes to the last one, so the figures stay near their
+	   release at any width. */
+	.runs th:not(:last-child) {
+		width: 1%;
+	}
+	.runs th:nth-child(n + 3),
+	.runs td:nth-child(n + 3) {
+		padding-left: 20px;
+	}
+	.toolbar.repos {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding-bottom: 12px;
+	}
+	.lbl {
+		font-size: 12px;
+		color: #5f6368;
+	}
+	.repo {
+		font-size: 12px;
+		color: #5f6368;
 	}
 	.gt {
 		font-weight: 500;
