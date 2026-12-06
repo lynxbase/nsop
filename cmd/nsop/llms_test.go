@@ -10,7 +10,7 @@ import (
 )
 
 var commands = map[string]func([]string) error{
-	"run": cmdRun, "import": cmdImport, "serve": cmdServe, "sync": cmdSync, "version": cmdVersion,
+	"run": cmdRun, "import": cmdImport, "serve": cmdServe, "sync": cmdSync, "env": cmdEnv, "version": cmdVersion,
 }
 
 var (

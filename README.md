@@ -75,7 +75,8 @@ modified. Useful flags:
 | `--timeout` | limit of one benchmark call | `10m` |
 | `--kind` | `release`, `nightly` or `commit` | from the tag |
 | `--mutexprofile` | also write a mutex profile | off |
-| `--runner-name`, `--runner-note`, `--machine-type` | shown on the site next to the numbers | the host name, no note, no type |
+| `--runner-name`, `--runner-note`, `--machine-type`, `--disk` | shown on the site next to the numbers | the host name, no note, no type, no disk |
+| `--env-name` | name of the environment, to tell apart machines whose other facts are equal | none |
 | `--workdir` | clone and test binaries, reused across runs | a temporary directory |
 
 `nsop run -h` lists the rest.
@@ -190,7 +191,8 @@ Run benchmarks on a different machine from the server, and on the same machine e
 time. Numbers from two machines are not comparable. A dedicated host or a fixed cloud
 instance type with nothing else running gives narrow intervals; a shared CI runner
 does not. Pass `--machine-type` and `--runner-note` so the site says where the
-numbers come from.
+numbers come from. `nsop env` prints what a run records about the machine and the
+environment ID that results are compared by.
 
 A typical setup is a CI job on that machine, started by a release tag and by a
 nightly schedule, that runs `nsop run --out` and uploads the bundle with the token.

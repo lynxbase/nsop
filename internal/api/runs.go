@@ -243,6 +243,7 @@ func runMeta(run *catalog.Run) RunMeta {
 			CPU:   run.Machine.CPU,
 			Cores: run.Machine.Cores,
 		},
+		Environment:        environment(run.Env()),
 		Go:                 GoInfo{Version: run.Go.Version, GOOS: run.Go.GOOS, GOARCH: run.Go.GOARCH},
 		GOMAXPROCS:         run.GOMAXPROCS,
 		Flags:              flagsText(run.Flags),
@@ -260,6 +261,30 @@ func runMeta(run *catalog.Run) RunMeta {
 		m.DurationSec = ptr(run.FinishedAt.Sub(run.StartedAt).Seconds())
 	}
 	return m
+}
+
+func environment(e model.Environment) Environment {
+	out := Environment{
+		ID:          e.ID(),
+		Machine:     e.Machine(),
+		Name:        optString(e.Name),
+		MachineType: optString(e.MachineType),
+		CPU:         optString(e.CPU),
+		OS:          optString(e.OS),
+		Arch:        optString(e.Arch),
+		Nodes:       max(e.Nodes, 1),
+		OSVersion:   optString(e.OSVersion),
+		Kernel:      optString(e.Kernel),
+		Disk:        optString(e.Disk),
+		Note:        optString(e.Note),
+	}
+	if e.Cores > 0 {
+		out.Cores = ptr(e.Cores)
+	}
+	if e.MemoryBytes > 0 {
+		out.MemoryBytes = ptr(e.MemoryBytes)
+	}
+	return out
 }
 
 // flagsText is "-benchtime 1s -count 10 -benchmem".

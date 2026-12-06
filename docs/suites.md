@@ -1,13 +1,15 @@
 # Suites
 
 Status: this document is the specification of suites. Of what it describes,
-only the package `internal/suite` exists: the formats of `nsop.yaml`,
-`result.json` and `suite.json` with their validation, the environment
-identity, the matching of a result with a run, and the importers of
-ClickBench and JSONBench results, tested against the files in
-[suites/examples](suites/examples/). The commands `nsop suite` and `nsop env`,
-the `suites/` directory of the store, the API and the screens described here
-are not implemented yet, and their output below is what they are to print.
+these parts exist: the package `internal/suite` with the formats of
+`nsop.yaml`, `result.json` and `suite.json` and their validation, the
+matching of a result with a run, and the importers of ClickBench and
+JSONBench results, tested against the files in
+[suites/examples](suites/examples/); the environment that `nsop run` records,
+`nsop env`, and the environment of a run in the API. The `nsop suite`
+commands, the `suites/` directory of the store, the suite endpoints of the
+API and the screens are not implemented yet, and their output below is what
+they are to print.
 The web app already hides everything about suites, since no store has suite
 results; its Systems and Query screens draw from fixture data only in the
 dev server started with `VITE_SUITES_FIXTURE=1`.
@@ -222,7 +224,7 @@ environment 7004ce3f6e02
   cpu           Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
   cores         32
   memory        125 GiB
-  os            linux/amd64, Ubuntu 24.04, kernel 6.8.0-1021-aws
+  os            linux/amd64, Ubuntu 24.04.1 LTS, kernel 6.8.0-1021-aws
 ```
 
 To run on one machine and store on another, write the result directory with
@@ -570,7 +572,7 @@ space, and memory rounded to the nearest GiB, because the memory a kernel
 reports moves by a few MiB between kernel versions. A fact that is not
 recorded takes part as empty: an environment that records its CPU and one
 that does not are different environments, because nothing says they are the
-same. `Environment.ID` in `internal/suite` is the definition; the example
+same. `Environment.ID` in `internal/model` is the definition; the example
 environment's ID, `7004ce3f6e02`, is fixed by a test, since IDs appear in
 URLs and logs.
 
@@ -578,16 +580,16 @@ The name is for the operator: two hosts of one model that differ in what the
 facts do not show, such as turbo or a noisy neighbour, are told apart by
 giving each a name. It cannot make different hardware the same environment.
 
-Micro benchmark runs record the same facts. Today `run.json` holds them in
-`machine` (`type`, `cpu`, `cores`, `memoryBytes`) and `go` (`goos`,
-`goarch`), with no name, no OS version and no kernel. Step 1 of the plan adds
-an `environment` object to `run.json` with all of the above, and
-`--env-name` to `nsop run`. A run without `environment`, every run stored
-before that step, has the environment derived from `machine` and `go`, with
-no name (`EnvironmentOfRun`). Its ID is the ID a new run on the same machine
-without a name gets, so old runs match suite results measured on the same
-machine, and no store needs a reindex. Runs given `--env-name` from then on
-are in another environment than the runs before them.
+Micro benchmark runs record the same facts in the `environment` object of
+`run.json`, and the API returns it, with its ID, as `run.environment`.
+`nsop run` takes `--env-name` and `--disk` as `nsop suite run` does. Runs
+stored before `run.json` had `environment` have it derived from `machine`
+(`type`, `cpu`, `cores`, `memoryBytes`) and `go` (`goos`, `goarch`), with no
+name, OS version, kernel or disk (`Run.Env` in `internal/model`). Its ID is
+the ID a new run on the same machine without a name gets, so old runs match
+suite results measured on the same machine, and no store needs a reindex.
+Runs given `--env-name` are in another environment than the runs before
+them.
 
 ### Machine
 
@@ -779,7 +781,7 @@ lynxbase/lynxdb  jsonbench   1000m  victorialogs  1.38           m6i.8xlarge  20
 `nsop suite check [--repo <dir>] [<result.json>...]` validates the
 declaration of the repository at `--repo` (default the current directory)
 with its texts, or the result files given, and prints every problem with its
-field path. `nsop env [--machine-type] [--env-name] [--runner-note] [--json]`
+field path. `nsop env [--machine-type] [--env-name] [--runner-note] [--disk] [--json]`
 prints the environment as `nsop run` and `nsop suite run` would record it.
 
 ### API
@@ -1148,15 +1150,10 @@ fields when it reads the store.
 
 Each step ships on its own and leaves the site working.
 
-1. Record the environment of micro benchmark runs. Move `Environment` and
-   its `ID` from `internal/suite` to `internal/model`, add
-   `Run.Environment`, record the OS version and kernel, add `--env-name` to
-   `nsop run`, add `nsop env`, and show the environment ID in the run's meta
-   block. Files: `internal/model/model.go`, `internal/suite/environment.go`,
-   `internal/runner/env.go`, `internal/runner/runner.go`, `cmd/nsop/run.go`,
-   `cmd/nsop/env.go`, `cmd/nsop/main.go`, `internal/api/types.go`,
-   `internal/api/convert.go`, `web/src/lib/api/types.ts`, the Release page's
-   meta block, `docs/architecture.md`, `README.md`.
+1. Record the environment of micro benchmark runs (done). `Environment`
+   and its `ID` in `internal/model`, `Run.Environment`, the OS version and
+   kernel, `--env-name` and `--disk` for `nsop run`, `nsop env`, and
+   `run.environment` in the API. The Release page shows it in step 6.
 2. Store results. `suites/` in the store: list, read, write with
    `result.json` last, delete for `--replace`, change token, sync with
    `--results`. Files: `internal/store/suites.go`, `internal/store/store.go`,
@@ -1180,8 +1177,8 @@ Each step ships on its own and leaves the site working.
    the examples, ×1.80 and 2 of 3 for LynxDB.
 6. Show results. `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
    instead of answering null; the Systems and Query screens, the Releases
-   columns, the Release page's figures and the search group draw from the
-   API; the fixture and `VITE_SUITES_FIXTURE` go. Files: `web/src/lib/systems/`,
+   columns, the Release page's figures and environment and the search group
+   draw from the API; the fixture and `VITE_SUITES_FIXTURE` go. Files: `web/src/lib/systems/`,
    `web/src/routes/systems/`, `web/src/routes/+page.svelte`,
    `web/src/routes/r/`, `web/src/lib/search/rows.ts`,
    `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,

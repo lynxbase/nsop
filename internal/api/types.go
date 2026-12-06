@@ -93,6 +93,7 @@ type RunMeta struct {
 	TriggeredBy        *string     `json:"triggeredBy"`
 	Runner             RunnerInfo  `json:"runner"`
 	Machine            MachineInfo `json:"machine"`
+	Environment        Environment `json:"environment"`
 	Go                 GoInfo      `json:"go"`
 	GOMAXPROCS         int         `json:"gomaxprocs"`
 	Flags              string      `json:"flags"`
@@ -117,6 +118,25 @@ type MachineInfo struct {
 	CPU         string  `json:"cpu"`
 	Cores       int     `json:"cores"`
 	MemoryBytes *int64  `json:"memoryBytes"`
+}
+
+// Environment is where a run or a suite result ran, and its identity
+// (docs/suites.md, "Environment").
+type Environment struct {
+	ID          string  `json:"id"`
+	Machine     string  `json:"machine"`
+	Name        *string `json:"name"`
+	MachineType *string `json:"machineType"`
+	CPU         *string `json:"cpu"`
+	Cores       *int    `json:"cores"`
+	MemoryBytes *int64  `json:"memoryBytes"`
+	OS          *string `json:"os"`
+	Arch        *string `json:"arch"`
+	Nodes       int     `json:"nodes"`
+	OSVersion   *string `json:"osVersion"`
+	Kernel      *string `json:"kernel"`
+	Disk        *string `json:"disk"`
+	Note        *string `json:"note"`
 }
 
 type GoInfo struct {

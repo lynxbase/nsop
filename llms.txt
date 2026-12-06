@@ -126,7 +126,7 @@ GET /api/v1/runs/0.22.0/results.json?repo=psviderski/uncloud  -> 404 {"error":"r
 
 ## Adding runs
 
-`nsop run` benchmarks one commit of a Go module and either imports the result into a store (`--data`) or writes a bundle directory (`--out`), which `nsop import` adds to a store or `POST /api/v1/runs` uploads. The machine needs `git` and the Go toolchain. Numbers from different machines are not comparable: run every run of a repository on the same machine, and name it with `--machine-type` and `--runner-note`.
+`nsop run` benchmarks one commit of a Go module and either imports the result into a store (`--data`) or writes a bundle directory (`--out`), which `nsop import` adds to a store or `POST /api/v1/runs` uploads. The machine needs `git` and the Go toolchain. Numbers from different machines are not comparable: run every run of a repository on the same machine, and name it with `--machine-type` and `--runner-note`. A run records its environment (`run.environment` in `/api/v1/runs/{ref}`): CPU, cores, memory, OS and kernel, and an `id` that is equal for runs on equal machines.
 
 ```
 nsop run --repo https://github.com/OrlovEvgeny/go-mcache --ref v1.0.4 --data ./data
@@ -141,7 +141,7 @@ The upload (POST `/api/v1/runs`) takes a gzipped tar of the bundle, at most 1 Gi
 
 ## The nsop CLI
 
-One binary, five commands. A store argument is a directory or `s3://bucket/prefix` (options in the query: `?endpoint=https://host`, `region`, `path_style`, `profile`; credentials from the standard AWS environment and files, never in the location). `nsop <command> -h` prints every flag.
+One binary, six commands. A store argument is a directory or `s3://bucket/prefix` (options in the query: `?endpoint=https://host`, `region`, `path_style`, `profile`; credentials from the standard AWS environment and files, never in the location). `nsop <command> -h` prints every flag.
 
 ### nsop run
 
@@ -163,6 +163,7 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 | `--mutexprofile` | also write mutex profiles | off |
 | `--release-tag` | regexp of release tags | `v` and three or four numbers, then optionally `-stable` or `-lts` |
 | `--runner-name`, `--runner-note`, `--machine-type` | shown next to the numbers | host name, none, none |
+| `--env-name`, `--disk` | name of the environment, to tell apart equal machines; the disk | none |
 | `--trigger`, `--triggered-by` | what and who started the run | `manual`, none |
 | `--github` | GitHub `owner/name` for links | from the origin URL |
 | `--workdir` | clone and test binaries, reused across runs | a temporary directory |
@@ -178,6 +179,10 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 ### nsop sync
 
 `nsop sync <from> <to>` copies the runs and blobs that store `to` lacks; it never deletes and can be run again after an interruption. Flags: `--run` (a run id; repeat for several; default every run), `--dry-run`, `--concurrency` (files at once, default 16).
+
+### nsop env
+
+`nsop env --machine-type c7a.4xlarge` prints the environment of this machine as `nsop run` records it, with its id; give it the same `--machine-type`, `--env-name`, `--runner-note` and `--disk` as the runs. `--json` prints it as JSON.
 
 ### nsop version
 

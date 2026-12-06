@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/lynxbase/nsop/internal/model"
 )
 
 // environment is what the runner records about the machine and toolchain.
@@ -54,6 +56,89 @@ func readEnvironment(dir string) (environment, error) {
 		env.gomaxprocs = n
 	}
 	return env, nil
+}
+
+// EnvOptions are the facts of an environment that nsop cannot read from
+// the machine.
+type EnvOptions struct {
+	Name, MachineType, Disk, Note string
+}
+
+// ReadEnvironment returns the environment of this machine: the facts of
+// opts and what the machine says about its CPU, memory, operating system
+// and kernel. OS and Arch are those nsop was built for.
+func ReadEnvironment(opts EnvOptions) model.Environment {
+	return model.Environment{
+		Name:        opts.Name,
+		MachineType: opts.MachineType,
+		CPU:         cpuModel(),
+		Cores:       runtime.NumCPU(),
+		MemoryBytes: memoryBytes(),
+		OS:          runtime.GOOS,
+		Arch:        runtime.GOARCH,
+		OSVersion:   osVersion(),
+		Kernel:      kernel(),
+		Disk:        opts.Disk,
+		Note:        opts.Note,
+	}
+}
+
+// Describe names the identifying facts of e on one line:
+// "m6i.8xlarge, Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz, 32 cores,
+// 125 GiB, linux/amd64".
+func Describe(e model.Environment) string {
+	var parts []string
+	for _, s := range []string{e.Name, e.MachineType, e.CPU} {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	if e.Cores > 0 {
+		parts = append(parts, fmt.Sprintf("%d cores", e.Cores))
+	}
+	if e.MemoryBytes > 0 {
+		parts = append(parts, fmt.Sprintf("%d GiB", (e.MemoryBytes+1<<29)>>30))
+	}
+	if e.OS != "" || e.Arch != "" {
+		parts = append(parts, e.OS+"/"+e.Arch)
+	}
+	if e.Nodes > 1 {
+		parts = append(parts, fmt.Sprintf("%d nodes", e.Nodes))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// osVersion names the operating system release: "Ubuntu 24.04.1 LTS",
+// "macOS 26.1".
+func osVersion() string {
+	switch runtime.GOOS {
+	case "darwin":
+		name, _ := command("", "sw_vers", "-productName")
+		version, _ := command("", "sw_vers", "-productVersion")
+		return strings.TrimSpace(name + " " + version)
+	case "linux":
+		data, err := os.ReadFile("/etc/os-release")
+		if err != nil {
+			return ""
+		}
+		for line := range strings.Lines(string(data)) {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
+				if u, err := strconv.Unquote(v); err == nil {
+					return u
+				}
+				return strings.Trim(v, `'"`)
+			}
+		}
+	}
+	return ""
+}
+
+func kernel() string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	out, _ := command("", "uname", "-r")
+	return out
 }
 
 func cpuModel() string {

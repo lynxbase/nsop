@@ -39,7 +39,7 @@ is a store, and so is a bucket copied back to disk.
 <data>/
   changes.txt         one line naming the last write; rewritten by every writer
   runs/<id>/
-    run.json          what was run, where and how; commits since the parent release   (runner)
+    run.json          what was run, where and how, its environment; commits since the parent release   (runner)
     benchmarks.json   one entry per go test call: output file, profiles, status       (runner)
     log.txt           runner log, one "RFC3339 source message" line per event         (runner)
     raw/NNNN.txt      go test output of one call                                      (runner)

@@ -118,6 +118,26 @@ export interface RunDetail {
 	log: LogEntry[];
 }
 
+/** Where a run or a suite result ran (docs/suites.md, "Environment"). */
+export interface EnvironmentInfo {
+	/** 12 hex digits; equal IDs mean the same environment. */
+	id: string;
+	/** What systems are compared on: the machine type, else the name, else the ID. */
+	machine: string;
+	name: string | null;
+	machineType: string | null;
+	cpu: string | null;
+	cores: number | null;
+	memoryBytes: number | null;
+	os: string | null;
+	arch: string | null;
+	nodes: number;
+	osVersion: string | null;
+	kernel: string | null;
+	disk: string | null;
+	note: string | null;
+}
+
 export interface RunMeta extends RunRef {
 	tag: string | null;
 	commitUrl: string;
@@ -125,6 +145,8 @@ export interface RunMeta extends RunRef {
 	triggeredBy: string | null;
 	runner: { name: string; note: string | null };
 	machine: { type: string | null; cpu: string; cores: number; memoryBytes: number | null };
+	/** Recorded by the run, or derived from machine and go for runs that predate it. */
+	environment: EnvironmentInfo;
 	go: { version: string; goos: string; goarch: string };
 	gomaxprocs: number;
 	/** "-benchtime 1s -count 10 -benchmem" */

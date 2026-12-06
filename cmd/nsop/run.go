@@ -37,6 +37,7 @@ without --out it is then written to a temporary directory and removed.
 		opts                       runner.Options
 		kind, packages, bench, tag string
 		data                       string
+		env                        envFlags
 	)
 	fs.StringVar(&opts.Repo, "repo", "", "git repository to benchmark: a local path, an HTTPS URL or an SSH address (git@host:owner/name.git); it is cloned, never modified")
 	fs.StringVar(&opts.Ref, "ref", "", "tag, branch or commit to run")
@@ -51,8 +52,7 @@ without --out it is then written to a temporary directory and removed.
 	fs.DurationVar(&opts.Timeout, "timeout", 10*time.Minute, "timeout of one go test call")
 	fs.BoolVar(&opts.MutexProfile, "mutexprofile", false, "also write a mutex profile per benchmark")
 	fs.StringVar(&opts.RunnerName, "runner-name", hostname, "name of the runner")
-	fs.StringVar(&opts.RunnerNote, "runner-note", "", `note on the runner, "dedicated, turbo off"`)
-	fs.StringVar(&opts.MachineType, "machine-type", "", `machine type, "c7a.4xlarge"`)
+	env.register(fs)
 	fs.StringVar(&opts.Trigger, "trigger", "manual", `what started the run: "tag push", "schedule", "manual"`)
 	fs.StringVar(&opts.TriggeredBy, "triggered-by", "", "who or what triggered the run")
 	fs.StringVar(&opts.GitHub, "github", "", "GitHub owner/name (default parsed from the origin URL of --repo)")
@@ -67,6 +67,7 @@ without --out it is then written to a temporary directory and removed.
 	if fs.NArg() > 0 {
 		return fmt.Errorf("run: unexpected arguments %q", fs.Args())
 	}
+	opts.MachineType, opts.EnvName, opts.RunnerNote, opts.Disk = env.MachineType, env.Name, env.Note, env.Disk
 	if opts.Repo == "" || opts.Ref == "" {
 		return errors.New("run: --repo and --ref are required")
 	}

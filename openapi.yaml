@@ -558,6 +558,21 @@ paths:
                         cpu: "Apple M4 Pro"
                         cores: 12
                         memoryBytes: 25769803776
+                      environment:
+                        id: "6ccec965df30"
+                        machine: "6ccec965df30"
+                        name: null
+                        machineType: null
+                        cpu: "Apple M4 Pro"
+                        cores: 12
+                        memoryBytes: 25769803776
+                        os: "darwin"
+                        arch: "arm64"
+                        nodes: 1
+                        osVersion: "macOS 26.7.1"
+                        kernel: "25.6.0"
+                        disk: null
+                        note: null
                       go:
                         version: "go1.27.4"
                         goos: "darwin"
@@ -3051,7 +3066,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/RunRef'
         - type: object
-          required: [tag, commitUrl, trigger, triggeredBy, runner, machine, go, gomaxprocs, flags, count, command, startedAt, finishedAt, durationSec, packages, benchmarks, benchmarksExpected, failure]
+          required: [tag, commitUrl, trigger, triggeredBy, runner, machine, environment, go, gomaxprocs, flags, count, command, startedAt, finishedAt, durationSec, packages, benchmarks, benchmarksExpected, failure]
           properties:
             tag:
               type: [string, 'null']
@@ -3070,6 +3085,8 @@ components:
               $ref: '#/components/schemas/Runner'
             machine:
               $ref: '#/components/schemas/RunMachine'
+            environment:
+              $ref: '#/components/schemas/Environment'
             go:
               $ref: '#/components/schemas/GoToolchain'
             gomaxprocs:
@@ -3156,6 +3173,76 @@ components:
         goarch:
           type: string
           examples: [amd64, arm64]
+    Environment:
+      type: object
+      description: |
+        Where the run measured, with the identity that suite results share:
+        results measured in environments with the same `id` are compared with
+        each other. The `id` is the first 12 hex digits of the SHA-256 of the
+        name, machine type, CPU, cores, memory, OS, architecture and nodes,
+        with text compared without regard to case and memory in whole GiB;
+        OS version, kernel, disk and note describe the machine without
+        changing it. A run stored before nsop recorded environments has the
+        one its `machine` and `go` imply, without name, OS version, kernel or
+        disk. `nsop env` prints the environment of a machine.
+        [docs/suites.md](https://github.com/lynxbase/nsop/blob/main/docs/suites.md#environment)
+        defines it.
+      required: [id, machine, name, machineType, cpu, cores, memoryBytes, os, arch, nodes, osVersion, kernel, disk, note]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{12}$'
+          description: The identity of the environment.
+          examples: ["7004ce3f6e02"]
+        machine:
+          type: string
+          description: What the site names the machine by; the machine type, lower case, with `-x<nodes>` for a cluster; else the name; else `id`.
+          examples: [m6i.8xlarge, c6a.4xlarge-x3]
+        name:
+          type: [string, 'null']
+          description: Name of the environment (`--env-name`), which tells apart machines whose other facts are equal; null when not given.
+        machineType:
+          type: [string, 'null']
+          description: Machine type (`--machine-type`); null when not given.
+          examples: [m6i.8xlarge]
+        cpu:
+          type: [string, 'null']
+          description: CPU model; null when unknown.
+          examples: [Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz]
+        cores:
+          type: [integer, 'null']
+          minimum: 1
+          description: Logical CPUs; null when unknown.
+        memoryBytes:
+          type: [integer, 'null']
+          description: Memory in bytes; null when unknown.
+        os:
+          type: [string, 'null']
+          description: GOOS of the measured binaries; null when unknown.
+          examples: [linux]
+        arch:
+          type: [string, 'null']
+          description: GOARCH of the measured binaries; null when unknown.
+          examples: [amd64]
+        nodes:
+          type: integer
+          minimum: 1
+          description: Machines of a cluster; 1 for one machine.
+        osVersion:
+          type: [string, 'null']
+          description: Operating system release; null when not recorded.
+          examples: [Ubuntu 24.04.1 LTS, macOS 26.7.1]
+        kernel:
+          type: [string, 'null']
+          description: Kernel release (`uname -r`); null when not recorded.
+          examples: [6.8.0-1021-aws]
+        disk:
+          type: [string, 'null']
+          description: Disk (`--disk`); null when not given.
+          examples: [gp3 1.5 TB]
+        note:
+          type: [string, 'null']
+          description: The runner's note (`--runner-note`); null without one.
     RunComparison:
       type: object
       description: Summary of a run against its previous run.

@@ -14,6 +14,7 @@ Commands:
   import   import a bundle into the results store
   serve    serve the site and its API from the results store
   sync     copy runs from one results store to another
+  env      print the environment of this machine and its ID
   version  print the version, commit and build date
 
 Run "nsop <command> -h" for the flags of a command.
@@ -34,6 +35,8 @@ func main() {
 		err = cmdServe(args)
 	case "sync":
 		err = cmdSync(args)
+	case "env":
+		err = cmdEnv(args)
 	case "version", "-version", "--version":
 		err = cmdVersion(args)
 	case "-h", "-help", "--help", "help":
