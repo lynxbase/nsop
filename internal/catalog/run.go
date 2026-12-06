@@ -152,7 +152,7 @@ func (r *Run) TestFiles(pkg string) ([]string, error) {
 }
 
 // Functions returns functions.json of the run, its indexes into
-// Results().Benchmarks.
+// Results().Benchmarks, with each function under test of a benchmark once.
 func (r *Run) Functions() (*model.FunctionIndex, error) {
 	return r.data.functions.get(func() (*model.FunctionIndex, error) {
 		fi, err := r.data.st.Functions(r.ID)
@@ -162,8 +162,24 @@ func (r *Run) Functions() (*model.FunctionIndex, error) {
 		if res, err := r.loadResults(); err == nil && res.stored != nil {
 			fi = renumber(fi, res.stored)
 		}
+		measuredOnceEach(fi.Measures)
 		return fi, nil
 	})
+}
+
+// measuredOnceEach keeps the first of the indexes that a benchmark's
+// functions under test hold twice. nsop 0.3.1 and older listed a recursive
+// function once per recursive call.
+func measuredOnceEach(measures [][]int) {
+	for i, m := range measures {
+		once := make([]int, 0, len(m))
+		for _, f := range m {
+			if !slices.Contains(once, f) {
+				once = append(once, f)
+			}
+		}
+		measures[i] = once
+	}
 }
 
 // measuredOnce returns the indexes of the benchmarks to serve, each

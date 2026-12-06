@@ -118,6 +118,54 @@ func TestRunWithBenchmarkTwice(t *testing.T) {
 	}
 }
 
+// nsop 0.3.1 and older stored a recursive function under test once per
+// recursive call; the catalog serves it once.
+func TestRunWithFunctionUnderTestTwice(t *testing.T) {
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "20261206T194353Z-0a693a0"
+	stage, err := st.Stage(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []struct {
+		name string
+		v    any
+	}{
+		{store.ResultsFile, &model.Results{Schema: 1, Benchmarks: []model.Benchmark{
+			{Package: "pkg/a", Name: "BenchmarkOptimize", Procs: 8, Output: "raw/0001.txt", Metrics: []model.Metric{{Unit: "sec/op", Values: []float64{1}}}},
+		}}},
+		{store.FunctionsFile, &model.FunctionIndex{Schema: 1, Measures: [][]int{{0, 1, 2, 2}}, Functions: []model.FunctionEntry{
+			{Name: "opt.Optimize"}, {Name: "opt.columnPruning"}, {Name: "opt.prune"},
+		}}},
+		{store.RunFile, &model.Run{Schema: 1, ID: id, Kind: model.KindCommit, Commit: strings.Repeat("1", 40), Status: model.StatusOK}},
+	} {
+		if err := stage.WriteJSON(f.name, f.v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := stage.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	cat, err := New(st, slog.New(slog.DiscardHandler), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := cat.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := snap.Runs()[0].Functions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(fi.Measures); got != "[[0 1 2]]" {
+		t.Errorf("measures %s, want [[0 1 2]]", got)
+	}
+}
+
 // syncBuffer is a buffer the catalog's goroutines can log to.
 type syncBuffer struct {
 	mu sync.Mutex

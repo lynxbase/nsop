@@ -81,3 +81,8 @@ every other benchmark; a second reindex changes nothing. A run whose
 `nsop: reindex: read run <id>: ... run.json: no such file or directory`. A
 running server reads the run again within its `--poll` interval, without a
 restart.
+
+nsop 0.3.1 and older listed a recursive function under test of a benchmark
+once per recursive call, as `opt.prune` twice under
+`BenchmarkStagesTypical/Timechart/Optimize`. The server lists it once; a
+reindex with nsop 0.4.0 or newer rewrites `functions.json` with it once.
