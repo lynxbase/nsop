@@ -2094,10 +2094,13 @@ paths:
         parameter, looked up in the repositories in scope (the newest by the rules
         of `{ref}` wins, and the scope narrows to its repository); without either,
         the newest release with results of each repository in scope (its newest
-        run with results when it has no release, else its newest run). Benchmarks
-        and functions are those of that run; commits are those of the run's
-        history that the store knows: its own range and the ranges of the releases
-        along its parent chain. Hits of all repositories are ranked together.
+        run with results when it has no release, else its newest run, even a
+        failed one: a repository whose runs all failed has no benchmarks or
+        functions to search but its commits still are). `runs` in the answer names
+        the run searched in each repository with its `status`. Benchmarks and
+        functions are those of that run; commits are those of the run's history
+        that the store knows: its own range and the ranges of the releases along
+        its parent chain. Hits of all repositories are ranked together.
 
         A query that cannot be applied (an unknown `is:` value, a regular
         expression that does not compile) is not an error: the answer is 200
@@ -4262,7 +4265,7 @@ components:
             type: string
         runs:
           type: array
-          description: The runs searched for benchmarks and functions, one per repository in scope, in the order of `repositories`.
+          description: The runs searched, one per repository in scope, in the order of `repositories`. A run whose `status` is `failed`, `queued` or `running` has no benchmarks or functions, only commits.
           items:
             $ref: '#/components/schemas/RunRef'
         counts:

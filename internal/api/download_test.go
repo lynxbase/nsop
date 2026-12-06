@@ -97,6 +97,12 @@ func TestNoRunWithResults(t *testing.T) {
 			t.Errorf("GET %s: %s %s, want 404 %q", path, resp.Status, body, want)
 		}
 	}
+	// Search looks in the failed run, and says so in runs.
+	v := getJSON(t, srv, "/search?q=phrase&repo=example.com/other")
+	if got := at(t, v, "runs.0.status"); got != "failed" {
+		t.Errorf("search ran in a run of status %v, want failed", got)
+	}
+	wantArray(t, v, 0, "benchmarks")
 }
 
 // failedRepository is a bundle of repository example.com/other whose
