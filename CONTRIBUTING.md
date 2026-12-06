@@ -19,4 +19,7 @@ chore, and a `!` after the type for a breaking change. One logical change per
 commit. The subjects are what the changelog and the release notes are made
 of; `mise run lint:commits` checks those of a branch.
 
+A change of the API changes [`openapi.yaml`](openapi.yaml) in the same commit;
+`mise run test` fails when the server and the file disagree.
+
 [RELEASING.md](RELEASING.md) describes versions and how a release is made.

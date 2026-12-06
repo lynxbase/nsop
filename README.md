@@ -109,6 +109,17 @@ accepts uploads only when `NSOP_UPLOAD_TOKEN` is set in its environment. An uplo
 hold up to 1 GiB of files, unpacked in the temporary directory (`TMPDIR`)
 during the import.
 
+## API
+
+The site reads a JSON API under `/api/v1`, and scripts and agents can read it too.
+[openapi.yaml](openapi.yaml) describes every endpoint, parameter, field and error in
+OpenAPI 3.1, with the rules for naming runs and the search syntax, and every server
+serves the copy it was built with:
+
+```sh
+curl http://localhost:8080/api/v1/openapi.yaml
+```
+
 ## Store in S3
 
 The store can live in an Amazon S3 bucket, or in a bucket of another service

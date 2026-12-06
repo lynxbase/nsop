@@ -229,8 +229,14 @@ bound, in percent of the median, as benchstat prints after `±`.
 
 ## API
 
-All responses are JSON unless noted; [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts)
-is the contract and `internal/api` mirrors it. Errors are `{"error": "..."}`
+[`openapi.yaml`](../openapi.yaml) is the reference of the API: every endpoint,
+parameter, field, unit, status and error, with examples. The server serves it at
+`/api/v1/openapi.yaml`, and a test of `internal/api` fails when a route, a status
+or a field of the server is not in it. [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts)
+holds the same types for the web app and `internal/api/types.go` mirrors them.
+This section keeps the rules behind the endpoints.
+
+All responses are JSON unless noted. Errors are `{"error": "..."}`
 with a 4xx or 5xx status. `{ref}` is a run ref as above. Benchmarks are named by
 the `pkg` and `name` query parameters (`pkg/colstore/tokenfilter`,
 `BenchmarkPhrase/phrase`).
@@ -263,6 +269,7 @@ its repository's slug in `repo`.
 | `GET /api/v1/compare/benchstat?base=&head=` | `text/plain`: the comparison in benchstat's format, all units |
 | `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
 | `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
+| `GET /api/v1/openapi.yaml` | `application/yaml`: the description of this API |
 
 `GET /llms.txt` answers `llms.txt` of the repository root as `text/plain`: the
 concepts, the requests that answer common questions, the downloads and the CLI,
@@ -291,9 +298,6 @@ chain; with `in`, the run it names is the only one searched. Hits of all
 repositories are ranked together. `SearchResponse.runs` are the runs searched,
 `BenchmarkHit.run` and `FunctionHit.run` the run of a hit, `CommitHit.repo` the
 repository of a commit.
-
-Search matches: `BenchmarkHit.matches` are ranges in `name`,
-`FunctionHit.matches` in `short`, `CommitHit.matches` in `commit.subject`.
 
 The server caches parsed runs, comparisons and profile trees in memory and
 rereads the list of runs when the store changes.
@@ -328,6 +332,7 @@ repositories; without it the page shows what `GET /runs` returns by default.
 ## Code layout
 
 ```
+openapi.yaml        the API description; openapi.go embeds it for the binary
 cmd/nsop            the binary: run, import, serve, sync, version
 internal/model      types of the store's JSON files
 internal/store      the results store: layout, directory and S3 backends, complete runs, blobs, sync
