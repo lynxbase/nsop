@@ -30,6 +30,7 @@
 		ratioColor,
 		ratioLegend,
 		sentence,
+		systemsText,
 		systemType,
 		type Metric
 	} from '#lib/systems/view.ts';
@@ -146,10 +147,12 @@
 
 	const title = $derived.by(() => {
 		if (!view) return '';
-		const count = view.systems.length;
 		return [
 			datasetText(suite, view.scale),
-			count > 0 ? `${count} ${count === 1 ? 'system' : 'systems'}` : null,
+			systemsText(
+				view.ranked.map((r) => r.result),
+				view.failed
+			),
 			machineText(view.machine)
 		]
 			.filter((p) => p !== null)

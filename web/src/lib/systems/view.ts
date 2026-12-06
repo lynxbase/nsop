@@ -85,6 +85,21 @@ export function datasetText(suite: SuiteInfo, scale: ScaleInfo): string | null {
 	return suite.dataset ? `${scaleLabel(scale.rows)} ${suite.dataset}` : null;
 }
 
+/**
+ * The systems a Systems view shows: "9 systems, 1 failed". A second row of
+ * the own system counts once; null when the view shows none.
+ */
+export function systemsText(
+	ranked: { system: string }[],
+	failed: { system: string }[]
+): string | null {
+	const n = new Set(ranked.map((r) => r.system)).size;
+	const f = new Set(failed.map((r) => r.system)).size;
+	const systems = n > 0 ? `${n} ${n === 1 ? 'system' : 'systems'}` : null;
+	const failures = f > 0 ? `${f} failed` : null;
+	return [systems, failures].filter((p) => p !== null).join(', ') || null;
+}
+
 /** "m6i.8xlarge (32 cores, 125 GiB, gp3 1.5 TB)", or the label alone without a spec. */
 export function machineText(m: MachineInfo): string {
 	return m.spec ? `${m.label} (${m.spec})` : m.label;

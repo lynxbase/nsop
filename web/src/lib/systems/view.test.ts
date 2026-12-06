@@ -6,7 +6,8 @@ import {
 	figureText,
 	profileTypeOf,
 	profileWords,
-	scaleLabel
+	scaleLabel,
+	systemsText
 } from './view.ts';
 
 const m6i: MachineInfo = { key: 'm6i.8xlarge', label: 'm6i.8xlarge', spec: null };
@@ -149,6 +150,20 @@ describe('clearPlace', () => {
 				[...obstacles, box(40, 100)]
 			)
 		).toBe(0);
+	});
+});
+
+describe('systemsText', () => {
+	const of = (...keys: string[]) => keys.map((system) => ({ system }));
+
+	it('counts the systems ranked and names the failed ones', () => {
+		expect(systemsText(of('clickhouse', 'lynxdb', 'duckdb'), of('quickwit'))).toBe(
+			'3 systems, 1 failed'
+		);
+		expect(systemsText(of('lynxdb', 'lynxdb', 'clickhouse'), [])).toBe('2 systems');
+		expect(systemsText(of('lynxdb'), [])).toBe('1 system');
+		expect(systemsText([], of('quickwit'))).toBe('1 failed');
+		expect(systemsText([], [])).toBeNull();
 	});
 });
 
