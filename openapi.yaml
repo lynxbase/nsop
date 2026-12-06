@@ -5355,6 +5355,38 @@ components:
               type: integer
             memoryBytes:
               type: integer
+        environment:
+          type: object
+          description: |
+            Where the run ran, as `nsop env` prints it, without the `id` and
+            `machine` that the API derives (`Environment`). A fact the runner
+            did not know is absent; the whole object is absent in runs stored
+            before nsop recorded it.
+          properties:
+            name:
+              type: string
+            machineType:
+              type: string
+            cpu:
+              type: string
+            cores:
+              type: integer
+            memoryBytes:
+              type: integer
+            os:
+              type: string
+            arch:
+              type: string
+            nodes:
+              type: integer
+            osVersion:
+              type: string
+            kernel:
+              type: string
+            disk:
+              type: string
+            note:
+              type: string
         go:
           type: object
           required: [version, goos, goarch]

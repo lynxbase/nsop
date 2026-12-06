@@ -477,8 +477,11 @@ func profiledBundles(t *testing.T) []map[string]string {
 		}
 		return b.String()
 	}
+	// The environment's kernel describes the machine without changing it,
+	// so the release stays on the machine of the other runs.
 	release := strings.Replace(runJSON("r3", "release", "0.3.0", c3, strings.Repeat("2", 40), 5, "ok"),
-		`"parent":{"tag":"v0.1.0","version":"0.1.0"`, `"parent":{"tag":"v0.2.0","version":"0.2.0"`, 1)
+		`"parent":{"tag":"v0.1.0","version":"0.1.0"`,
+		`"environment":{"os":"linux","arch":"amd64","kernel":"6.8.0-1021-aws"},"parent":{"tag":"v0.2.0","version":"0.2.0"`, 1)
 	nightly := strings.Replace(runJSON("n1", "nightly", "", c4, c3, 6, "ok"),
 		`"parent":{"tag":"v0.1.0","version":"0.1.0"`, `"branch":"main","parent":{"tag":"v0.3.0","version":"0.3.0"`, 1)
 	manifest := `{"schema":1,"benchmarks":[{"package":"pkg/a","name":"BenchmarkPhrase","output":"raw/0001.txt","status":"ok",
