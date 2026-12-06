@@ -1,6 +1,7 @@
 package suiterun
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -42,6 +43,7 @@ loud) awk 'BEGIN { s = sprintf("%60000s", ""); gsub(/ /, "x", s); for (i = 0; i 
 link) mkdir -p "$NSOP_OUT/files"; echo plan > "$NSOP_OUT/files/q1.explain.txt"; ln -s /etc/hosts "$NSOP_OUT/files/hosts" ;;
 fail) echo "q2: out of memory" >&2; exit 1 ;;
 invalid) echo '{"queries": [{"key": "q1", "cold": "fast"}]}' > "$NSOP_OUT/result.json"; exit 0 ;;
+negative) echo '{"load": {"rows": -5}, "queries": [{"key": "q1", "cold": [0.5]}]}' > "$NSOP_OUT/result.json"; exit 0 ;;
 esac
 echo '{"queries": [{"key": "q1", "cold": [0.5]}, {"key": "q2", "cold": [0.1]}]}' > "$NSOP_OUT/result.json"
 `
@@ -85,6 +87,7 @@ func TestRun(t *testing.T) {
 		{mode: "hang", status: suite.StatusPartial, failure: "stopped after 1s", errors: []string{"", "not run", "not run"}},
 		{mode: "hang", interrupt: true, status: suite.StatusPartial, failure: "interrupted", errors: []string{"", "not run", "not run"}},
 		{mode: "invalid", status: suite.StatusFailed, failure: "invalid result.json: queries[0].cold: is a JSON string, want a list"},
+		{mode: "negative", status: suite.StatusFailed, failure: "invalid result.json: load.rows: is negative"},
 	} {
 		t.Setenv("MODE", c.mode)
 		ctx, cancel := context.WithCancel(context.Background())
@@ -134,6 +137,26 @@ func TestRun(t *testing.T) {
 		for _, name := range []string{"suite.json", "log.txt"} {
 			if _, err := os.Stat(filepath.Join(out, name)); err != nil {
 				t.Errorf("%s: %v", c.mode, err)
+			}
+		}
+		// What the harness measured stays in the failed result, in the store
+		// too.
+		if c.status == suite.StatusFailed {
+			harness, _ := os.ReadFile(filepath.Join(work, "out", "result.json"))
+			kept, err := os.ReadFile(filepath.Join(out, "files", "harness-result.json"))
+			if err != nil || !bytes.Equal(kept, harness) || !strings.HasSuffix(res.Failure, "; the harness's result.json is kept as files/harness-result.json") {
+				t.Errorf("%s: kept %q, %v, failure %q; want the harness's %q", c.mode, kept, err, res.Failure, harness)
+			}
+			st, err := store.Open(context.Background(), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := suite.Add(st, out, false)
+			if err != nil {
+				t.Fatalf("%s: store the failed result: %v", c.mode, err)
+			}
+			if b, err := st.ReadResultFile(a.ID, "files/harness-result.json"); err != nil || !bytes.Equal(b, harness) {
+				t.Errorf("%s: stored %q, %v", c.mode, b, err)
 			}
 		}
 	}

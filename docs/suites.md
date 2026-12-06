@@ -280,6 +280,43 @@ store holds the same result already; a result whose slot holds another of the
 same date is refused with `409`, which `nsop suite import --replace` resolves,
 and an invalid one with `400` and its problems.
 
+### Recover an invalid result
+
+When the `result.json` the harness wrote does not validate, as when it
+writes a number as a string, nsop stores a `failed` result without
+measurements and keeps the harness's file in it as
+`files/harness-result.json`. With `--data` and without `--out`, nsop also
+keeps the result directory and prints its path:
+
+```
+nsop the result is invalid:
+nsop queries[1].hot[0]: is a JSON string, want a number
+nsop result failed: 0 of 0 queries measured, invalid result.json: queries[1].hot[0]: is a JSON string, want a number; the harness's result.json is kept as files/harness-result.json
+nsop: the result directory is /tmp/nsop-result-2927666244; files/harness-result.json holds what the harness measured
+nsop: toy 07c99f0 on events 1k, 6ccec965df30, 2026-12-06: failed, 0 queries
+nsop: stored 20261206-events-toy-1k-b6c80842 in ./data
+```
+
+To make it a valid result without measuring again, fix the harness so the
+next run is right. Then, in the kept directory, fix
+`files/harness-result.json`, merge it into `result.json`, set the status the
+run reached, check the result and import it in place of the failed one. When
+the directory is gone, `nsop sync --result <id> <store> <dir>` copies the
+stored result to `<dir>/suites/<id>/`:
+
+```sh
+cd /tmp/nsop-result-2927666244
+jq -s '.[0] * .[1] | .status = "ok" | del(.failure)' result.json files/harness-result.json > result.new
+mv result.new result.json
+nsop suite check result.json
+nsop suite import --data <store> --replace .
+```
+
+`*` merges objects field by field, so the harness's measurements join what
+nsop recorded. A run that stopped before its last query is `partial`, with
+a `failure` that says why, instead of `ok`. `nsop suite check` names
+anything still invalid, and `--replace` deletes the failed result.
+
 ## Run a suite kept in another repository
 
 The harness and the texts of a suite can live outside the system's
@@ -525,9 +562,11 @@ the harness. nsop sets the others: `repository`, `suite`, `scale`, the rest
 of `system`, `revision`, `environment` unless the harness wrote it, `date`,
 `startedAt`, `finishedAt`, `status`, `source` and `log`. A value the harness
 writes for one of these is replaced, with a warning in the log. The result
-is then validated as any other; a result that does not validate is stored as
-`failed` with the validation error as its failure, so a run of hours is not
-lost to a typo.
+is then validated as any other. A result that does not validate is stored as
+`failed` with the validation error as its failure, and the `result.json`
+the harness wrote is kept as `files/harness-result.json` of that result, so
+a run of hours is not lost to a typo (see
+[Recover an invalid result](#recover-an-invalid-result)).
 
 ### result.json
 
@@ -815,7 +854,8 @@ Results live in `suites/` at the root of the store, next to `runs/` and
     suite.json      the suite as declared at the revision    (own results)
     log.txt         nsop's and the harness's log              (nsop suite run)
     original.json   the file as published                     (imports of ClickBench and JSONBench)
-    files/...       what the harness wrote: profiles, explain output
+    files/...       what the harness wrote: profiles, explain output;
+                    harness-result.json, the harness's result.json that did not validate
 ```
 
 A result ID is `<date>-<suite>-<system>-<scale>-<hash>`, the date without
@@ -863,7 +903,7 @@ is answered as missing, with a line in the server's log.
 |---|---|---|
 | `--repo`, `--ref` | As for `nsop run` | required |
 | `--suite`, `--scale` | Suite and scale keys of `nsop.yaml` | required |
-| `--data`, `--out` | Store to import into, result directory to write; at least one. Without `--out` the directory is temporary, and kept when the store refuses the result | |
+| `--data`, `--out` | Store to import into, result directory to write; at least one. Without `--out` the directory is temporary, and kept when the store refuses the result or the harness's `result.json` is invalid | |
 | `--queries` | Comma-separated query keys to run; only with `--out` and without `--data`, so the store holds whole suites | all |
 | `--binary` | A built binary of the revision, passed as `NSOP_BINARY` | none |
 | `--timeout` | Overrides the suite's `timeout` | the suite's, else 6h |

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"syscall"
 
@@ -25,7 +26,8 @@ func cmdSuiteRun(args []string) error {
 Run one suite of the repository's nsop.yaml at one scale for one revision
 and write the result directory. With --data the result is stored, also when
 it is partial or failed; without --out it is written to a temporary
-directory and removed. It exits 0 when the result is ok.
+directory, which is removed unless the store refuses the result or the
+harness's result.json is invalid. It exits 0 when the result is ok.
 
 `)
 		fs.PrintDefaults()
@@ -116,6 +118,12 @@ directory and removed. It exits 0 when the result is ok.
 	res, err := suiterun.Run(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("suite run: %w", err)
+	}
+	// What the harness measured of an invalid result stays on this machine
+	// too, to be made a valid result.
+	if _, err := os.Stat(filepath.Join(opts.Out, suiterun.HarnessResultFile)); err == nil && !keep {
+		keep = true
+		fmt.Fprintf(os.Stderr, "nsop: the result directory is %s; %s holds what the harness measured\n", opts.Out, suiterun.HarnessResultFile)
 	}
 	if st != nil {
 		a, err := suite.Add(st, opts.Out, replace)

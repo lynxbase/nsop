@@ -363,10 +363,17 @@ func (r *run) write() (*suite.Result, error) {
 	if err := os.WriteFile(logFile, r.log.Bytes(), 0o644); err != nil {
 		return nil, err
 	}
-	res := r.assemble()
-	if err := errors.Join(res.Validate(), suite.CheckDir(r.opts.Out, res)); err != nil {
+	res, err := r.assemble()
+	if err == nil {
+		err = errors.Join(res.Validate(), suite.CheckDir(r.opts.Out, res))
+	}
+	if err != nil {
 		r.log.Printf("nsop", "the result is invalid:\n%v", err)
-		res = r.failed("invalid result.json: " + strings.ReplaceAll(err.Error(), "\n", "; "))
+		why := "invalid result.json: " + strings.ReplaceAll(err.Error(), "\n", "; ")
+		if err := r.keepHarnessResult(); err != nil {
+			return nil, err
+		}
+		res = r.failed(why + "; the harness's result.json is kept as " + HarnessResultFile)
 	}
 	r.log.Printf("nsop", "result %s: %s", res.Status, summary(res))
 	if err := os.WriteFile(logFile, r.log.Bytes(), 0o644); err != nil {
@@ -380,6 +387,27 @@ func (r *run) write() (*suite.Result, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// HarnessResultFile is where the result directory of an invalid result
+// keeps the result.json the harness wrote, so that what it measured can be
+// recovered without measuring again.
+const HarnessResultFile = suite.FilesDir + "/harness-result.json"
+
+// keepHarnessResult copies the harness's result.json to HarnessResultFile.
+func (r *run) keepHarnessResult() error {
+	b, err := os.ReadFile(filepath.Join(r.out, store.ResultFile))
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(r.opts.Out, filepath.FromSlash(HarnessResultFile))
+	if _, err := os.Stat(dst); err == nil {
+		r.log.Printf("nsop", "replaced %s, which the harness wrote, with its result.json", HarnessResultFile)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
 }
 
 // copyFiles copies the regular files of files/ in the harness's output to
@@ -461,19 +489,19 @@ func (r *run) failed(why string) *suite.Result {
 }
 
 // assemble merges what the harness wrote into what nsop knows: the
-// harness reports measurements, nsop the identity of the result.
-func (r *run) assemble() *suite.Result {
+// harness reports measurements, nsop the identity of the result. The error
+// says why the harness's result.json is invalid.
+func (r *run) assemble() (*suite.Result, error) {
 	res := r.base()
 	b, err := os.ReadFile(filepath.Join(r.out, store.ResultFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return r.failed(cmpOr(r.stopped, r.exitText()) + "; the harness wrote no result.json")
+		return r.failed(cmpOr(r.stopped, r.exitText()) + "; the harness wrote no result.json"), nil
 	} else if err != nil {
-		return r.failed(err.Error())
+		return r.failed(err.Error()), nil
 	}
 	h, err := suite.DecodeResult(b)
 	if err != nil {
-		r.log.Printf("nsop", "the harness's result.json:\n%v", err)
-		return r.failed("invalid result.json: " + strings.ReplaceAll(err.Error(), "\n", "; "))
+		return nil, err
 	}
 	for name, set := range map[string]bool{
 		"repository": h.Repository != "", "suite": h.Suite != "", "scale": h.Scale != suite.Scale{},
@@ -506,7 +534,7 @@ func (r *run) assemble() *suite.Result {
 	byKey := make(map[string]suite.QueryResult)
 	for _, q := range h.Queries {
 		if !slices.Contains(r.queries, q.Key) {
-			return r.failed(fmt.Sprintf("invalid result.json: query %q was not asked for", q.Key))
+			return nil, fmt.Errorf("query %q was not asked for", q.Key)
 		}
 		byKey[q.Key] = q
 	}
@@ -539,7 +567,7 @@ func (r *run) assemble() *suite.Result {
 	default:
 		res.Status, res.Failure = suite.StatusFailed, why
 	}
-	return res
+	return res, nil
 }
 
 func (r *run) exitText() string {
