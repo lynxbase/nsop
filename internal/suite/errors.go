@@ -59,11 +59,28 @@ func decodeStrict(data []byte, v any) error {
 	if err := json.Unmarshal(data, v); err != nil {
 		var te *json.UnmarshalTypeError
 		if errors.As(err, &te) {
-			return &FieldError{Path: te.Field, Msg: fmt.Sprintf("is a JSON %s, want %s", te.Value, jsonKind(te.Type))}
+			return &FieldError{Path: indexPath(te.Field), Msg: fmt.Sprintf("is a JSON %s, want %s", te.Value, jsonKind(te.Type))}
 		}
 		return err
 	}
 	return nil
+}
+
+// indexPath writes the list indexes of a path of encoding/json,
+// "queries.0.cold", as the other paths have them: "queries[0].cold".
+func indexPath(p string) string {
+	var b strings.Builder
+	for i, seg := range strings.Split(p, ".") {
+		if _, err := strconv.Atoi(seg); err == nil && i > 0 {
+			b.WriteString("[" + seg + "]")
+			continue
+		}
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(seg)
+	}
+	return b.String()
 }
 
 // unknownFields walks a decoded JSON value along type t and records every

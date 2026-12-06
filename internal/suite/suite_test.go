@@ -188,6 +188,7 @@ func TestResultErrors(t *testing.T) {
 	for _, c := range []struct{ old, new, want string }{
 		{`"hot": [0.05]`, `"hot": [0.05], "colds": [1]`, "queries[0].colds: unknown field"},
 		{`"rows": 1000000`, `"rows": "many"`, "scale.rows: is a JSON string, want a whole number"},
+		{`"hot": [0.05]`, `"hot": [0.05, "x"]`, "queries[0].hot[1]: is a JSON string, want a number"},
 		{`"e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"`, `"e394d3a"`, `revision.commit: "e394d3a" is not a full lowercase commit hash`},
 		{`"hot": [0.05]`, `"hot": [-1]`, "queries[0].hot[0]: -1 is not a time in seconds"},
 		{`"cold": [0.1], "hot": [0.05]`, `"cold": [null]`, "queries[0]: no attempt succeeded and error is empty"},

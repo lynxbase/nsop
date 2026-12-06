@@ -78,7 +78,7 @@ func TestRun(t *testing.T) {
 		{mode: "fail", status: suite.StatusPartial, failure: "q2: out of memory", errors: []string{"", "not run", "not run"}},
 		{mode: "hang", status: suite.StatusPartial, failure: "stopped after 1s", errors: []string{"", "not run", "not run"}},
 		{mode: "hang", interrupt: true, status: suite.StatusPartial, failure: "interrupted", errors: []string{"", "not run", "not run"}},
-		{mode: "invalid", status: suite.StatusFailed, failure: "invalid result.json: queries.0.cold: is a JSON string, want a list"},
+		{mode: "invalid", status: suite.StatusFailed, failure: "invalid result.json: queries[0].cold: is a JSON string, want a list"},
 	} {
 		t.Setenv("MODE", c.mode)
 		ctx, cancel := context.WithCancel(context.Background())
