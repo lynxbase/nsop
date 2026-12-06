@@ -225,7 +225,10 @@ Systems are compared at one scale (the dataset's rows, `1000m`) on one machine (
 - [OpenAPI description](/api/v1/openapi.yaml): every endpoint, parameter and response field of `/api/v1`.
 - [Architecture](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md): store layout, refs and previous runs, statistics, API table, site routes.
 - [Product description](https://github.com/lynxbase/nsop/blob/main/docs/product.md): what each page of the site shows.
-- [README](https://github.com/lynxbase/nsop/blob/main/README.md): running benchmarks, serving, S3 stores, deployment.
+- [Install](https://github.com/lynxbase/nsop/blob/main/docs/install.md): the installer, release archives, the image.
+- [Run benchmarks](https://github.com/lynxbase/nsop/blob/main/docs/benchmarks.md): flags, bundles, uploads.
+- [Serve and deploy](https://github.com/lynxbase/nsop/blob/main/docs/server.md): the server, TLS, backups.
+- [S3 stores](https://github.com/lynxbase/nsop/blob/main/docs/s3.md): buckets, credentials, permissions.
 
 ## Optional
 

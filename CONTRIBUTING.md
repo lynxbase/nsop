@@ -12,6 +12,21 @@ mise run build      # bin/nsop with the web app
 mise run ci         # what continuous integration runs, short of the release builds
 ```
 
+```sh
+mise run test          # Go tests
+mise run test:web      # tests of the web app
+mise run test:install  # the installer against a download site on the disk
+mise run lint          # Go, web app, shell scripts, workflows and commit subjects
+mise run dev           # builds bin/nsop and serves ./data on :8080
+mise run web:dev       # web app with hot reload, proxies /api to :8080
+```
+
+Set `NSOP_API` to point the dev server at an API on another address. The
+Systems and Query screens appear once the store the API serves has suite
+results; `nsop suite import` adds some.
+[docs/architecture.md](docs/architecture.md#code-layout) says where the code
+of each part is.
+
 Branch off `main` as `<type>/<short-description>`. Commit subjects read
 `<type>: <subject>`, imperative and lowercase after the prefix, under 72
 characters, with one of the types feat, fix, perf, refactor, docs, test and
