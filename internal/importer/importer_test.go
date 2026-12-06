@@ -217,6 +217,34 @@ func TestImportArchiveRefusesTraversal(t *testing.T) {
 	}
 }
 
+func TestExtractRefusesCollidingEntries(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		entries []tar.Header
+	}{
+		{"a file twice", []tar.Header{{Name: "result.json", Typeflag: tar.TypeReg}, {Name: "result.json", Typeflag: tar.TypeReg}}},
+		{"a file below a file", []tar.Header{{Name: "files", Typeflag: tar.TypeReg}, {Name: "files/q1.txt", Typeflag: tar.TypeReg}}},
+		{"a directory over a file", []tar.Header{{Name: "files", Typeflag: tar.TypeReg}, {Name: "files/", Typeflag: tar.TypeDir}}},
+	} {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(zw)
+		for _, h := range c.entries {
+			h.Mode = 0o644
+			if err := tw.WriteHeader(&h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tw.Close()
+		zw.Close()
+		err := Extract(&buf, t.TempDir())
+		var invalid *InvalidBundleError
+		if !errors.As(err, &invalid) {
+			t.Errorf("%s: got %v, want an InvalidBundleError", c.name, err)
+		}
+	}
+}
+
 func TestImportReportsEveryProblem(t *testing.T) {
 	st, err := store.Open(context.Background(), t.TempDir())
 	if err != nil {

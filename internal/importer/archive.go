@@ -3,12 +3,15 @@ package importer
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/lynxbase/nsop/internal/store"
 )
@@ -85,20 +88,30 @@ func Extract(r io.Reader, dir string) error {
 		switch hdr.Typeflag {
 		case tar.TypeXGlobalHeader:
 		case tar.TypeDir:
-			if err := root.MkdirAll(name, 0o755); err != nil {
+			if err := root.MkdirAll(name, 0o755); collides(err) {
+				return invalid("archive entry %q: another entry has its name", hdr.Name)
+			} else if err != nil {
 				return err
 			}
 		case tar.TypeReg:
 			if size += hdr.Size; hdr.Size < 0 || size > MaxArchiveBytes {
 				return invalid("archive: content exceeds %d bytes", MaxArchiveBytes)
 			}
-			if err := extractFile(root, name, tr, hdr.Size); err != nil {
+			if err := extractFile(root, name, tr, hdr.Size); collides(err) {
+				return invalid("archive entry %q: another entry has its name or is its parent", hdr.Name)
+			} else if err != nil {
 				return fmt.Errorf("archive entry %q: %w", hdr.Name, err)
 			}
 		default:
 			return invalid("archive entry %q: links and special files are not allowed", hdr.Name)
 		}
 	}
+}
+
+// collides reports an error of writing an entry where an earlier entry
+// wrote a file or a directory of that name.
+func collides(err error) bool {
+	return errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 func extractFile(root *os.Root, name string, r io.Reader, size int64) error {
