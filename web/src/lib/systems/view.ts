@@ -95,6 +95,11 @@ const importFormats: Record<SuiteResult['source']['format'], string | null> = {
 	jsonbench: 'JSONBench'
 };
 
+/** A server error text as a sentence: "no result of …" becomes "No result of …." */
+export function sentence(s: string): string {
+	return s.charAt(0).toUpperCase() + s.slice(1) + (s.endsWith('.') ? '' : '.');
+}
+
 /** How an imported result came to the store: "imported from ClickBench, CC BY 4.0"; null for a result nsop ran. */
 export function importText(r: SuiteResult): string | null {
 	if (r.source.kind !== 'import') return null;

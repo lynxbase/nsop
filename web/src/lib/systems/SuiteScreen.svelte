@@ -29,6 +29,7 @@
 		qualityColor,
 		ratioColor,
 		ratioLegend,
+		sentence,
 		systemType,
 		type Metric
 	} from '#lib/systems/view.ts';
@@ -357,7 +358,7 @@
 	<EmptyState
 		title="No results of {suite.title} at {scaleKey}{machineParam ? ` on ${machineLabel}` : ''}"
 	>
-		{load.error instanceof Error ? load.error.message : ''}
+		{load.error instanceof Error ? sentence(load.error.message) : ''}
 		{#if machineParam || versionParam || secondParam}
 			<a
 				href={withParams(page.url, { machine: null, version: null, second: null })}

@@ -27,7 +27,7 @@
 	import FlameGraph from '#lib/profile/FlameGraph.svelte';
 	import TopTable from '#lib/profile/TopTable.svelte';
 	import ReleaseChart from '#lib/systems/ReleaseChart.svelte';
-	import { formatTime, formatTimeShort, ratioColor } from '#lib/systems/view.ts';
+	import { formatTime, formatTimeShort, ratioColor, sentence } from '#lib/systems/view.ts';
 	import { param, queryUrl, systemsUrl, withParams } from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -313,7 +313,7 @@
 			? ` on ${machineLabel}`
 			: ''}"
 	>
-		{load.error instanceof Error ? load.error.message : ''}
+		{load.error instanceof Error ? sentence(load.error.message) : ''}
 		<a href={queryUrl(suite.key, query.key, { repo: repo.repo })}>
 			Show the query at the suite's default scale
 		</a>.
