@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lynxbase/nsop/internal/model"
+	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/store"
 	"github.com/lynxbase/nsop/internal/suite"
 )
@@ -774,4 +776,46 @@ func (c *Catalog) ReadResultFile(r *SuiteResult, rel string) ([]byte, error) {
 		c.objects.add(key, b)
 	}
 	return b, err
+}
+
+// Result IDs hold the SHA-256 of result.json, so these keys stay valid
+// across reloads, unlike the keys of run profiles.
+type (
+	resultProfileKey struct{ id, file string }
+	resultTreeKey    struct {
+		id, file string
+		typ      profile.SampleType
+	}
+)
+
+// ResultProfile returns the pprof file of result r at path file in its
+// directory, parsed with module as the main module ("" when unknown).
+func (c *Catalog) ResultProfile(r *SuiteResult, file, module string) (*profile.Profile, error) {
+	v, err := c.profiles.get(resultProfileKey{r.ID, file}, func() (any, error) {
+		b, err := c.ReadResultFile(r, file)
+		if err != nil {
+			return nil, err
+		}
+		return profile.Parse(bytes.NewReader(b), module)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*profile.Profile), nil
+}
+
+// ResultTree returns the call tree of type t of a pprof file of result r
+// (see ResultProfile). The tree is shared: callers must not modify it.
+func (c *Catalog) ResultTree(r *SuiteResult, file, module string, t profile.SampleType) (*profile.Tree, error) {
+	v, err := c.profiles.get(resultTreeKey{r.ID, file, t}, func() (any, error) {
+		p, err := c.ResultProfile(r, file, module)
+		if err != nil {
+			return nil, err
+		}
+		return p.Tree(t)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*profile.Tree), nil
 }

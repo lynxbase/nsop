@@ -286,6 +286,7 @@ its repository's slug in `repo`.
 | `GET /api/v1/suites[?repo=]` | `SuitesResponse`: the repositories with suite results, their suites, scales, machines and queries |
 | `GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=` | `SuiteView`: the result that counts of every system at a scale and machine, scored and ranked |
 | `GET /api/v1/suites/{suite}/queries/{query}?repo=&scale=&machine=&version=` | `QueryView`: one query across systems and the own system's revisions |
+| `GET /api/v1/suites/{suite}/results/{id}/queries/{query}/profile?type=` | `QueryProfile`: the profile view of the pprof file the harness wrote for a query |
 | `GET /api/v1/suites/{suite}/results/{id}/{path}` | a file of a stored suite result, such as `result.json` or `files/q2.explain.txt` |
 | `POST /api/v1/suites/results` | stores a suite result directory (`application/gzip` tar) as [suites.md](suites.md#run-a-suite) describes; same token and limits |
 

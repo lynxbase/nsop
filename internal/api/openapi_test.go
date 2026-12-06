@@ -200,6 +200,9 @@ func TestOpenAPIResponses(t *testing.T) {
 
 	suites := suitesServer(t)
 	result := "/suites/jsonbench/results/" + exampleResultID
+	older := getJSON(t, suites, "/suites/jsonbench/queries/q2?version=26.12.1.106")
+	prof := strings.TrimPrefix(at(t, older, "insight.profile").(string), Prefix)
+	noProf := strings.Replace(prof, "/q2/", "/q1/", 1)
 	cases = append(cases,
 		apiCase{op: "listSuites", path: "/suites", status: 200, srv: suites},
 		apiCase{op: "listSuites", path: "/suites?repo=o%2Fm", status: 200, srv: suites},
@@ -216,6 +219,10 @@ func TestOpenAPIResponses(t *testing.T) {
 		apiCase{op: "downloadSuiteResultFile", path: result + "/log.txt", status: 200, srv: suites},
 		apiCase{op: "downloadSuiteResultFile", path: result + "/original.json", status: 404, srv: suites},
 		apiCase{op: "downloadSuiteResultFile", path: "/suites/clickbench/results/" + exampleResultID + "/result.json", status: 404, srv: suites},
+		apiCase{op: "getQueryProfile", path: prof, status: 200, srv: suites},
+		apiCase{op: "getQueryProfile", path: prof + "?type=alloc_space", status: 404, srv: suites},
+		apiCase{op: "getQueryProfile", path: prof + "?type=nope", status: 400, srv: suites, badRequest: true},
+		apiCase{op: "getQueryProfile", path: noProf, status: 404, srv: suites},
 		apiCase{op: "listRuns", path: "/runs", status: 200, srv: suites},
 		apiCase{op: "search", path: "/search?q=count", status: 200, srv: suites},
 		apiCase{op: "search", path: "/search?q=suite%3Ajsonbench+re%3A%22%5EJSON%22&scope=systems", status: 200, srv: suites},

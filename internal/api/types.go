@@ -380,6 +380,23 @@ type ProfileResponse struct {
 	Root *profile.Node `json:"root"`
 }
 
+// GET /api/v1/suites/{suite}/results/{id}/queries/{query}/profile
+
+type QueryProfile struct {
+	Result      string            `json:"result"`
+	Suite       string            `json:"suite"`
+	Query       string            `json:"query"`
+	Type        string            `json:"type"`
+	Unit        string            `json:"unit"`
+	Total       int64             `json:"total"`
+	DurationNs  *int64            `json:"durationNs"`
+	SampleHz    *int              `json:"sampleHz"`
+	File        string            `json:"file"`
+	DownloadURL string            `json:"downloadUrl"`
+	Functions   []ProfileFunction `json:"functions"`
+	Root        *profile.Node     `json:"root"`
+}
+
 type ProfileFunction struct {
 	Name     string      `json:"name"`
 	Short    string      `json:"short"`

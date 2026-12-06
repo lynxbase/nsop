@@ -211,6 +211,7 @@ func insight(r *catalog.SuiteResult, key string) *QueryInsight {
 			out.Explain = ptr(resultFilePath(r, f.Explain))
 		}
 		if f.Profile != "" {
+			out.Profile = ptr(Prefix + "/suites/" + url.PathEscape(r.Result.Suite) + "/results/" + r.ID + "/queries/" + url.PathEscape(key) + "/profile")
 			out.Pprof = ptr(resultFilePath(r, f.Profile))
 		}
 	}
@@ -463,4 +464,73 @@ func suiteFigures(rss []catalog.RunSuite) []SuiteFigure {
 		out = append(out, f)
 	}
 	return out
+}
+
+// queryProfile is the profile view of the pprof file the harness wrote for
+// one query of a result. The file holds what the harness profiled, usually
+// the CPU of the system's server while the query ran.
+func (s *Server) queryProfile(w http.ResponseWriter, r *http.Request) error {
+	snap := snapshot(r)
+	id, key := r.PathValue("id"), r.PathValue("query")
+	res := snap.SuiteResult(id)
+	if res == nil || res.Result.Suite != r.PathValue("suite") {
+		return notFound("no suite result %s of suite %s", id, r.PathValue("suite"))
+	}
+	t, err := sampleTypeParam(r)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(res.Queries, func(q suite.QueryResult) bool { return q.Key == key })
+	if i < 0 {
+		return notFound("result %s has no query %s", id, key)
+	}
+	files := res.Queries[i].Files
+	if files == nil || files.Profile == "" {
+		return notFound("query %s of result %s has no profile", key, id)
+	}
+	var module string
+	if res.Run != nil {
+		module = res.Run.Repo.Module
+	}
+	p, err := s.cat.ResultProfile(res, files.Profile, module)
+	if errors.Is(err, fs.ErrNotExist) {
+		return notFound("profile %s of result %s is missing", files.Profile, id)
+	}
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(p.Types(), t) {
+		return notFound("profile %s of result %s has no %s samples", files.Profile, id, t)
+	}
+	if unchanged(w, r) {
+		return nil
+	}
+	tree, err := s.cat.ResultTree(res, files.Profile, module, t)
+	if err != nil {
+		return err
+	}
+	resp := QueryProfile{
+		Result:      id,
+		Suite:       res.Result.Suite,
+		Query:       key,
+		Type:        string(t),
+		Unit:        t.Unit(),
+		Total:       tree.Total,
+		File:        files.Profile,
+		DownloadURL: resultFilePath(res, files.Profile),
+		Functions:   []ProfileFunction{},
+		Root:        tree.Root,
+	}
+	if tree.DurationNs > 0 {
+		resp.DurationNs = ptr(tree.DurationNs)
+	}
+	if tree.SampleHz > 0 {
+		resp.SampleHz = ptr(tree.SampleHz)
+	}
+	// The run of the result's revision, when the store has one, links
+	// functions to their source at that commit.
+	for i := range tree.Functions {
+		resp.Functions = append(resp.Functions, profileFunction(res.Run, &tree.Functions[i], false))
+	}
+	return writeJSON(w, r, resp)
 }

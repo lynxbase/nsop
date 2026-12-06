@@ -93,6 +93,7 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	get("/suites/{suite}", s.suiteView)
 	get("/suites/{suite}/queries/{query}", s.suiteQuery)
 	get("/suites/{suite}/results/{id}/{path...}", s.suiteResultFile)
+	get("/suites/{suite}/results/{id}/queries/{query}/profile", s.queryProfile)
 	route(http.MethodGet, "/openapi.yaml", staticFile("application/yaml", nsop.OpenAPI))
 	route(http.MethodPost, "/runs", s.handle(s.upload))
 	route(http.MethodPost, "/suites/results", s.handle(s.uploadResult))

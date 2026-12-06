@@ -20,6 +20,8 @@ func shortName(run *catalog.Run, name, file string) string {
 	return profile.SplitSymbol(name, file, run.Repo.Module).Short
 }
 
+// profileFunction links a function to its source at the commit of run;
+// without run, the function has no link.
 func profileFunction(run *catalog.Run, f *profile.Function, diff bool) ProfileFunction {
 	pf := ProfileFunction{
 		Name:   f.Name,
@@ -29,7 +31,7 @@ func profileFunction(run *catalog.Run, f *profile.Function, diff bool) ProfileFu
 		Flat:   f.Flat,
 		Cum:    f.Cum,
 	}
-	if f.File != "" {
+	if run != nil && f.File != "" {
 		pf.Link = sourceLink(run.Run, f.File, f.Line, 0)
 	}
 	if diff {

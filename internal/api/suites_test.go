@@ -43,16 +43,54 @@ func lynxdbRun(id, version, commit, env string, date int) map[string]string {
 	}
 }
 
+// olderResult writes the example LynxDB result as one of 26.12.1.106, a day
+// earlier, with a CPU profile of q2, and returns its directory.
+func olderResult(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	err := filepath.WalkDir(exampleResult, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(exampleResult, p)
+		if rel == "result.json" {
+			b = []byte(strings.NewReplacer(
+				"26.12.2.9", "26.12.1.106",
+				"e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", strings.Repeat("b", 40),
+				"2026-12-05", "2026-12-04",
+				`"explain": "files/q2.explain.txt"`, `"explain": "files/q2.explain.txt", "profile": "files/q2.cpu.pprof"`,
+			).Replace(string(b)))
+		}
+		out := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(out, b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "files", "q2.cpu.pprof"), testProfile(t, "cpu", "nanoseconds"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // suitesServer serves the store of testServer with the three example suite
 // results of lynxbase/lynxdb (LynxDB 26.12.2.9, ClickHouse 25.11 and
-// VictoriaLogs 1.38 on JSONBench 1000m), the release run that the LynxDB
-// result matches, a commit run of the same commit in another environment
-// and two releases without results.
+// VictoriaLogs 1.38 on JSONBench 1000m), the LynxDB result again as one of
+// 26.12.1.106 with a profile (olderResult), the release runs that the two
+// LynxDB results match, a commit run of 26.12.2.9's commit in another
+// environment and a release without results.
 func suitesServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	dir := filepath.Dir(exampleResult)
 	return resultsServer(t, "",
-		[]string{exampleResult, filepath.Join(dir, "clickhouse-25.11"), filepath.Join(dir, "victorialogs-1.38")},
+		[]string{exampleResult, olderResult(t), filepath.Join(dir, "clickhouse-25.11"), filepath.Join(dir, "victorialogs-1.38")},
 		lynxdbRun("l3", "26.12.2.9", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", exampleEnv, 5),
 		lynxdbRun("l2", "26.12.1.106", strings.Repeat("b", 40), exampleEnv, 4),
 		lynxdbRun("l1", "26.11.1.896", strings.Repeat("a", 40), `{"machineType":"c7a.4xlarge"}`, 3),
@@ -180,7 +218,7 @@ func TestRunSuiteFigures(t *testing.T) {
 	want := map[string]string{
 		"l3": "1000m ok ×1.80 2 of 3 on m6i.8xlarge",
 		"c1": "1000m other-environment on m6i.8xlarge",
-		"l2": "1000m not-run",
+		"l2": "1000m ok ×1.80 2 of 3 on m6i.8xlarge",
 		"l1": "1000m not-run",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -189,7 +227,7 @@ func TestRunSuiteFigures(t *testing.T) {
 	if f := figure(at(t, getJSON(t, srv, "/runs/c1?repo=lynxbase/lynxdb"), "suites.0")); f != want["c1"] {
 		t.Errorf("run detail of c1: %s", f)
 	}
-	if _, ok := getJSON(t, srv, "/runs/26.12.1.106?repo=lynxbase/lynxdb")["suites"]; ok {
+	if _, ok := getJSON(t, srv, "/runs/26.11.1.896?repo=lynxbase/lynxdb")["suites"]; ok {
 		t.Error("run detail without results has suites")
 	}
 
@@ -264,3 +302,23 @@ func TestSearchQueries(t *testing.T) {
 	}
 }
 
+func TestQueryProfile(t *testing.T) {
+	srv := suitesServer(t)
+	if p := at(t, getJSON(t, srv, "/suites/jsonbench/queries/q2"), "insight.profile"); p != nil {
+		t.Errorf("26.12.2.9 has a profile of q2: %v", p)
+	}
+	q := getJSON(t, srv, "/suites/jsonbench/queries/q2?version=26.12.1.106")
+	p := strings.TrimPrefix(at(t, q, "insight.profile").(string), Prefix)
+	v := getJSON(t, srv, p)
+	if v["type"] != "cpu" || v["total"] != float64(40_000_000) || at(t, v, "functions.0.name") != "example.com/m/pkg/a.match" {
+		t.Errorf("profile %v %v %v", v["type"], v["total"], at(t, v, "functions.0.name"))
+	}
+	resp, err := http.Get(srv.URL + v["downloadUrl"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/octet-stream" {
+		t.Errorf("GET %s: %s %s", v["downloadUrl"], resp.Status, resp.Header.Get("Content-Type"))
+	}
+}

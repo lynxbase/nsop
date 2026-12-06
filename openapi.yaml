@@ -2625,6 +2625,59 @@ paths:
           description: The suite has no result of that ID, or the result no such file.
         '500':
           $ref: '#/components/responses/InternalError'
+  /suites/{suite}/results/{id}/queries/{query}/profile:
+    get:
+      operationId: getQueryProfile
+      tags: [Suites, Profiles]
+      summary: Get the profile view of a query of a suite result
+      description: |
+        The call tree and function table of the pprof file the harness wrote
+        for one query of an own result (`queries[].files.profile` of
+        `result.json`, docs/suites.md), as `getProfile` returns them for a
+        benchmark. The file holds what the harness profiled while the query
+        ran, usually the CPU time of the system's server. `QueryInsight.profile`
+        gives this path. Functions link to their source at the result's commit
+        when the store has a run of that commit; otherwise `link` is null.
+      parameters:
+        - $ref: '#/components/parameters/Suite'
+        - name: id
+          in: path
+          required: true
+          description: The result's ID (`SuiteResult.id`).
+          schema:
+            type: string
+          example: 20261205-jsonbench-lynxdb-1000m-fc37cc5e
+        - name: query
+          in: path
+          required: true
+          description: Query key.
+          schema:
+            type: string
+          example: q2
+        - $ref: '#/components/parameters/SampleType'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The profile view.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryProfile'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`type` is not a sample type.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The suite has no result of that ID, the result no such query, the query no profile, or the profile no samples of `type`.
+        '500':
+          $ref: '#/components/responses/InternalError'
   /suites/results:
     post:
       operationId: uploadSuiteResult
@@ -4233,6 +4286,47 @@ components:
             $ref: '#/components/schemas/ProfileFunction'
         root:
           $ref: '#/components/schemas/FlameNode'
+    QueryProfile:
+      type: object
+      description: The profile view of a query of a suite result.
+      required: [result, suite, query, type, unit, total, durationNs, sampleHz, file, downloadUrl, functions, root]
+      properties:
+        result:
+          type: string
+          description: The result's ID.
+        suite:
+          type: string
+        query:
+          type: string
+        type:
+          $ref: '#/components/schemas/ProfileType'
+        unit:
+          type: string
+          description: Unit of every value of the view.
+          enum: [nanoseconds, bytes, count]
+        total:
+          type: integer
+          description: Sum of all samples, in `unit`.
+        durationNs:
+          type: [integer, 'null']
+          description: Wall time the profile covers, in nanoseconds; null when the file does not say.
+        sampleHz:
+          type: [integer, 'null']
+          description: Sampling rate of a `cpu` profile in Hz; null for other types.
+        file:
+          type: string
+          description: The profile's path in the result directory.
+          examples: [files/q2.cpu.pprof]
+        downloadUrl:
+          type: string
+          description: Path of the pprof file (`downloadSuiteResultFile`), from the server root.
+        functions:
+          type: array
+          description: Every function of the view, sorted by `flat` largest first. `FlameNode.f` indexes this array.
+          items:
+            $ref: '#/components/schemas/ProfileFunction'
+        root:
+          $ref: '#/components/schemas/FlameNode'
     ProfileFunction:
       type: object
       description: One function of a profile with its values in the profile's unit.
@@ -5601,7 +5695,7 @@ components:
           description: Path of the explain text, starting with /api/v1; null without one.
         profile:
           type: [string, 'null']
-          description: Path of the profile view of the query; null without a profile.
+          description: Path of the profile view of the query (`getQueryProfile`), starting with /api/v1; null without a profile.
         pprof:
           type: [string, 'null']
           description: Path of the pprof file, starting with /api/v1; null without one.

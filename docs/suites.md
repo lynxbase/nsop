@@ -1092,6 +1092,27 @@ export interface QueryInsight {
 	pprof: string | null;
 }
 
+// GET /api/v1/suites/{suite}/results/{id}/queries/{query}/profile?type=
+// The view QueryInsight.profile names, as GET /api/v1/runs/{ref}/profile gives it for a benchmark.
+
+export interface QueryProfile {
+	result: string;
+	suite: string;
+	query: string;
+	type: ProfileType;
+	/** "nanoseconds", "bytes" or "count". */
+	unit: string;
+	total: number;
+	durationNs: number | null;
+	sampleHz: number | null;
+	/** The profile's path in the result directory. */
+	file: string;
+	/** Path of the pprof file, starting with /api/v1. */
+	downloadUrl: string;
+	functions: ProfileFunction[];
+	root: FlameNode;
+}
+
 // GET /api/v1/suites/{suite}/results/{id}/{path}: a file of a result directory, such as result.json,
 // original.json, log.txt or files/q2.explain.txt.
 // POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
@@ -1202,18 +1223,18 @@ Releases screens draw from today:
 | `QueryRun.memoryBytes` | `values.memory`, a measure the suite declares |
 | `Stage.label`, `pct` | `stages[].label`, `seconds` against the best hot attempt |
 | `QueryInsight.explain` | `files.explain` |
-| `QueryInsight.profile` | `files.profile`, shown through the profile service in step 7 |
+| `QueryInsight.profile` | `files.profile`, through the profile view `QueryProfile` |
 | `SuiteSummary` | Dropped: scores are computed from results |
 | `SuiteScore` of the Releases page | `SuiteFigure` |
 | `SystemHit` of search | `QueryHit` |
 
-Two parts of the Query screen depend on what a harness writes. The stage bar
-and the explain text are in the first version that serves suites (step 5),
-and are hidden for a result without them. The CPU profile needs the profile
-service to read a suite's pprof files, which comes in step 7; until then the
-Query screen leaves out the profile block and links the `.pprof` file. The
-fixture's explain texts and profiles are illustrations and go away with the
-fixture.
+Two parts of the Query screen depend on what a harness writes: the stage
+bar, the explain text and the CPU profile are hidden for a result without
+them. The server reads a query's pprof file with `internal/profile`, as it
+does a benchmark's, and serves its call tree and functions at
+`QueryInsight.profile`; functions link to their source when the store has a
+run of the result's commit. The fixture's explain texts and profiles are
+illustrations and go away with the fixture.
 
 ### Versioning and compatibility
 
@@ -1271,9 +1292,9 @@ Each step ships on its own and leaves the site working.
    `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,
    `docs/architecture.md` (routes), `docs/product.md`.
 7. Query profiles. The profile view of a query's pprof through
-   `internal/profile`, and the profile block of the Query screen. Files:
-   `internal/api/suites.go`, `internal/api/profile.go`,
-   `web/src/routes/systems/[suite]/[query]/`.
+   `internal/profile` (served), and the profile block of the Query screen.
+   Files: `internal/api/suiteview.go`, `internal/api/profile.go`,
+   `internal/catalog/suites.go`, `web/src/routes/systems/[suite]/[query]/`.
 
 ## Open questions
 

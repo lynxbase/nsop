@@ -804,6 +804,27 @@ export interface QueryInsight {
 	pprof: string | null;
 }
 
+// GET /api/v1/suites/{suite}/results/{id}/queries/{query}/profile?type=
+// The view QueryInsight.profile names, as GET /api/v1/runs/{ref}/profile gives it for a benchmark.
+
+export interface QueryProfile {
+	result: string;
+	suite: string;
+	query: string;
+	type: ProfileType;
+	/** "nanoseconds", "bytes" or "count". */
+	unit: string;
+	total: number;
+	durationNs: number | null;
+	sampleHz: number | null;
+	/** The profile's path in the result directory. */
+	file: string;
+	/** Path of the pprof file, starting with /api/v1. */
+	downloadUrl: string;
+	functions: ProfileFunction[];
+	root: FlameNode;
+}
+
 // GET /api/v1/suites/{suite}/results/{id}/{path}: a file of a result directory, such as result.json,
 // original.json, log.txt or files/q2.explain.txt.
 // POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
