@@ -192,14 +192,28 @@ export function compareUrl(p: {
 	return withQuery('/compare', { repo: repoParam(repo), ...rest });
 }
 
-/** Systems: one suite, or the default suite without one. Parameters: scale, system, type, machine, metric, lynxdb, second. */
-export function systemsUrl(suite?: string, p?: ParamUpdates): string {
-	return withQuery(suite ? `/systems/${encodeSegment(suite)}` : '/systems', p);
+let severalSuiteRepositories = false;
+
+/** Sets how many repositories have suite results: the Systems and Query URLs carry repo only with more than one. */
+export function setSuiteRepositoryCount(n: number) {
+	severalSuiteRepositories = n > 1;
 }
 
-/** Query: one query of a suite. Parameters: scale, machine, lang. */
-export function queryUrl(suite: string, query: string, p?: ParamUpdates): string {
-	return withQuery(`/systems/${encodeSegment(suite)}/${encodeSegment(query)}`, p);
+/**
+ * Systems: one suite, or the default suite without one. Parameters: repo,
+ * scale, machine, systems, types, metric, version, second.
+ */
+export function systemsUrl(suite?: string, p: ParamUpdates = {}): string {
+	return withQuery(suite ? `/systems/${encodeSegment(suite)}` : '/systems', suiteParams(p));
+}
+
+/** Query: one query of a suite. Parameters: repo, scale, machine, lang. */
+export function queryUrl(suite: string, query: string, p: ParamUpdates = {}): string {
+	return withQuery(`/systems/${encodeSegment(suite)}/${encodeSegment(query)}`, suiteParams(p));
+}
+
+function suiteParams(p: ParamUpdates): ParamUpdates {
+	return { ...p, repo: severalSuiteRepositories ? p.repo : undefined };
 }
 
 /** Full search results. Parameters: q, scope, in, repo (one repository to search in). */

@@ -4,7 +4,7 @@
 	system).
 -->
 <script lang="ts">
-	import { niceTicks } from './compute.ts';
+	import { niceTicks } from './view.ts';
 
 	interface Props {
 		points: { label: string; value: number }[];

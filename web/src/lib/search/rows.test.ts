@@ -39,7 +39,7 @@ function response(pkgs: string[]): SearchResponse {
 describe('benchmark hits', () => {
 	it('name the root package by its repository alone, or as (root)', () => {
 		const details = (several: boolean) =>
-			searchGroups(response(['.', 'internal/radix']), null, several)[0].rows.map((r) => r.detail);
+			searchGroups(response(['.', 'internal/radix']), several)[0].rows.map((r) => r.detail);
 		expect(details(true)).toEqual([
 			'OrlovEvgeny/go-mcache',
 			'OrlovEvgeny/go-mcache · internal/radix'
@@ -70,7 +70,7 @@ describe('commit hits', () => {
 					repo: run.repo
 				}
 			];
-			return searchGroups(res, null)[2].rows[0];
+			return searchGroups(res)[2].rows[0];
 		};
 		const linked = row('https://github.com/OrlovEvgeny/go-mcache/commit/' + run.commit);
 		expect(linked.href).toBe('https://github.com/OrlovEvgeny/go-mcache/commit/' + run.commit);

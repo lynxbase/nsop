@@ -1,90 +1,134 @@
+<!--
+	The Systems screen: one suite of one repository at one scale and machine.
+	The server ranks the results with the filters that change the baseline
+	(systems, types, the own version and the second row) as request
+	parameters; the metric only reorders the rows it sent.
+-->
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { ApiError, getSuiteView } from '#lib/api/client.ts';
+	import type {
+		RankedResult,
+		SuiteInfo,
+		SuiteRepository,
+		SuiteResult,
+		SuiteView
+	} from '#lib/api/types.ts';
 	import { formatBytes, formatRatio } from '#lib/format.ts';
+	import MultiToggle from '#lib/systems/MultiToggle.svelte';
 	import {
 		barWidths,
 		datasetText,
-		defaultFilters,
 		formatQuality,
 		formatTime,
+		importText,
 		machineText,
 		metrics,
 		qualityColor,
 		ratioColor,
 		ratioLegend,
-		suiteView,
 		systemType,
-		typeFilters,
-		type Metric,
-		type SuiteFilters
-	} from '#lib/systems/compute.ts';
-	import {
-		defaultMachine,
-		defaultScale,
-		machines,
-		repo,
-		scales,
-		suites,
-		summaries,
-		systems
-	} from '#lib/systems/fixture.ts';
-	import MultiToggle from '#lib/systems/MultiToggle.svelte';
-	import {
-		param,
-		queryUrl,
-		releasesUrl,
-		releaseUrl,
-		setParams,
-		systemsUrl,
-		withParams
-	} from '#lib/url.ts';
+		type Metric
+	} from '#lib/systems/view.ts';
+	import { param, queryUrl, releaseUrl, setParams, systemsUrl, withParams } from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import SectionHeading from '#lib/ui/SectionHeading.svelte';
 	import Select from '#lib/ui/Select.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
 	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
-	import type { Suite } from './types.ts';
 
-	let { suite }: { suite: Suite } = $props();
+	interface Props {
+		/** Every repository with suite results, for the repository select. */
+		repos: SuiteRepository[];
+		repo: SuiteRepository;
+		suite: SuiteInfo;
+	}
 
-	const filters: SuiteFilters = $derived.by(() => {
-		const url = page.url;
-		const systemKeys = systems.map((s) => s.key);
-		const typeKeys = typeFilters.map((t) => t.key as string);
-		return {
-			scale: param.oneOf(
-				url,
-				'scale',
-				scales.map((s) => s.key),
-				defaultScale
-			),
-			machine: param.oneOf(
-				url,
-				'machine',
-				machines.map((m) => m.key),
-				defaultMachine
-			),
-			systems: param.list(url, 'system').filter((k) => systemKeys.includes(k)),
-			types: param.list(url, 'type').filter((k) => typeKeys.includes(k)),
-			metric: param.oneOf(
-				url,
-				'metric',
-				metrics.map((m) => m.key),
-				defaultFilters.metric
-			),
-			lynxdb: param.string(url, 'lynxdb') || null,
-			second: param.string(url, 'second') || null
+	let { repos, repo, suite }: Props = $props();
+
+	// --- URL state and the request ----------------------------------------------------
+
+	const scaleParam = $derived(param.string(page.url, 'scale') || null);
+	const machineParam = $derived(param.string(page.url, 'machine') || null);
+	const systemsParam = $derived(param.list(page.url, 'systems'));
+	const typesParam = $derived(param.list(page.url, 'types'));
+	const versionParam = $derived(param.string(page.url, 'version') || null);
+	const secondParam = $derived(param.string(page.url, 'second') || null);
+	const metric = $derived(
+		param.oneOf(
+			page.url,
+			'metric',
+			metrics.map((m) => m.key),
+			'combined'
+		)
+	);
+
+	type Load =
+		| { state: 'loading'; view: SuiteView | null }
+		| { state: 'ok'; view: SuiteView }
+		| { state: 'error'; error: unknown; view: null };
+
+	let load = $state.raw<Load>({ state: 'loading', view: null });
+	let retries = $state(0);
+
+	$effect(() => {
+		const ac = new AbortController();
+		const q = {
+			repo: repo.repo,
+			scale: scaleParam,
+			machine: machineParam,
+			systems: systemsParam,
+			types: typesParam,
+			version: versionParam,
+			second: secondParam
 		};
+		const fresh = retries > 0;
+		// The ranking on screen stays until the next one arrives.
+		load = { state: 'loading', view: untrack(() => load.view) };
+		getSuiteView(suite.key, q, { signal: ac.signal, fresh }).then(
+			(view) => (load = { state: 'ok', view }),
+			(error) => {
+				if (!ac.signal.aborted) load = { state: 'error', error, view: null };
+			}
+		);
+		return () => ac.abort();
 	});
-	const view = $derived(suiteView(suite, filters));
-	const metric = $derived(filters.metric);
+
+	const view = $derived(load.view);
+	const notFound = $derived(
+		load.state === 'error' && load.error instanceof ApiError && load.error.status === 404
+	);
+
+	// --- what the view shows ---------------------------------------------------------
+
+	const scaleKey = $derived(view?.scale.key ?? scaleParam ?? suite.defaultScale);
+	const machineKey = $derived(view?.machine.key ?? machineParam ?? '');
+	const machineLabel = $derived(
+		suite.machines.find((m) => m.key === machineKey)?.label ?? machineKey
+	);
+	const own = $derived(repo.system);
+
+	/** A row's score in the metric; null sorts last, for a result without that figure. */
+	const scoreOf = (r: RankedResult) => r.scores[metric];
+	const ranked = $derived.by(() => {
+		if (!view) return [];
+		return [...view.ranked].sort((a, b) => {
+			const x = scoreOf(a);
+			const y = scoreOf(b);
+			if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+			return x - y;
+		});
+	});
+	const barMax = $derived(Math.max(0, ...ranked.map((r) => scoreOf(r) ?? 0)) * 1.08);
 	const queries = $derived(suite.queries);
 	const queryRange = $derived(
 		queries.length > 0 ? `${queries[0].label}–${queries[queries.length - 1].label}` : ''
 	);
-	const machineKey = $derived(filters.machine);
 
 	const barTitle = $derived(
 		(
@@ -100,50 +144,78 @@
 	const timesShown = $derived(metric === 'cold' ? 'cold' : 'hot');
 
 	const title = $derived.by(() => {
-		const parts = [datasetText(suite, filters.scale)];
-		parts.push(view.systemCount > 0 ? `${view.systemCount} systems` : 'no runs yet');
-		parts.push(machineText(machineKey));
-		return parts.filter((p) => p !== null).join(' · ');
+		if (!view) return '';
+		const count = view.systems.length;
+		return [
+			datasetText(suite, view.scale),
+			count > 0 ? `${count} ${count === 1 ? 'system' : 'systems'}` : null,
+			machineText(view.machine)
+		]
+			.filter((p) => p !== null)
+			.join(' · ');
 	});
+
+	/** Tags of the systems at the scale and machine, for the Type filter. */
+	const tags = $derived(
+		[...new Set(view?.systems.flatMap((s) => s.tags) ?? [])].sort((a, b) =>
+			a.localeCompare(b, 'en', { sensitivity: 'base' })
+		)
+	);
+	const nameOf = (key: string) => view?.systems.find((s) => s.key === key)?.name ?? key;
+	const systemOf = (key: string) => view?.systems.find((s) => s.key === key) ?? null;
+	const isOwn = (r: SuiteResult) => r.revision !== null;
 
 	/** The system row under the pointer, highlighted in the bars, the matrix and the runs. */
 	let hovered: string | null = $state(null);
+	const rowId = (r: RankedResult) => r.result.id + (r.second ? '#second' : '');
 
-	// Keeps scale and machine on the links to the Query screen.
-	const queryParams = $derived({
-		scale: filters.scale === defaultScale ? null : filters.scale,
-		machine: filters.machine === defaultMachine ? null : filters.machine
-	});
+	// Keeps the repository, scale and machine on the links to the Query screen.
+	const queryParams = $derived({ repo: repo.repo, scale: scaleParam, machine: machineParam });
 
-	function rowName(r: { system: { key: string; name: string }; run: { version: string | null } }) {
-		return r.system.key === 'lynxdb' && view.second !== null
-			? `${r.system.name} ${r.run.version}`
-			: r.system.name;
+	function rowName(r: RankedResult) {
+		const name = nameOf(r.result.system);
+		return isOwn(r.result) && view?.second !== null ? `${name} ${r.result.version}` : name;
 	}
 
 	function download() {
-		const body = JSON.stringify(view.all, null, '\t');
+		if (!view) return;
 		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
-		a.download = `${suite.key}_${filters.scale}_${filters.machine}.json`;
+		a.href = URL.createObjectURL(
+			new Blob([JSON.stringify(view, null, '\t')], { type: 'application/json' })
+		);
+		a.download = `${suite.key}_${view.scale.key}_${view.machine.key}.json`;
 		a.click();
 		URL.revokeObjectURL(a.href);
 	}
 
-	const filtered = $derived(filters.systems.length > 0 || filters.types.length > 0);
+	/** The other repository's Systems screen: the same suite when it has one, else its first. */
+	function pickRepository(r: SuiteRepository) {
+		const key = r.suites.some((s) => s.key === suite.key) ? suite.key : r.suites[0]?.key;
+		goto(systemsUrl(key, { repo: r.repo }));
+	}
+
+	/** Whether a cell of the matrix shows a penalty, for the legend. */
+	const hasPenalty = $derived(
+		ranked.some((r) => [r.load, r.storage, ...Object.values(r[timesShown])].some((c) => c?.penalty))
+	);
+
+	const filtered = $derived(systemsParam.length > 0 || typesParam.length > 0);
+	const ownScripts = $derived(
+		view?.ranked.find((r) => isOwn(r.result) && !r.second)?.result.source.scripts ?? null
+	);
 </script>
 
-<svelte:head><title>{suite.label} · nsop</title></svelte:head>
+<svelte:head><title>{suite.title} · nsop</title></svelte:head>
 
-<TitleRow kind="Suite" subject={suite.label} {title}>
+<TitleRow kind="Suite" subject={suite.title} {title}>
 	{#snippet actions()}
 		{#if suite.methodology}<a class="btn" href={suite.methodology}>Read the methodology</a>{/if}
-		<a class="btn" href="https://github.com/lynxbase/ClickBench">Reproduce the runs</a>
+		{#if ownScripts}<a class="btn" href={ownScripts}>Reproduce the runs</a>{/if}
 		<button
 			type="button"
 			class="btn"
-			disabled={view.all.length === 0}
-			title={view.all.length === 0 ? 'No results at this scale and machine yet' : undefined}
+			disabled={!view || view.ranked.length + view.failed.length === 0}
+			title={!view ? 'No results at this scale and machine' : undefined}
 			onclick={download}
 		>
 			Download all results
@@ -153,52 +225,77 @@
 <Tabs
 	label="Suite"
 	active={suite.key}
-	tabs={suites.map((s) => ({
+	tabs={repo.suites.map((s) => ({
 		key: s.key,
-		label: s.label,
-		href: systemsUrl(s.key, Object.fromEntries(page.url.searchParams))
+		label: s.title,
+		href: systemsUrl(s.key, { repo: repo.repo })
 	}))}
 />
 
 <div class="filters">
+	{#if repos.length > 1}
+		<div class="frow">
+			<span class="flabel">Repository</span>
+			<span>
+				<Select
+					items={repos}
+					key={(r) => r.repo}
+					value={repo.repo}
+					label="Repository"
+					width={280}
+					onselect={pickRepository}
+				>
+					{#snippet button()}{repo.repo}{/snippet}
+					{#snippet row(r, { selected })}<span class="m" style:font-weight={selected ? 500 : 400}>
+							{r.repo}
+						</span>{/snippet}
+				</Select>
+			</span>
+		</div>
+	{/if}
 	<div class="frow">
 		<span class="flabel">Scale</span>
 		<ToggleGroup
 			wrap
 			label="Scale"
 			param="scale"
-			defaultValue={defaultScale}
-			value={filters.scale}
-			options={scales.map((s) => ({ value: s.key, label: s.key }))}
+			defaultValue={suite.defaultScale}
+			value={scaleKey}
+			options={suite.scales.map((s) => ({ value: s.key, label: s.key }))}
 		/>
 	</div>
-	<div class="frow">
-		<span class="flabel">System</span>
-		<MultiToggle
-			label="System"
-			param="system"
-			value={filters.systems}
-			options={systems.map((s) => ({ value: s.key, label: s.name }))}
-		/>
-	</div>
-	<div class="frow">
-		<span class="flabel">Type</span>
-		<MultiToggle
-			label="Type"
-			param="type"
-			value={filters.types}
-			options={typeFilters.map((t) => ({ value: t.key, label: t.label }))}
-		/>
-	</div>
+	{#if view && view.systems.length > 0}
+		<div class="frow">
+			<span class="flabel">System</span>
+			<MultiToggle
+				label="System"
+				param="systems"
+				value={systemsParam}
+				options={view.systems.map((s) => ({ value: s.key, label: s.name }))}
+			/>
+		</div>
+		<div class="frow">
+			<span class="flabel">Type</span>
+			<MultiToggle
+				label="Type"
+				param="types"
+				value={typesParam}
+				options={tags.map((t) => ({ value: t, label: t }))}
+			/>
+		</div>
+	{/if}
 	<div class="frow">
 		<span class="flabel">Machine</span>
 		<ToggleGroup
 			wrap
 			label="Machine"
-			param="machine"
-			defaultValue={defaultMachine}
-			value={filters.machine}
-			options={machines.map((m) => ({ value: m.key, label: m.key }))}
+			value={machineKey}
+			options={suite.machines.map((m) => ({
+				value: m.key,
+				label: m.label,
+				href: withParams(page.url, { machine: m.key }),
+				keep: true
+			}))}
 		/>
 	</div>
 	<div class="frow">
@@ -211,33 +308,34 @@
 			options={metrics.map((m) => ({ value: m.key, label: m.label }))}
 		/>
 	</div>
-	{#if view.lynxdb !== null}
+	{#if view && view.version !== null}
+		{@const versions = view.versions}
 		<div class="frow">
-			<span class="flabel">LynxDB</span>
+			<span class="flabel">{own?.name ?? 'Version'}</span>
 			<div class="versions">
 				<Select
-					items={view.versions}
-					key={(v) => v}
-					value={view.lynxdb}
-					label="LynxDB version"
+					items={versions}
+					key={(v) => v.ref}
+					value={view.version}
+					label="{own?.name ?? 'Own'} version"
 					width={200}
 					onselect={(v) =>
 						setParams({
-							lynxdb: v === view.versions[0] ? null : v,
-							second: v === view.second ? null : view.second
+							version: v.ref === versions[0]?.ref ? null : v.ref,
+							second: v.ref === view.second ? null : view.second
 						})}
 				>
-					{#snippet button()}{view.lynxdb}{/snippet}
+					{#snippet button()}{view.version}{/snippet}
 					{#snippet row(v, { selected })}<span class="m" style:font-weight={selected ? 500 : 400}>
-							{v}
+							{v.ref}
 						</span>{/snippet}
 				</Select>
 				<span class="note">and show</span>
 				<Select
-					items={['', ...view.versions.filter((v) => v !== view.lynxdb)]}
+					items={['', ...versions.map((v) => v.ref).filter((v) => v !== view.version)]}
 					key={(v) => v || 'none'}
 					value={view.second ?? ''}
-					label="Second LynxDB version"
+					label="Second {own?.name ?? 'own'} version"
 					width={200}
 					onselect={(v) => setParams({ second: v || null })}
 				>
@@ -255,34 +353,40 @@
 	{/if}
 </div>
 
-{#if view.ranked.length === 0 && view.pending.length === 0}
-	{#if filtered && view.all.length > 0}
+{#if load.state === 'error' && notFound}
+	<EmptyState
+		title="No results of {suite.title} at {scaleKey}{machineParam ? ` on ${machineLabel}` : ''}"
+	>
+		{load.error instanceof Error ? load.error.message : ''}
+		{#if machineParam || versionParam || secondParam}
+			<a
+				href={withParams(page.url, { machine: null, version: null, second: null })}
+				data-sveltekit-reset="false"
+			>
+				Show {scaleKey} on the machine of its newest result
+			</a>, or
+		{/if}
+		<a href={systemsUrl(suite.key, { repo: repo.repo })}>the suite at its default scale</a>.
+	</EmptyState>
+{:else if load.state === 'error'}
+	<ErrorState error={load.error} what="the results of {suite.title}" onretry={() => retries++} />
+{:else if !view}
+	<div class="pending"></div>
+{:else if view.ranked.length === 0 && view.failed.length === 0}
+	{#if filtered}
 		<EmptyState title="No system matches the filters">
 			Pick other systems or types, or <a
-				href={withParams(page.url, { system: null, type: null })}
+				href={withParams(page.url, { systems: null, types: null })}
 				data-sveltekit-reset="false"
 			>
 				show all systems
 			</a>.
 		</EmptyState>
-	{:else if suite.queries.length === 0 && summaries.some((s) => s.suite === suite.key)}
-		<EmptyState title="No per-query results of {suite.label} yet">
-			{suite.label} summary scores are shown on the <a href={releasesUrl()}>Releases screen</a>; the
-			per-query results are not published here yet.
-		</EmptyState>
-	{:else if suite.queries.length === 0}
-		<EmptyState title="No runs of {suite.label} yet">
-			Once the systems runner has run {suite.label}, its bars, the comparison of every query and the
-			table of runs appear here.
-		</EmptyState>
 	{:else}
-		<EmptyState title="No runs of {suite.label} at {filters.scale} on {filters.machine} yet">
-			Runs at this scale and machine will appear here; {suite.label} has results at
-			<a href={systemsUrl(suite.key)}>{defaultScale} on {defaultMachine}</a>.
-		</EmptyState>
+		<EmptyState title="No results of {suite.title} at {scaleKey} on {machineLabel}" />
 	{/if}
 {:else}
-	<div class="bars">
+	<div class="bars" class:stale={load.state === 'loading'}>
 		<div class="bgrid bhead">
 			<span class="bname">System and machine</span><span class="btitle">{barTitle}</span><span
 				class="brun"
@@ -290,56 +394,64 @@
 				Run
 			</span><span class="bscore">Score</span>
 		</div>
-		{#each view.ranked as r (r.id)}
-			{@const [w1, w10, w100] = barWidths(r.scores[metric], view.barMax)}
+		{#each ranked as r (rowId(r))}
+			{@const score = scoreOf(r)}
+			{@const [w1, w10, w100] = barWidths(score ?? 0, barMax)}
+			{@const id = rowId(r)}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="bgrid brow"
-				class:lx={r.system.key === 'lynxdb' && !r.second}
-				class:hl={hovered === r.id}
-				onmouseenter={() => (hovered = r.id)}
+				class:lx={isOwn(r.result) && !r.second}
+				class:hl={hovered === id}
+				onmouseenter={() => (hovered = id)}
 				onmouseleave={() => (hovered = null)}
 			>
 				<div class="bname">
-					<span style:font-weight={r.system.key === 'lynxdb' ? 500 : 400}>{rowName(r)}</span>
-					<span class="muted">({machineKey})</span>
+					<span style:font-weight={isOwn(r.result) ? 500 : 400}>{rowName(r)}</span>
+					<span class="muted">({machineLabel})</span>
 				</div>
-				<div class="track" role="img" aria-label="{formatRatio(r.scores[metric])} of the best">
-					<div style:width="{w100}%" style:background="#d2e3fc"></div>
-					<div style:width="{w10}%" style:background="#8ab4f8"></div>
-					<div style:width="{w1}%" style:background="#1a4fa0"></div>
-				</div>
-				<span class="m muted brun">{r.run.date}</span><span class="m bscore">
-					{formatRatio(r.scores[metric])}
-				</span>
+				{#if score === null}
+					<div class="reason">
+						No {metrics.find((m) => m.key === metric)?.label.toLowerCase()} in this result
+					</div>
+				{:else}
+					<div class="track" role="img" aria-label="{formatRatio(score)} of the best">
+						<div style:width="{w100}%" style:background="#d2e3fc"></div>
+						<div style:width="{w10}%" style:background="#8ab4f8"></div>
+						<div style:width="{w1}%" style:background="#1a4fa0"></div>
+					</div>
+				{/if}
+				<span class="brun">
+					{#if r.result.status === 'partial'}
+						<span title={r.result.failure ?? undefined}><Chip status="partial" /></span>
+					{:else}
+						<span class="m muted">{r.result.date}</span>
+					{/if}
+				</span><span class="m bscore">{score === null ? '' : formatRatio(score)}</span>
 			</div>
 		{/each}
-		{#each view.pending as p (p.id)}
+		{#each view.failed as f (f.id)}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="bgrid brow"
-				class:hl={hovered === p.id}
-				onmouseenter={() => (hovered = p.id)}
+				class:hl={hovered === f.id}
+				onmouseenter={() => (hovered = f.id)}
 				onmouseleave={() => (hovered = null)}
 			>
-				<div class="bname">{p.system.name} <span class="muted">({machineKey})</span></div>
-				<div class="reason">{p.run.reason}</div>
+				<div class="bname">{nameOf(f.system)} <span class="muted">({machineLabel})</span></div>
+				<div class="reason" title={f.failure ?? undefined}>{f.failure ?? 'Failed'}</div>
 				<span class="brun">
-					{#if p.run.status === 'failed' && p.run.log}
-						<a class="blk" href={p.run.log} title="Open the log of the failed run">
+					{#if f.files.log}
+						<a class="blk" href={f.files.log} title="Open the log of the failed run">
 							<Chip tone="bad">failed</Chip>
 						</a>
-					{:else if p.run.status === 'failed'}
-						<span title="The log of the failed run is not published yet">
-							<Chip tone="bad">failed</Chip>
-						</span>
 					{:else}
-						<Chip tone="neutral">{p.run.status}</Chip>
+						<span title="The result has no log"><Chip tone="bad">failed</Chip></span>
 					{/if}
 				</span><span class="bscore"></span>
 			</div>
 		{/each}
-		{#if view.ranked.length > 0}
+		{#if ranked.length > 0}
 			<div class="legend">
 				<span class="key"><span class="sw" style:background="#1a4fa0"></span>1x</span>
 				<span class="key"><span class="sw" style:background="#8ab4f8"></span>10x zoom</span>
@@ -351,11 +463,11 @@
 		{/if}
 	</div>
 
-	{#if view.ranked.length > 0}
+	{#if ranked.length > 0}
 		<SectionHeading
 			title="Detailed comparison"
 			note={timesShown === 'hot'
-				? 'Hot run: best of 3 after one cold run. The ratio is to the fastest system for that row, after adding 10 ms to both.'
+				? 'Hot run: the best hot attempt after one cold run. The ratio is to the fastest system for that row, after adding 10 ms to both.'
 				: 'Cold run: the first run after dropping the page cache. The ratio is to the fastest system for that row, after adding 10 ms to both.'}
 		/>
 		<div class="scroll">
@@ -363,15 +475,16 @@
 				<thead>
 					<tr>
 						<th class="l corner"></th>
-						{#each view.ranked as r (r.id)}
+						{#each ranked as r (rowId(r))}
+							{@const id = rowId(r)}
 							<th
 								class="col"
-								class:lx={r.system.key === 'lynxdb' && !r.second}
-								class:hl={hovered === r.id}
-								onmouseenter={() => (hovered = r.id)}
+								class:lx={isOwn(r.result) && !r.second}
+								class:hl={hovered === id}
+								onmouseenter={() => (hovered = id)}
 								onmouseleave={() => (hovered = null)}
 							>
-								{r.system.name}<br /><span class="ver">{r.run.version}</span>
+								{nameOf(r.result.system)}<br /><span class="ver">{r.result.version}</span>
 							</th>
 						{/each}
 					</tr>
@@ -379,27 +492,32 @@
 				<tbody>
 					<tr>
 						<td class="l rl">Load time</td>
-						{#each view.ranked as r (r.id)}
-							{@render cell(r.id, formatTime(r.load.value), r.load.ratio, r.load.best)}
+						{#each ranked as r (rowId(r))}
+							{@render cell(rowId(r), r.load, formatTime)}
 						{/each}
 					</tr>
 					<tr>
 						<td class="l rl">Storage size</td>
-						{#each view.ranked as r (r.id)}
-							{@render cell(r.id, formatBytes(r.storage.value), r.storage.ratio, r.storage.best)}
+						{#each ranked as r (rowId(r))}
+							{@render cell(rowId(r), r.storage, (v) => formatBytes(v))}
 						{/each}
 					</tr>
 					<tr>
 						<td class="l rl">Data quality</td>
-						{#each view.ranked as r (r.id)}
+						{#each ranked as r (rowId(r))}
+							{@const id = rowId(r)}
 							<td
 								class="c"
-								class:hl={hovered === r.id}
-								style:background={qualityColor(r.quality.pct)}
-								onmouseenter={() => (hovered = r.id)}
+								class:hl={hovered === id}
+								style:background={r.quality ? qualityColor(r.quality.pct) : null}
+								onmouseenter={() => (hovered = id)}
 								onmouseleave={() => (hovered = null)}
 							>
-								{r.quality.rows} <span class="rt">({formatQuality(r.quality.pct)})</span>
+								{#if r.quality}
+									{r.quality.rows} <span class="rt">({formatQuality(r.quality.pct)})</span>
+								{:else}
+									<span class="muted">–</span>
+								{/if}
 							</td>
 						{/each}
 					</tr>
@@ -408,9 +526,8 @@
 							<td class="l rl">
 								<a href={queryUrl(suite.key, q.key, queryParams)} title={q.title}>{q.label}</a>
 							</td>
-							{#each view.ranked as r (r.id)}
-								{@const c = r[timesShown][q.key]}
-								{@render cell(r.id, formatTime(c.value), c.ratio, c.best)}
+							{#each ranked as r (rowId(r))}
+								{@render cell(rowId(r), r[timesShown][q.key] ?? null, formatTime)}
 							{/each}
 						</tr>
 					{/each}
@@ -422,77 +539,125 @@
 			{#each ratioLegend as b (b.label)}<span class="m sw2" style:background={b.color}>
 					{b.label}
 				</span>{/each}
+			{#if hasPenalty}
+				<span class="key">
+					<span class="m pen">underlined</span> no successful attempt, counted as a penalty
+				</span>
+			{/if}
 			<span class="hint">
-				Click a query to see its text in each system, cold and hot runs, and LynxDB across versions.
+				Click a query to see its text in each system, cold and hot runs, and {own?.name ??
+					'the project'} across versions.
 			</span>
 		</div>
-
-		<SectionHeading title="Runs" />
-		<div class="scroll">
-			<table class="t">
-				<thead>
-					<tr>
-						<th class="l">System</th><th class="l">Version</th><th class="l">Type</th><th class="l">
-							Settings
-						</th><th>Run date</th><th class="l">Scripts</th><th class="l">Results</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each view.ranked as r (r.id)}
-						<tr
-							class:hl={hovered === r.id}
-							onmouseenter={() => (hovered = r.id)}
-							onmouseleave={() => (hovered = null)}
-						>
-							<td class="l sans">{r.system.name}</td>
-							<td class="l">
-								{#if r.system.key === 'lynxdb' && r.run.version}<a
-										href={releaseUrl({ ref: r.run.version, repo })}
-									>
-										{r.run.version}
-									</a>{:else}{r.run.version}{/if}
-							</td>
-							<td class="l sans muted">{systemType(r.system)}</td>
-							<td class="l sans">
-								{r.run.source.kind === 'imported'
-									? `imported from ${r.run.source.from}`
-									: r.run.settings}
-							</td>
-							<td>{r.run.date}</td>
-							<td class="l sans"><a href={r.run.scripts}>install, load, query</a></td>
-							<td class="l sans">
-								{@render file('results.json', r.run.results)}{' · '}{@render file('log', r.run.log)}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
 	{/if}
+
+	<SectionHeading title="Runs" />
+	<div class="scroll">
+		<table class="t">
+			<thead>
+				<tr>
+					<th class="l">System</th><th class="l">Version</th><th class="l">Type</th><th class="l">
+						Settings
+					</th><th>Run date</th><th class="l">Source</th><th class="l">Scripts</th><th class="l">
+						Results
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each ranked as r (rowId(r))}
+					{@render runRow(rowId(r), r.result)}
+				{/each}
+				{#each view.failed as f (f.id)}
+					{@render runRow(f.id, f)}
+				{/each}
+			</tbody>
+		</table>
+	</div>
 	<div style="height: 32px"></div>
 {/if}
 
-<!-- A file every ranked run has, linked once the runner publishes it. -->
-{#snippet file(label: string, url: string | null)}
-	{#if url}<a href={url}>{label}</a>{:else}<span class="muted" title="not published yet">
-			{label}
-		</span>{/if}
-{/snippet}
-
-{#snippet cell(id: string, text: string, ratio: number, best: boolean)}
-	<td
-		class="c"
+{#snippet runRow(id: string, r: SuiteResult)}
+	{@const system = systemOf(r.system)}
+	{@const imported = importText(r)}
+	<tr
 		class:hl={hovered === id}
-		style:background={ratioColor(ratio)}
 		onmouseenter={() => (hovered = id)}
 		onmouseleave={() => (hovered = null)}
 	>
-		<span style:font-weight={best ? 500 : null}>{text}</span>
-		<span class="rt">({formatRatio(ratio)})</span>
+		<td class="l sans">
+			{nameOf(r.system)}
+			{#if r.status !== 'ok'}
+				<span title={r.failure ?? undefined}><Chip status={r.status} /></span>
+			{/if}
+		</td>
+		<td class="l">
+			{#if r.revision?.run}<a href={releaseUrl({ ref: r.revision.run.ref, repo: repo.repo })}>
+					{r.version}
+				</a>{:else}{r.version}{/if}
+		</td>
+		<td class="l sans muted">{system ? systemType(system) : ''}</td>
+		<td class="l sans">{r.settings ?? `as in ${suite.title}`}</td>
+		<td>{r.date}</td>
+		<td class="l sans">
+			{#if imported && r.source.url}<a href={r.source.url}>
+					{imported}
+				</a>{:else if imported}{imported}{:else}<span class="muted">run by nsop</span>{/if}
+		</td>
+		<td class="l sans">
+			{#if r.source.scripts}<a href={r.source.scripts}>install, load, query</a>{:else}<span
+					class="muted"
+				>
+					not recorded
+				</span>{/if}
+		</td>
+		<td class="l sans">
+			<a href={r.files.result}>result.json</a>{#if r.files.original}{' · '}<a
+					href={r.files.original}
+				>
+					original
+				</a>{/if}{#if r.files.log}{' · '}<a href={r.files.log}>log</a>{/if}
+		</td>
+	</tr>
+{/snippet}
+
+{#snippet cell(
+	id: string,
+	c: { value: number; ratio: number; best: boolean; penalty: boolean } | null,
+	format: (v: number) => string
+)}
+	<td
+		class="c"
+		class:hl={hovered === id}
+		style:background={c ? ratioColor(c.ratio) : null}
+		onmouseenter={() => (hovered = id)}
+		onmouseleave={() => (hovered = null)}
+	>
+		{#if c}
+			<span
+				class:pen={c.penalty}
+				style:font-weight={c.best ? 500 : null}
+				title={c.penalty ? 'No successful attempt: counted as a penalty' : undefined}
+			>
+				{format(c.value)}
+			</span>
+			<span class="rt">({formatRatio(c.ratio)})</span>
+		{:else}
+			<span class="muted">–</span>
+		{/if}
 	</td>
 {/snippet}
 
 <style>
+	.pending {
+		height: 240px;
+	}
+	.stale {
+		opacity: 0.6;
+	}
+	.pen {
+		text-decoration: underline dotted;
+		text-underline-offset: 2px;
+	}
 	button.btn:disabled {
 		color: #9aa0a6;
 		cursor: default;

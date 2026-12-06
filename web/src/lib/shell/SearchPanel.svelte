@@ -59,11 +59,13 @@
 
 	/** Results per group with all groups shown; a chosen scope shows all the API returned. */
 	const perGroup = 3;
-	/** The API's default limit, and the most systems hits taken. */
+	/** The API's default limit. */
 	const limit = 20;
 	const debounceMs = 120;
 	const suites = $derived(page.data.suites);
 	const scopes = $derived(searchScopes(suites !== null));
+	const ownName = (repo: string) =>
+		suites?.find((r) => sameSlug(r.repo, repo))?.system?.name ?? null;
 	const several = $derived(page.data.repositories.length > 1);
 	// The examples fit on one line of the panel: with several repositories
 	// they are shorter, and next to the suite: example func: gives way, as
@@ -73,7 +75,7 @@
 		...(several && suites ? [] : ['func:span']),
 		'is:slower',
 		'in:26.12.1.106',
-		...(suites ? ['suite:jsonbench'] : []),
+		...(suites ? [`suite:${suites[0].suites[0]?.key ?? ''}`] : []),
 		're:^Hash'
 	]);
 
@@ -114,13 +116,9 @@
 			search({ q, in: ref, repo }, { signal: controller.signal }).then(
 				(res) => {
 					if (gen !== generation) return;
-					const systems =
-						suites && (!repo || sameSlug(repo, suites.repo))
-							? { ...suites.searchSystems(res.parsed, limit), repo: suites.repo }
-							: null;
 					answer = {
 						res,
-						groups: res.parsed.error ? [] : searchGroups(res, systems, several)
+						groups: res.parsed.error ? [] : searchGroups(res, several, ownName)
 					};
 					failure = res.parsed.error;
 					active = 0;

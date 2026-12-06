@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import type { MachineInfo, RunSummary, SuiteFigure } from '#lib/api/types.ts';
+import { figureCell, figureText, scaleLabel } from './view.ts';
+
+const m6i: MachineInfo = { key: 'm6i.8xlarge', label: 'm6i.8xlarge', spec: null };
+const column = { repo: 'lynxbase/lynxdb', suite: 'jsonbench', scale: '1000m' };
+
+function figure(f: Partial<SuiteFigure>): SuiteFigure {
+	return {
+		suite: 'jsonbench',
+		scale: '1000m',
+		state: 'not-run',
+		score: null,
+		place: null,
+		of: null,
+		result: null,
+		machine: null,
+		failure: null,
+		...f
+	};
+}
+
+function run(
+	kind: RunSummary['kind'],
+	suites?: SuiteFigure[],
+	repo = 'lynxbase/lynxdb'
+): Pick<RunSummary, 'kind' | 'repo' | 'suites'> {
+	return { kind, repo, suites };
+}
+
+describe('figureCell', () => {
+	it('shows the score and place of an ok or partial result', () => {
+		const ok = figure({ state: 'ok', score: 1.8312, place: 2, of: 9, machine: m6i });
+		expect(figureCell(run('release', [ok]), column, true)).toEqual({
+			kind: 'score',
+			text: '×1.83',
+			place: '2 of 9',
+			chip: null,
+			title: null,
+			machine: 'm6i.8xlarge',
+			where: '2 of 9 on m6i.8xlarge'
+		});
+		const partial = figure({ ...ok, state: 'partial', failure: 'q4 timed out' });
+		expect(figureCell(run('release', [partial]), column, true)).toMatchObject({
+			kind: 'score',
+			chip: 'partial',
+			title: 'q4 timed out'
+		});
+	});
+
+	it('names the failure, the other machine, or why there is nothing', () => {
+		const failed = figure({ state: 'failed', failure: 'load ran out of disk', machine: m6i });
+		expect(figureCell(run('release', [failed]), column, true)).toEqual({
+			kind: 'failed',
+			title: 'load ran out of disk'
+		});
+		const elsewhere = figure({ state: 'other-environment', machine: m6i });
+		expect(figureCell(run('release', [elsewhere]), column, true)).toEqual({
+			kind: 'elsewhere',
+			text: 'on m6i.8xlarge',
+			machine: 'm6i.8xlarge'
+		});
+		expect(figureCell(run('release', [figure({})]), column, true)).toEqual({
+			kind: 'muted',
+			text: 'not run'
+		});
+		expect(figureCell(run('nightly', [figure({})]), column, true)).toEqual({
+			kind: 'muted',
+			text: '–'
+		});
+	});
+
+	it('says no suites once for a repository without suite results', () => {
+		const other = run('release', undefined, 'OrlovEvgeny/go-mcache');
+		expect(figureCell(other, column, true)).toEqual({ kind: 'muted', text: 'no suites' });
+		expect(figureCell(other, column, false)).toEqual({ kind: 'empty' });
+		const mcache = { repo: 'OrlovEvgeny/go-mcache', suite: 'cachebench', scale: '1m' };
+		expect(figureCell(run('release', [figure({})]), mcache, false)).toEqual({ kind: 'empty' });
+	});
+});
+
+describe('figureText', () => {
+	it('reads as the Release page lists it', () => {
+		const ok = figure({ state: 'ok', score: 1.8312, place: 2, of: 9, machine: m6i });
+		expect(figureText(ok, 'JSONBench')).toBe('JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge');
+		expect(figureText(figure({ state: 'other-environment', machine: m6i }), 'JSONBench')).toBe(
+			'JSONBench 1000m measured on m6i.8xlarge, another environment'
+		);
+	});
+});
+
+describe('scaleLabel', () => {
+	it('names round row counts in words', () => {
+		expect(scaleLabel(1e9)).toBe('1 billion');
+		expect(scaleLabel(1e8)).toBe('100 million');
+		expect(scaleLabel(99997497)).toBe('99,997,497');
+	});
+});

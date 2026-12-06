@@ -12,9 +12,8 @@ import {
 	formatSeconds,
 	pkgLabel
 } from '#lib/format.ts';
-import type { SystemHit } from '#lib/systems/suites.ts';
 import { sameSlug } from '#lib/repos.ts';
-import { benchmarkUrl, compareUrl, releaseUrl } from '#lib/url.ts';
+import { benchmarkUrl, compareUrl, queryUrl, releaseUrl } from '#lib/url.ts';
 import { wordRanges } from './highlight.ts';
 
 export type GroupKey = Exclude<SearchScope, 'all'>;
@@ -78,15 +77,16 @@ export function searchedRuns(runs: RunRef[], several: boolean): string {
 }
 
 /**
- * The groups of a search, in the panel's order. Systems hits come from the
- * store's suites, which measure the repository systems.repo; null leaves the
- * group out. In a store of several repositories each row names its
- * repository first.
+ * The groups of a search, in the panel's order; Systems only when the answer
+ * has suite queries, which it leaves out when no repository in scope has
+ * suite results. In a store of several repositories each row names its
+ * repository first. ownName names the own system of a repository's suites,
+ * for the ratio of a query hit.
  */
 export function searchGroups(
 	res: SearchResponse,
-	systems: { total: number; hits: SystemHit[]; repo: string } | null,
-	several = false
+	several = false,
+	ownName: (repo: string) => string | null = () => null
 ): Group[] {
 	const of = (repo: string) => (several ? `${repo} · ` : '');
 	const spread = (count: number, repos: string[]) => {
@@ -195,21 +195,26 @@ export function searchGroups(
 			})
 		}
 	];
-	if (!systems) return groups;
+	if (!res.queries) return groups;
 	groups.push({
 		key: 'systems',
 		title: 'Systems',
-		count: systems.total,
-		rows: systems.hits.map((h): Row => {
-			const name = `${h.title} · ${h.text}`;
+		count: res.counts.queries ?? res.queries.length,
+		repositories: spread(
+			res.counts.queries ?? 0,
+			res.queries.map((h) => h.repo)
+		),
+		rows: res.queries.map((h): Row => {
+			const name = h.text ? `${h.title} · ${h.text}` : h.title;
+			const own = ownName(h.repo) ?? 'own system';
 			return {
-				key: `${h.suite}/${h.query}`,
-				href: h.href,
+				key: `${h.repo} ${h.suite}/${h.query}`,
+				href: queryUrl(h.suite, h.query, { repo: h.repo }),
 				external: false,
 				name,
 				matches: wordRanges(name, res.parsed),
-				detail: of(systems.repo) + h.detail,
-				aside: h.ratio === null ? 'no LynxDB result' : `LynxDB ${formatRatio(h.ratio)}`
+				detail: of(h.repo) + h.detail,
+				aside: h.ratio === null ? `no ${own} result` : `${own} ${formatRatio(h.ratio)}`
 			};
 		})
 	});

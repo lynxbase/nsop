@@ -25,6 +25,8 @@
 	const limit = 200;
 	const suites = $derived(page.data.suites);
 	const scopes = $derived(searchScopes(suites !== null));
+	const ownName = (repo: string) =>
+		suites?.find((r) => sameSlug(r.repo, repo))?.system?.name ?? null;
 
 	const q = $derived(param.string(page.url, 'q').trim());
 	const inRef = $derived(param.string(page.url, 'in') || null);
@@ -59,11 +61,7 @@
 		const controller = new AbortController();
 		search({ q: text, in: ref, repo: slug, limit }, { signal: controller.signal }).then(
 			(res) => {
-				const systems =
-					suites && (!slug || sameSlug(slug, suites.repo))
-						? { ...suites.searchSystems(res.parsed, limit), repo: suites.repo }
-						: null;
-				answer = { q: text, res, groups: searchGroups(res, systems, several) };
+				answer = { q: text, res, groups: searchGroups(res, several, ownName) };
 			},
 			(e: unknown) => {
 				if (!controller.signal.aborted) failure = e;
@@ -158,7 +156,7 @@
 		{#if several}<span class="m">repo:filetrace</span>,{/if}
 		<span class="m">pkg:tokenfilter</span>, <span class="m">func:span</span>,
 		<span class="m">is:slower</span>, <span class="m">in:26.12.1.106</span>,
-		{#if suites}<span class="m">suite:jsonbench</span>,{/if}
+		{#if suites}<span class="m">suite:{suites[0].suites[0]?.key}</span>,{/if}
 		<span class="m">re:^Hash</span>.
 	</EmptyState>
 {:else if failure}

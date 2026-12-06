@@ -1,7 +1,7 @@
 import { getRuns } from '#lib/api/client.ts';
 import type { Repository } from '#lib/api/types.ts';
 import { storeSuites } from '#lib/systems/index.ts';
-import { setRepositoryCount } from '#lib/url.ts';
+import { setRepositoryCount, setSuiteRepositoryCount } from '#lib/url.ts';
 import type { LayoutLoad } from './$types';
 
 // A single-page app: the Go binary serves index.html for every route and the
@@ -21,5 +21,6 @@ export const load: LayoutLoad = async () => {
 		)
 	]);
 	setRepositoryCount(repositories.length);
+	setSuiteRepositoryCount(suites?.length ?? 0);
 	return { suites, repositories };
 };

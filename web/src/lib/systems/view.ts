@@ -1,0 +1,220 @@
+// What the Systems, Query and Releases screens make of the server's suite
+// figures: their text, the cell colour of a ratio, bar widths and chart
+// ticks. The server computes every score, place and ratio
+// (docs/suites.md, "Derived figures"); nothing here does.
+
+import type {
+	MachineInfo,
+	RunSummary,
+	ScaleInfo,
+	SuiteFigure,
+	SuiteInfo,
+	SuiteResult,
+	SystemInfo
+} from '#lib/api/types.ts';
+import { formatRatio } from '#lib/format.ts';
+
+// --- colours ---------------------------------------------------------------------
+
+/** Upper bounds of the ratio legend and the colour of each band; the last band is open. */
+const ratioBands: { max: number; label: string; color: string }[] = [
+	{ max: 1.005, label: '×1', color: '#a8dab5' },
+	{ max: 2, label: '≤2', color: '#ceead6' },
+	{ max: 4, label: '≤4', color: '#fef0c7' },
+	{ max: 10, label: '≤10', color: '#fde293' },
+	{ max: 30, label: '≤30', color: '#fad2cf' },
+	{ max: 100, label: '≤100', color: '#f6aea9' },
+	{ max: Infinity, label: '>100', color: '#ee8d85' }
+];
+
+/** The cell colour of a ratio; a ratio that prints as ×1.00 counts as the best. */
+export function ratioColor(ratio: number): string {
+	return (ratioBands.find((b) => ratio <= b.max) ?? ratioBands[ratioBands.length - 1]).color;
+}
+
+export const ratioLegend = ratioBands.map(({ label, color }) => ({ label, color }));
+
+/** Data quality at or above this percent of the dataset's rows is green. */
+const goodQualityPct = 99.99;
+
+export function qualityColor(pct: number): string {
+	return pct >= goodQualityPct ? '#e6f4ea' : '#fef0c7';
+}
+
+// --- text ------------------------------------------------------------------------
+
+/** Four significant digits, whole seconds from 1000 s: "0.049s", "19.69s", "281.6s", "5868s". */
+export function formatTime(sec: number): string {
+	if (sec >= 1000) return `${Math.round(sec)}s`;
+	const digits = sec >= 100 ? 1 : sec >= 10 ? 2 : 3;
+	return `${sec.toFixed(digits)}s`;
+}
+
+/** formatTime without trailing zeros, for chart labels: "7.12s", "2.904s". */
+export function formatTimeShort(sec: number): string {
+	return formatTime(sec).replace(/\.?0+s$/, 's');
+}
+
+/** "99.9999%" */
+export function formatQuality(pct: number): string {
+	return `${pct.toFixed(4)}%`;
+}
+
+/** "Go · column-oriented · search" */
+export function systemType(s: SystemInfo): string {
+	return s.tags.join(' · ');
+}
+
+const scaleWords: [number, string][] = [
+	[1e9, 'billion'],
+	[1e6, 'million'],
+	[1e3, 'thousand']
+];
+
+/** The rows of a scale in words: "1 billion", "100 million", "99,997,497" for an uneven count. */
+export function scaleLabel(rows: number): string {
+	for (const [n, word] of scaleWords) {
+		if (rows >= n && rows % n === 0) return `${rows / n} ${word}`;
+	}
+	return rows.toLocaleString('en-US');
+}
+
+/** "1 billion Bluesky events as JSON"; null for a suite that names no dataset. */
+export function datasetText(suite: SuiteInfo, scale: ScaleInfo): string | null {
+	return suite.dataset ? `${scaleLabel(scale.rows)} ${suite.dataset}` : null;
+}
+
+/** "m6i.8xlarge (32 cores, 125 GiB, gp3 1.5 TB)", or the label alone without a spec. */
+export function machineText(m: MachineInfo): string {
+	return m.spec ? `${m.label} (${m.spec})` : m.label;
+}
+
+const importFormats: Record<SuiteResult['source']['format'], string | null> = {
+	nsop: null,
+	clickbench: 'ClickBench',
+	jsonbench: 'JSONBench'
+};
+
+/** How an imported result came to the store: "imported from ClickBench, CC BY 4.0"; null for a result nsop ran. */
+export function importText(r: SuiteResult): string | null {
+	if (r.source.kind !== 'import') return null;
+	const from = importFormats[r.source.format];
+	const text = from ? `imported from ${from}` : 'imported';
+	return r.source.license ? `${text}, ${r.source.license}` : text;
+}
+
+// --- the Systems screen ----------------------------------------------------------
+
+export type Metric = 'combined' | 'cold' | 'hot' | 'load' | 'storage';
+
+export const metrics: { key: Metric; label: string }[] = [
+	{ key: 'combined', label: 'Combined' },
+	{ key: 'cold', label: 'Cold run' },
+	{ key: 'hot', label: 'Hot run' },
+	{ key: 'load', label: 'Load time' },
+	{ key: 'storage', label: 'Storage size' }
+];
+
+/** Widths in percent of the track of one score at 1x, 10x and 100x zoom. */
+export function barWidths(score: number, max: number): [number, number, number] {
+	const w = max > 0 ? (score / max) * 100 : 0;
+	return [w, Math.min(100, w * 10), Math.min(100, w * 100)];
+}
+
+/** Tick values of a chart axis from 0 past max: four steps of 1, 2, 2.5 or 5 times a power of ten. */
+export function niceTicks(max: number): number[] {
+	if (max <= 0) return [0, 1];
+	const raw = max / 4;
+	const pow = 10 ** Math.floor(Math.log10(raw));
+	const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow;
+	const n = Math.ceil(max / step);
+	return Array.from({ length: n + 1 }, (_, i) => +(i * step).toPrecision(12));
+}
+
+// --- figures next to a run -------------------------------------------------------
+
+/** What a suite cell of the Releases page shows (docs/suites.md, "Releases"). */
+export type FigureCell =
+	| {
+			kind: 'score';
+			text: string;
+			place: string;
+			chip: 'partial' | null;
+			/** Why the result is partial. */
+			title: string | null;
+			machine: string;
+			/** "2 of 9 on m6i.8xlarge" */
+			where: string;
+	  }
+	| { kind: 'failed'; title: string | null }
+	| { kind: 'elsewhere'; text: string; machine: string }
+	| { kind: 'muted'; text: 'not run' | '–' | 'no suites' }
+	| { kind: 'empty' };
+
+/**
+ * The cell of a run in a suite column. figures is the run's suites, absent
+ * for a repository without suite results; columns of another repository
+ * than the run's are empty, and the first column of a repository without
+ * suite results says so.
+ */
+export function figureCell(
+	run: Pick<RunSummary, 'kind' | 'repo' | 'suites'>,
+	column: { repo: string; suite: string; scale: string },
+	first: boolean
+): FigureCell {
+	if (!run.suites) return first ? { kind: 'muted', text: 'no suites' } : { kind: 'empty' };
+	if (column.repo.toLowerCase() !== run.repo.toLowerCase()) return { kind: 'empty' };
+	const f = run.suites.find((s) => s.suite === column.suite && s.scale === column.scale);
+	return f ? cellOf(f, run.kind) : { kind: 'empty' };
+}
+
+function cellOf(f: SuiteFigure, kind: RunSummary['kind']): FigureCell {
+	switch (f.state) {
+		case 'ok':
+		case 'partial':
+			return {
+				kind: 'score',
+				text: f.score === null ? '' : formatRatio(f.score),
+				place: f.place !== null && f.of !== null ? `${f.place} of ${f.of}` : '',
+				chip: f.state === 'partial' ? 'partial' : null,
+				title: f.state === 'partial' ? f.failure : null,
+				machine: f.machine?.key ?? '',
+				where: [
+					f.place !== null && f.of !== null ? `${f.place} of ${f.of}` : null,
+					f.machine ? `on ${f.machine.label}` : null
+				]
+					.filter((p) => p !== null)
+					.join(' ')
+			};
+		case 'failed':
+			return { kind: 'failed', title: f.failure };
+		case 'other-environment':
+			return {
+				kind: 'elsewhere',
+				text: `on ${f.machine?.label ?? 'another machine'}`,
+				machine: f.machine?.key ?? ''
+			};
+		default:
+			return { kind: 'muted', text: kind === 'release' ? 'not run' : '–' };
+	}
+}
+
+/** A figure of the Release page: "JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge". */
+export function figureText(f: SuiteFigure, title: string): string {
+	const name = `${title} ${f.scale}`;
+	const on = f.machine ? ` on ${f.machine.label}` : '';
+	switch (f.state) {
+		case 'ok':
+		case 'partial': {
+			const score = f.score === null ? '' : ` ${formatRatio(f.score)}`;
+			const place = f.place !== null && f.of !== null ? `, ${f.place} of ${f.of}` : '';
+			return `${name}${score}${place}${on}${f.state === 'partial' ? ', partial' : ''}`;
+		}
+		case 'failed':
+			return `${name} failed${on}`;
+		case 'other-environment':
+			return `${name} measured${on}, another environment`;
+		default:
+			return `${name} not run`;
+	}
+}

@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ApiError, getRuns } from '#lib/api/client.ts';
 	import type { RunsResponse, RunSummary } from '#lib/api/types.ts';
-	import { formatDate, formatDayTime, formatRatio } from '#lib/format.ts';
+	import { formatDate, formatDayTime } from '#lib/format.ts';
 	import RepoChooser from '#lib/release/RepoChooser.svelte';
 	import {
 		benchmarksText,
@@ -16,8 +16,8 @@
 		toggleSelection
 	} from '#lib/release/runs.ts';
 	import { findRepository } from '#lib/repos.ts';
-	import type { SuiteScore } from '#lib/systems/suites.ts';
-	import { compareUrl, param, releasesUrl, releaseUrl, setParams } from '#lib/url.ts';
+	import { figureCell, type FigureCell } from '#lib/systems/view.ts';
+	import { compareUrl, param, releasesUrl, releaseUrl, setParams, systemsUrl } from '#lib/url.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import DeltaChip from '#lib/ui/DeltaChip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -61,8 +61,9 @@
 		if (type !== 'goto') q = param.string(page.url, 'q');
 	});
 
-	const suites = $derived(page.data.suites);
-	const columns = $derived(suites ? 12 : 9);
+	/** One column per suite of the repositories shown, and Place after the first. */
+	const suiteColumns = $derived(data?.suites ?? []);
+	const columns = $derived(9 + suiteColumns.length + (suiteColumns.length > 0 ? 1 : 0));
 
 	const runs = $derived(data?.runs ?? []);
 	const groups = $derived(groupRuns(runs, q, show, several));
@@ -90,25 +91,16 @@
 		error instanceof ApiError && error.status === 404 && chosen.length > 0
 	);
 
-	/** JSONBench and ClickBench figures of each release, by run id; null for a repository without suites. */
-	const scores = $derived(
-		new Map(
-			runs.flatMap((r) =>
-				suites && r.kind === 'release' && r.version
-					? [[r.id, suites.releaseScores(r.repo, r.version)] as const]
-					: []
-			)
+	const cellsOf = (run: RunSummary) => suiteColumns.map((c, i) => figureCell(run, c, i === 0));
+	/** Whether a row shown has a suite figure, which links to the Systems screen. */
+	const linkedFigures = $derived(
+		groups.some((g) =>
+			g.runs.some((r) => cellsOf(r).some((c) => c.kind === 'score' || c.kind === 'elsewhere'))
 		)
 	);
-	const isLink = (s: SuiteScore) => s.state === 'ok' && s.href !== null;
-	/** Suites with a figure that links to the suite among the rows shown. */
-	const linkedSuites = $derived.by(() => {
-		const shown = groups.flatMap((g) => g.runs.map((r) => scores.get(r.id))).filter((s) => !!s);
-		return [
-			shown.some((s) => isLink(s.jsonbench)) ? 'JSONBench' : null,
-			shown.some((s) => isLink(s.clickbench)) ? 'ClickBench' : null
-		].filter((n) => n !== null);
-	});
+	/** The Systems screen at a run's revision and the machine of its figure. */
+	const figureHref = (run: RunSummary, suite: string, machine: string) =>
+		systemsUrl(suite, { repo: run.repo, version: run.version ?? run.shortCommit, machine });
 
 	function tick(run: RunSummary) {
 		setParams({ sel: toggleSelection(sel, keyOf(run)) }, { replace: true });
@@ -117,21 +109,32 @@
 
 <svelte:head><title>Releases · nsop</title></svelte:head>
 
-{#snippet score(s: SuiteScore)}
-	{#if s.state === 'ok'}
-		{#if isLink(s)}<a href={s.href}>{formatRatio(s.score)}</a>{:else}{formatRatio(s.score)}{/if}
-	{:else if s.state === 'queued'}
-		<Chip status="queued" />
-	{:else}
-		<span class="muted">not run</span>
-	{/if}
+{#snippet figure(run: RunSummary, suite: string, c: FigureCell)}
+	<td>
+		{#if c.kind === 'score'}
+			<a href={figureHref(run, suite, c.machine)} title={c.where}>{c.text}</a>
+			{#if c.chip}<span title={c.title ?? undefined}><Chip status="partial" /></span>{/if}
+		{:else if c.kind === 'failed'}
+			<span title={c.title ?? undefined}><Chip status="failed" /></span>
+		{:else if c.kind === 'elsewhere'}
+			<a
+				class="sans elsewhere"
+				href={figureHref(run, suite, c.machine)}
+				title="measured in another environment than this run"
+			>
+				{c.text}
+			</a>
+		{:else if c.kind === 'muted'}
+			<span class="sans muted">{c.text}</span>
+		{/if}
+	</td>
 {/snippet}
 
 {#snippet row(run: RunSummary)}
 	{@const ticked = sel.includes(keyOf(run))}
 	{@const url = repoUrl(run)}
 	{@const geo = geomeanCell(run.geomeanPct)}
-	{@const figures = scores.get(run.id)}
+	{@const cells = cellsOf(run)}
 	<tr class:ticked>
 		<td>
 			<input
@@ -171,25 +174,12 @@
 		</td>
 		<td class="good">{run.faster ?? ''}</td>
 		<td class="bad">{run.slower ?? ''}</td>
-		{#if suites}
-			{#if figures}
-				<td>{@render score(figures.jsonbench)}</td>
-				<td class="sans muted">
-					{figures.jsonbench.state === 'ok'
-						? `${figures.jsonbench.place} of ${figures.jsonbench.of}`
-						: ''}
-				</td>
-				<td>{@render score(figures.clickbench)}</td>
-			{:else if figures === null}
-				<td><span class="sans muted">no suites</span></td>
-				<td></td>
-				<td></td>
-			{:else}
-				<td class="muted">–</td>
-				<td></td>
-				<td class="muted">–</td>
+		{#each suiteColumns as col, i (col.repo + ' ' + col.suite)}
+			{@render figure(run, col.suite, cells[i])}
+			{#if i === 0}
+				<td class="sans muted">{cells[0].kind === 'score' ? cells[0].place : ''}</td>
 			{/if}
-		{/if}
+		{/each}
 		<td class="l">
 			<span title={run.failure ?? undefined}><Chip status={run.status} /></span>
 			{#if (run.status === 'failed' || run.status === 'partial') && run.hasLog}
@@ -201,13 +191,10 @@
 
 <PageHeading
 	title="Releases"
-	note={several
-		? suites
-			? 'Go repositories. Every tag runs the micro benchmarks; JSONBench and ClickBench run for LynxDB after each minor release.'
-			: 'Go repositories. Every tag runs the micro benchmarks.'
-		: suites
-			? 'Every tag runs the micro benchmarks; JSONBench and ClickBench run on the larger machines after each minor release.'
-			: 'Every tag runs the micro benchmarks.'}
+	note={(several ? 'Go repositories. ' : '') +
+		(suiteColumns.length > 0
+			? 'Every tag runs the micro benchmarks; suites run separately, and their figures show next to the runs of the same commit and environment.'
+			: 'Every tag runs the micro benchmarks.')}
 >
 	{#snippet actions()}
 		<span class="count">
@@ -295,11 +282,10 @@
 					<th>Geomean vs previous</th>
 					<th>Faster</th>
 					<th>Slower</th>
-					{#if suites}
-						<th>JSONBench 1000m</th>
-						<th>Place</th>
-						<th>ClickBench</th>
-					{/if}
+					{#each suiteColumns as col, i (col.repo + ' ' + col.suite)}
+						<th title={several ? col.repo : undefined}>{col.title} {col.scale}</th>
+						{#if i === 0}<th>Place</th>{/if}
+					{/each}
 					<th class="l">Run</th>
 				</tr>
 			</thead>
@@ -329,8 +315,8 @@
 	</div>
 	<div class="foot">
 		Open a release for its micro benchmarks. Tick two rows{several ? ' of the same repository' : ''} to
-		compare them.{#if linkedSuites.length > 0}{' '}Click a {linkedSuites.join(' or ')} figure to open
-			that suite at this release.{/if}
+		compare them.{#if linkedFigures}{' '}Click a suite figure to open that suite at the run's
+			version and machine.{/if}
 	</div>
 {/if}
 <div style="height: 24px"></div>
@@ -374,6 +360,10 @@
 	}
 	.repo {
 		font-size: 12px;
+		color: #5f6368;
+	}
+	/* A figure of another environment: grey, as the doc's table has it, and still a link. */
+	.elsewhere {
 		color: #5f6368;
 	}
 	.gt {

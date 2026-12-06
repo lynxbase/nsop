@@ -1,20 +1,41 @@
 // Which suites the store has. A suite compares a project with other systems
-// on one set of queries (docs/suites.md). nsop has no pipeline for suite
-// results yet, so no store has one, and a build leaves the fixture out: the
-// dynamic import below is its only way in, and the build drops it because
-// the condition is false there. The dev server started with
-// VITE_SUITES_FIXTURE=1 answers with the fixture, so that the Systems and
-// Query screens can be seen.
+// on one set of queries (docs/suites.md). The root layout asks once and
+// passes the answer to every page as page.data.suites.
 
-export type StoreSuites = typeof import('./suites.ts');
-
-const fixture = import.meta.env.DEV && import.meta.env.VITE_SUITES_FIXTURE === '1';
+import { getSuites } from '#lib/api/client.ts';
+import type { SuiteInfo, SuiteRepository } from '#lib/api/types.ts';
 
 /**
- * The suites of the store with the screens and figures drawn from them; null
- * when it has none. The root layout asks once and passes the answer to every
- * page as page.data.suites.
+ * The repositories with suite results, most recently measured first; null
+ * when the store has none. A failed request counts as none: the screens
+ * that ask for suite data then show the error of their own request.
  */
-export function storeSuites(): Promise<StoreSuites | null> {
-	return fixture ? import('./suites.ts') : Promise.resolve(null);
+export async function storeSuites(): Promise<SuiteRepository[] | null> {
+	try {
+		const { repositories } = await getSuites();
+		return repositories.length > 0 ? repositories : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The repository and suite a Systems path names. Without repo, the first
+ * repository with the suite, as the server picks the most recently measured
+ * one; without a suite key, that repository's first suite. Slugs are
+ * compared without regard to case. Null when nothing matches.
+ */
+export function findSuite(
+	repos: SuiteRepository[],
+	repo: string,
+	key: string | undefined
+): { repo: SuiteRepository; suite: SuiteInfo } | null {
+	const candidates = repo
+		? repos.filter((r) => r.repo.toLowerCase() === repo.toLowerCase())
+		: repos;
+	for (const r of candidates) {
+		const suite = key === undefined ? r.suites[0] : r.suites.find((s) => s.key === key);
+		if (suite) return { repo: r, suite };
+	}
+	return null;
 }
