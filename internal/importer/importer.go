@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lynxbase/nsop/internal/bench"
@@ -254,6 +255,11 @@ func buildResults(run *model.Run, manifest *model.Manifest, sources *model.Sourc
 			tests[e.Package] = funcs
 		}
 		for _, b := range bs {
+			// go test adds no -procs suffix with GOMAXPROCS 1, so a
+			// trailing "-8" is part of the name.
+			if run.GOMAXPROCS == 1 && b.Procs != 1 {
+				b.Name, b.Procs = b.Name+"-"+strconv.Itoa(b.Procs), 1
+			}
 			if b.Name != e.Name && entries[benchmark{e.Package, b.Name}] {
 				continue
 			}

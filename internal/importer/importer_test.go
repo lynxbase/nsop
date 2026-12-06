@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -343,5 +344,37 @@ func TestImportBenchmarkMeasuredInAnotherCall(t *testing.T) {
 		if want := []string{"BenchmarkOps/a raw/0001.txt", "BenchmarkOps/a/b raw/0002.txt"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("results %q, want %q", got, want)
 		}
+	}
+}
+
+// TestImportNameEndingInDigitsWithOneProc imports a run with GOMAXPROCS 1,
+// where go test adds no -procs suffix, of a sub-benchmark named "size-8".
+func TestImportNameEndingInDigitsWithOneProc(t *testing.T) {
+	files := testBundle()
+	files["run.json"] = strings.Replace(testRun, `"status":"ok"`, `"status":"ok","gomaxprocs":1`, 1)
+	files["benchmarks.json"] = `{"schema":1,"benchmarks":[
+{"package":"pkg/a","name":"BenchmarkSize/size-8","output":"raw/0001.txt","status":"ok"},
+{"package":"pkg/a","name":"BenchmarkSize/size","output":"raw/0002.txt","status":"ok"}]}`
+	files["raw/0001.txt"] = "BenchmarkSize/size-8  100  500 ns/op\n"
+	files["raw/0002.txt"] = "BenchmarkSize/size  100  700 ns/op\n"
+	bundle := t.TempDir()
+	writeBundle(t, bundle, files)
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Importer{Store: st}).Import(bundle); err != nil {
+		t.Fatal(err)
+	}
+	res, err := st.Results("20261205T174702Z-e394d3a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range res.Benchmarks {
+		got = append(got, fmt.Sprintf("%s %d", b.Name, b.Procs))
+	}
+	if want := []string{"BenchmarkSize/size-8 1", "BenchmarkSize/size 1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("results %q, want %q", got, want)
 	}
 }
