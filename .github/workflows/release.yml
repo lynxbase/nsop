@@ -75,6 +75,7 @@ jobs:
       LATEST: ${{ needs.plan.outputs.latest }}
       PRERELEASE: ${{ needs.plan.outputs.prerelease }}
       IMAGE: ghcr.io/${{ github.repository }}
+      HOSTED: ${{ secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,8 +149,21 @@ jobs:
               gh release create "$TAG" --verify-tag --draft --title "nsop $VERSION" \
                   --notes-file "$RUNNER_TEMP/notes.md" "$@"
           fi
-          gh release upload "$TAG" --clobber dist/*.tar.gz dist/SHA256SUMS
+          gh release upload "$TAG" --clobber dist/*.tar.gz dist/install.sh dist/SHA256SUMS
           gh release edit "$TAG" --draft=false "$@"
+
+      # The site is built from what is public, so it serves the very files of the release.
+      - name: Publish the download site
+        if: env.HOSTED == 'true'
+        uses: $/.github/actions/site
+        with:
+          r2-endpoint: ${{ secrets.R2_ENDPOINT }}
+          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          tag: ${{ needs.plan.outputs.tag }}
+      - name: Warn about a download site left as it is
+        if: env.HOSTED != 'true'
+        run: echo "::warning::the R2 credentials are not set, so the download site is left as it is"
 
   changelog:
     name: Propose the changelog

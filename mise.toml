@@ -12,6 +12,7 @@ go = "1.27"
 # Findings differ between releases, so the exact version is part of the lint.
 golangci-lint = "2.15.0"
 node = "26"
+rclone = "1"
 shellcheck = "0.11"
 zizmor = "1"
 
