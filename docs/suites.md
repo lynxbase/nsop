@@ -815,9 +815,16 @@ $ nsop suite import --data ./data ./result
 nsop: lynxdb 26.12.2.9 on jsonbench 1000m, m6i.8xlarge, 2026-12-05: ok, 5 queries
 nsop: 20261205-jsonbench-lynxdb-1000m-fc37cc5e is stored already in ./data; skipped
 ```
- `--commit`, `--tag`
+`--commit`, `--tag`
 and `--env-from-run` are how an operator says by hand what a result belongs
 to; matching still requires all of repository, revision and environment.
+When the store holds runs but none of the result's repository, `nsop suite
+import` and `nsop suite run --data` print a warning that names the slugs of
+the store's runs:
+
+```
+nsop: warning: the store holds runs of lynxbase/lynxdb but none of lynxbase/lynx; its results match no run
+```
 
 `nsop suite list --data <store> [--repo <slug>] [--suite <key>] [--json]`:
 

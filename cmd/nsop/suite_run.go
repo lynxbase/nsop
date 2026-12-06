@@ -128,6 +128,7 @@ directory and removed. It exits 0 when the result is ok.
 			return fmt.Errorf("suite run: store the result: %w", err)
 		}
 		printAdded(a, st)
+		(&slugWarner{st: st}).check(a.Result.Repository)
 	} else {
 		fmt.Println(opts.Out)
 	}

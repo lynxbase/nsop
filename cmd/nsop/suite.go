@@ -165,6 +165,7 @@ of the same slot and date is refused unless --replace is given.
 		}
 	}
 	failed := 0
+	warner := &slugWarner{st: st}
 	for _, arg := range fs.Args() {
 		a, err := importOne(st, stored, arg, *format, change, suite.ImportOptions{
 			Repository: *repo, Suite: *suiteKey, System: *system, SystemVersion: *systemVersion, Scale: sc,
@@ -179,6 +180,7 @@ of the same slot and date is refused unless --replace is given.
 			continue
 		}
 		printAdded(a, st)
+		warner.check(a.Result.Repository)
 	}
 	if failed > 0 {
 		return fmt.Errorf("suite import: %d of %d not imported", failed, fs.NArg())
@@ -260,6 +262,38 @@ func printAdded(a *suite.Added, st *store.Store) {
 		return
 	}
 	fmt.Printf("nsop: stored %s in %s\n", a.ID, st)
+}
+
+// slugWarner warns once per repository when a result's repository slug is
+// none of the slugs of the store's runs: such a result is never shown next
+// to a run, which a misspelt slug or a module path given for an
+// owner/name slug causes.
+type slugWarner struct {
+	st     *store.Store
+	slugs  []string // of the store's runs; nil until read
+	warned map[string]bool
+}
+
+func (w *slugWarner) check(repo string) {
+	if w.slugs == nil {
+		runs, err := completeRuns(w.st)
+		if err != nil {
+			return
+		}
+		w.slugs = []string{}
+		for _, run := range runs {
+			if s := catalog.Slug(run.Repo); !slices.Contains(w.slugs, s) {
+				w.slugs = append(w.slugs, s)
+			}
+		}
+		w.warned = make(map[string]bool)
+	}
+	key := strings.ToLower(repo)
+	if len(w.slugs) == 0 || w.warned[key] || slices.ContainsFunc(w.slugs, func(s string) bool { return strings.EqualFold(s, repo) }) {
+		return
+	}
+	w.warned[key] = true
+	fmt.Fprintf(os.Stderr, "nsop: warning: the store holds runs of %s but none of %s; its results match no run\n", strings.Join(w.slugs, ", "), repo)
 }
 
 // findRun returns the newest complete run of st whose id, tag or version
