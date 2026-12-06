@@ -60,11 +60,14 @@ type Run struct {
 	Trigger     string `json:"trigger,omitempty"`     // "tag push", "schedule", "manual"
 	TriggeredBy string `json:"triggeredBy,omitempty"` // "release-please", a workflow name
 
-	Runner     Runner  `json:"runner"`
-	Machine    Machine `json:"machine"`
-	Go         GoEnv   `json:"go"`
-	GOMAXPROCS int     `json:"gomaxprocs"`
-	Flags      Flags   `json:"flags"`
+	Runner  Runner  `json:"runner"`
+	Machine Machine `json:"machine"`
+	// Environment is where the run ran, as suite results record it. Runs
+	// written before it existed have none; Env derives it for them.
+	Environment *Environment `json:"environment,omitempty"`
+	Go          GoEnv        `json:"go"`
+	GOMAXPROCS  int          `json:"gomaxprocs"`
+	Flags       Flags        `json:"flags"`
 
 	Status  RunStatus `json:"status"`
 	Failure string    `json:"failure,omitempty"` // one line, shown next to a failed run

@@ -1,12 +1,10 @@
-package suite
+package model
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"strings"
-
-	"github.com/lynxbase/nsop/internal/model"
 )
 
 // Environment is where a measurement ran. Micro benchmark runs and suite
@@ -75,11 +73,16 @@ func (e Environment) Machine() string {
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
-// EnvironmentOfRun is the environment of a micro benchmark run, derived
-// from what run.json records: the machine type, CPU, cores and memory of
-// "machine" and the operating system and architecture of "go". A run
-// records no name, so its environment has none.
-func EnvironmentOfRun(r *model.Run) Environment {
+// Env is the environment of the run: Environment when run.json records
+// it, else the one derived from machine and go, which every run records.
+// The derived environment has no name, OS version, kernel or disk, and the
+// same ID as a recorded one of the same machine without a name, so runs
+// stored before run.json had Environment match suite results measured on
+// the same machine.
+func (r *Run) Env() Environment {
+	if r.Environment != nil {
+		return *r.Environment
+	}
 	return Environment{
 		MachineType: r.Machine.Type,
 		CPU:         r.Machine.CPU,

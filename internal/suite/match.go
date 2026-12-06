@@ -12,7 +12,7 @@ type RunFacts struct {
 	Commit      string // full hash
 	Tag         string
 	Version     string
-	Environment Environment
+	Environment model.Environment
 }
 
 // FactsOfRun returns the facts of run r of the repository with slug repo.
@@ -22,7 +22,7 @@ func FactsOfRun(r *model.Run, repo string) RunFacts {
 		Commit:      r.Commit,
 		Tag:         r.Tag,
 		Version:     r.Version,
-		Environment: EnvironmentOfRun(r),
+		Environment: r.Env(),
 	}
 }
 

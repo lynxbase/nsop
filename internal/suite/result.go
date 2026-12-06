@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/lynxbase/nsop/internal/model"
 )
 
 // SchemaVersion is written to result.json and suite.json. A reader refuses
@@ -26,8 +28,8 @@ type Result struct {
 	System     System `json:"system"`
 	// Revision is set when the system is the repository's own, measured at
 	// one of its commits; nil for another system.
-	Revision    *Revision   `json:"revision,omitempty"`
-	Environment Environment `json:"environment"`
+	Revision    *Revision         `json:"revision,omitempty"`
+	Environment model.Environment `json:"environment"`
 
 	// Date is the UTC day the measurement finished: "2026-12-05".
 	Date       string     `json:"date"`
@@ -227,7 +229,7 @@ func (r *Result) Validate() error {
 			p.add("revision.commit", "%q is not a full lowercase commit hash", rev.Commit)
 		}
 	}
-	r.Environment.validate(&p, "environment")
+	validateEnvironment(&p, "environment", r.Environment)
 	if !datePattern.MatchString(r.Date) {
 		p.add("date", "%q is not a day such as 2026-12-05", r.Date)
 	} else if _, err := time.Parse(time.DateOnly, r.Date); err != nil {
@@ -303,7 +305,7 @@ func (s Source) validate(p *problems) {
 	}
 }
 
-func (e Environment) validate(p *problems, path string) {
+func validateEnvironment(p *problems, path string, e model.Environment) {
 	if e.Cores < 0 {
 		p.add(path+".cores", "is negative")
 	}

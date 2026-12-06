@@ -288,47 +288,6 @@ suites:
 	}
 }
 
-func TestEnvironmentID(t *testing.T) {
-	e := Environment{MachineType: "m6i.8xlarge", CPU: "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
-		Cores: 32, MemoryBytes: 133_984_256_000, OS: "linux", Arch: "amd64"}
-	same := e
-	same.CPU = "  intel(r) xeon(r)  platinum 8375c cpu @ 2.90ghz"
-	same.MemoryBytes += 50 << 20 // another kernel reserves 50 MiB less
-	same.OSVersion, same.Kernel, same.Note = "Ubuntu 24.04", "6.8.0-1021-aws", "dedicated"
-	same.Nodes = 1
-	// The ID appears in URLs and in the logs of stored results, so its
-	// canonical form must not change.
-	if id := e.ID(); id != "7004ce3f6e02" {
-		t.Errorf("ID() = %s, want 7004ce3f6e02", id)
-	}
-	if e.ID() != same.ID() {
-		t.Errorf("IDs differ for the same facts: %s, %s", e.ID(), same.ID())
-	}
-	for name, change := range map[string]func(*Environment){
-		"name":    func(e *Environment) { e.Name = "lab-a" },
-		"cores":   func(e *Environment) { e.Cores = 16 },
-		"memory":  func(e *Environment) { e.MemoryBytes /= 2 },
-		"arch":    func(e *Environment) { e.Arch = "arm64" },
-		"no cpu":  func(e *Environment) { e.CPU = "" },
-		"cluster": func(e *Environment) { e.Nodes = 3 },
-	} {
-		other := e
-		change(&other)
-		if other.ID() == e.ID() {
-			t.Errorf("%s: the ID did not change", name)
-		}
-	}
-	if m := e.Machine(); m != "m6i.8xlarge" {
-		t.Errorf("Machine() = %q", m)
-	}
-	if m := (Environment{MachineType: "c6a.4xlarge", Nodes: 3}).Machine(); m != "c6a.4xlarge-x3" {
-		t.Errorf("Machine() of a cluster = %q", m)
-	}
-	if bare := (Environment{CPU: "Apple M4 Pro"}); bare.Machine() != bare.ID() {
-		t.Errorf("Machine() without type or name = %q, want the ID", bare.Machine())
-	}
-}
-
 // laptopRun is a run.json as nsop run writes it before environments have
 // names: what the store holds today.
 func laptopRun() *model.Run {
@@ -360,7 +319,7 @@ func TestMatchRun(t *testing.T) {
 		r.Revision = &rev
 		return &r
 	}
-	withEnv := func(e Environment) *Result {
+	withEnv := func(e model.Environment) *Result {
 		r := *own
 		r.Environment = e
 		return &r
@@ -386,9 +345,9 @@ func TestMatchRun(t *testing.T) {
 		{"tag only", withRevision(Revision{Tag: "v26.12.2.9-stable"}), m6i, "lynxbase/lynxdb", Matched},
 		{"tag written as the version", withRevision(Revision{Tag: "26.12.2.9"}), m6i, "lynxbase/lynxdb", Matched},
 		{"tag of another release", withRevision(Revision{Tag: "v26.12.1.106-stable"}), m6i, "lynxbase/lynxdb", OtherRevision},
-		{"named environment against an unnamed run", withEnv(func() Environment { e := own.Environment; e.Name = "bench-a"; return e }()), m6i, "lynxbase/lynxdb", OtherEnvironment},
-		{"machine type only, as imports record it", withEnv(Environment{MachineType: "m6i.8xlarge", OS: "linux"}), m6i, "lynxbase/lynxdb", OtherEnvironment},
-		{"result on the laptop, run on the laptop", withEnv(EnvironmentOfRun(laptopRun())), laptopRun(), "lynxbase/lynxdb", Matched},
+		{"named environment against an unnamed run", withEnv(func() model.Environment { e := own.Environment; e.Name = "bench-a"; return e }()), m6i, "lynxbase/lynxdb", OtherEnvironment},
+		{"machine type only, as imports record it", withEnv(model.Environment{MachineType: "m6i.8xlarge", OS: "linux"}), m6i, "lynxbase/lynxdb", OtherEnvironment},
+		{"result on the laptop, run on the laptop", withEnv(laptopRun().Env()), laptopRun(), "lynxbase/lynxdb", Matched},
 	} {
 		got := MatchRun(c.r, FactsOfRun(c.run, c.repo))
 		if got != c.want {
