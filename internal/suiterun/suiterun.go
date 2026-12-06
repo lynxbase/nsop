@@ -242,7 +242,8 @@ func (r *run) harness(ctx context.Context) error {
 		}
 		cmd.Env = append(cmd.Env, "NSOP_BINARY="+bin)
 	}
-	stdout, stderr := &lineWriter{log: r.log}, &lineWriter{log: r.log}
+	out := &harnessLog{log: r.log}
+	stdout, stderr := &lineWriter{out: out}, &lineWriter{out: out}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// A process the harness left behind that keeps its output open does
 	// not hold nsop up for longer than this.
@@ -270,6 +271,7 @@ func (r *run) harness(ctx context.Context) error {
 	signalGroup(cmd, killSignal) // what the harness left running
 	stdout.flush()
 	stderr.flush()
+	out.flush()
 	r.lastStderr = stderr.last
 	r.finishedAt = time.Now().UTC().Truncate(time.Second)
 	r.exitCode = cmd.ProcessState.ExitCode()
@@ -521,10 +523,74 @@ func (r *run) exitText() string {
 
 func notNil(v *float64) bool { return v != nil }
 
-// lineWriter logs what the harness writes, a line at a time, with the
-// source harness, and keeps the last line that is not empty.
+// Bounds of the harness's output in log.txt. The server reads a log whole
+// and keeps files of up to 8 MiB in its cache of small files, so the log
+// keeps up to 4 MiB of the first lines and 4 MiB of the last, timestamps
+// included. A longer line is cut into lines of maxLineBytes.
+const (
+	maxHeadBytes = 4 << 20
+	maxTailBytes = 4 << 20
+	maxLineBytes = 64 << 10
+	// linePrefix is what the log adds to a line of the harness.
+	linePrefix = len("2006-01-02T15:04:05Z harness \n")
+)
+
+// harnessLog logs the lines of the harness's standard output and error up
+// to maxHeadBytes, then keeps the last maxTailBytes of them, which flush
+// adds to the log after a line saying how much was left out. Every line is
+// echoed to stderr when it comes.
+type harnessLog struct {
+	log *runner.Logger
+
+	mu                    sync.Mutex
+	head                  int // bytes of the log taken by the first lines
+	tail                  []tailLine
+	tailBytes             int
+	leftOut, leftOutLines int
+}
+
+type tailLine struct {
+	at   time.Time
+	text string
+}
+
+func (h *harnessLog) line(s string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.tail == nil && h.head+len(s)+linePrefix <= maxHeadBytes {
+		h.head += len(s) + linePrefix
+		h.log.Printf("harness", "%s", s)
+		return
+	}
+	h.log.Echo("harness", s)
+	h.tail = append(h.tail, tailLine{time.Now(), s})
+	h.tailBytes += len(s) + linePrefix
+	for h.tailBytes > maxTailBytes {
+		n := len(h.tail[0].text) + linePrefix
+		h.tailBytes -= n
+		h.leftOut += n
+		h.leftOutLines++
+		h.tail = h.tail[1:]
+	}
+}
+
+// flush adds the last lines to the log.
+func (h *harnessLog) flush() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.leftOutLines > 0 {
+		h.log.Printf("nsop", "%d lines (%d bytes) of the harness's output left out", h.leftOutLines, h.leftOut)
+	}
+	for _, l := range h.tail {
+		h.log.Append(l.at, "harness", l.text)
+	}
+	h.tail = nil
+}
+
+// lineWriter passes what the harness writes to one stream to out, a line
+// at a time, and keeps the last line that is not empty.
 type lineWriter struct {
-	log  *runner.Logger
+	out  *harnessLog
 	mu   sync.Mutex
 	buf  []byte
 	last string
@@ -536,8 +602,13 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	w.buf = append(w.buf, p...)
 	for {
 		i := bytes.IndexByte(w.buf, '\n')
-		if i < 0 {
+		if i < 0 && len(w.buf) < maxLineBytes {
 			break
+		}
+		if i < 0 || i > maxLineBytes {
+			w.line(string(w.buf[:maxLineBytes]))
+			w.buf = w.buf[maxLineBytes:]
+			continue
 		}
 		w.line(string(w.buf[:i]))
 		w.buf = w.buf[i+1:]
@@ -547,12 +618,12 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 
 func (w *lineWriter) line(s string) {
 	if s = strings.TrimRight(s, "\r"); strings.TrimSpace(s) != "" {
-		w.log.Printf("harness", "%s", s)
+		w.out.line(s)
 		w.last = strings.TrimSpace(s)
 	}
 }
 
-// flush logs a last line without a newline.
+// flush passes on a last line without a newline.
 func (w *lineWriter) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()

@@ -37,6 +37,8 @@ echo '{"suite": "other", "queries": [{"key": "q1", "cold": [0.5], "hot": [0.25]}
 mv "$NSOP_OUT/r" "$NSOP_OUT/result.json"
 case "$MODE" in
 hang) sleep 30 ;;
+loud) awk 'BEGIN { s = sprintf("%60000s", ""); gsub(/ /, "x", s); for (i = 0; i < 200; i++) print i, s; print "last line" }'
+  head -c 1000000 /dev/zero | tr '\0' y >&2 ;;
 link) mkdir -p "$NSOP_OUT/files"; echo plan > "$NSOP_OUT/files/q1.explain.txt"; ln -s /etc/hosts "$NSOP_OUT/files/hosts" ;;
 fail) echo "q2: out of memory" >&2; exit 1 ;;
 invalid) echo '{"queries": [{"key": "q1", "cold": "fast"}]}' > "$NSOP_OUT/result.json"; exit 0 ;;
@@ -187,5 +189,42 @@ func TestHarnessLink(t *testing.T) {
 	}
 	if _, err := suite.Add(st, out, false); err != nil {
 		t.Errorf("store the result: %v", err)
+	}
+}
+
+// TestHarnessOutputBounds runs a harness that writes 12 MB of lines and a
+// line of 1 MB without a newline.
+func TestHarnessOutputBounds(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	t.Setenv("MODE", "loud")
+	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = devnull
+	t.Cleanup(func() { os.Stderr = stderr; devnull.Close() })
+	out := filepath.Join(t.TempDir(), "result")
+	if _, err := Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1k", Out: out}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "log.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 8<<20 + 64<<10
+	log := string(b)
+	if len(b) > limit || !strings.Contains(log, "harness 0 xxx") || !strings.Contains(log, "harness last line") ||
+		!strings.Contains(log, "of the harness's output left out") || !strings.Contains(log, "harness yyy") {
+		t.Errorf("log.txt of %d bytes, want the head, a line on what was left out and the tail within %d bytes", len(b), limit)
+	}
+	for line := range strings.Lines(log) {
+		if len(line) > maxLineBytes+linePrefix {
+			t.Errorf("a line of %d bytes in log.txt, want lines cut after %d", len(line), maxLineBytes)
+			break
+		}
 	}
 }

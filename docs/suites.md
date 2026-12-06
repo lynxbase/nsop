@@ -427,7 +427,11 @@ nsop runs `command` in `<checkout>/<dir>` with the environment of nsop plus:
 
 nsop passes no arguments: the command is run as declared. Standard output
 and standard error go to the result's `log.txt`, a line each, with the
-source `harness`.
+source `harness`, and to nsop's standard error. A line longer than 64 KiB
+is cut into lines of 64 KiB. The log keeps the first 4 MiB and the last
+4 MiB of these lines, timestamps included, with a line saying how many
+lines and bytes it left out between them, so that it stays within the
+8 MiB that the server keeps of a file in its cache of small files.
 
 | The harness | nsop records |
 |---|---|
