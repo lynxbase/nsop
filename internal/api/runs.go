@@ -323,7 +323,8 @@ func runCommand(f model.Flags) string {
 
 // readLog parses log.txt: "<RFC 3339> <source> <message>" per line. A line
 // that does not parse continues the message before it, or starts an entry
-// at the run's start time.
+// without a source at the run's start time: the runner writes only events,
+// but a log uploaded with a bundle may begin with text of another tool.
 func readLog(run *catalog.Run) ([]LogEntry, error) {
 	entries := []LogEntry{}
 	if !run.HasLog {
@@ -357,7 +358,7 @@ func readLog(run *catalog.Run) ([]LogEntry, error) {
 			continue
 		}
 		src, msg, _ := strings.Cut(rest, " ")
-		entries = append(entries, LogEntry{Time: t, Source: src, Message: msg})
+		entries = append(entries, LogEntry{Time: t, Source: optString(src), Message: msg})
 	}
 	return entries, nil
 }

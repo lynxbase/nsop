@@ -216,7 +216,8 @@ export interface BenchmarkRow {
 
 export interface LogEntry {
 	time: string;
-	source: string;
+	/** runner, git, build or a package path; null for text before the first event. */
+	source: string | null;
 	message: string;
 }
 

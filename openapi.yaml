@@ -3517,8 +3517,8 @@ components:
           type: string
           format: date-time
         source:
-          type: string
-          description: What wrote it (`git`, `runner`, `go`); empty for text the log has before its first event.
+          type: [string, 'null']
+          description: What wrote it, `runner`, `git`, `build` or the path of the package being benchmarked; null for text the log has before its first event, which the runner does not write but an uploaded log may hold.
           examples: [runner]
         message:
           type: string

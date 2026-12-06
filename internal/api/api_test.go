@@ -213,9 +213,29 @@ func TestRunDetailShapes(t *testing.T) {
 		t.Errorf("log = %v", log)
 	}
 
+	if got := at(t, v, "log.0.source"); got != "runner" {
+		t.Errorf("log.0.source = %v, want runner", got)
+	}
+
 	v = getJSON(t, srv, "/runs/f1")
 	wantArray(t, v, 0, "packages", "customUnits", "log")
 	wantNull(t, v, "summary", "previous", "run.version")
+}
+
+func TestLogTextBeforeFirstEvent(t *testing.T) {
+	srv := testServer(t, map[string]string{
+		"run.json": runJSON("f2", "commit", "", strings.Repeat("4", 40), "", 4, "failed"),
+		"log.txt":  "ci: job 42\n2026-02-04T00:00:01Z git fetch\n",
+	})
+	v := getJSON(t, srv, "/runs/f2")
+	wantArray(t, v, 2, "log")
+	wantNull(t, v, "log.0.source")
+	if got := at(t, v, "log.0.message"); got != "ci: job 42" {
+		t.Errorf("log.0.message = %v", got)
+	}
+	if got := at(t, v, "log.1.source"); got != "git" {
+		t.Errorf("log.1.source = %v, want git", got)
+	}
 }
 
 func TestBenchmarkDetailShapes(t *testing.T) {

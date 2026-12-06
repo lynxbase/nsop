@@ -194,7 +194,7 @@ type CustomValue struct {
 
 type LogEntry struct {
 	Time    time.Time `json:"time"`
-	Source  string    `json:"source"`
+	Source  *string   `json:"source"`
 	Message string    `json:"message"`
 }
 
