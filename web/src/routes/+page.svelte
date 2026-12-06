@@ -147,12 +147,8 @@
 		</td>
 		<td class="l">
 			<a href={releaseUrl(run)} class:release={run.kind === 'release'}>{run.label}</a>
-			{#if several}
-				<br />
-				{#if url}<a class="repo" href={url}>{run.repo}</a>{:else}<span class="repo">
-						{run.repo}
-					</span>{/if}
-			{/if}
+			<!-- Plain text: right under the link to the run, a link here would be a misclick away. -->
+			{#if several}<br /><span class="repo">{run.repo}</span>{/if}
 		</td>
 		<td class="l sans muted">
 			{run.kind === 'release' ? formatDate(run.date) : formatDayTime(run.date)}
