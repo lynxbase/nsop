@@ -111,10 +111,11 @@ func leafPattern(name string) string {
 
 // resultName returns the name of a go test result line, "BenchmarkX/a-8 100
 // 12 ns/op", without the -procs suffix go test adds when procs is not 1. ok
-// is false for any other line.
+// is false for any other line. go test leaves out ns/op when the iterations
+// took no measurable time, as one iteration of a small loop can.
 func resultName(line string, procs int) (name string, ok bool) {
 	f := strings.Fields(line)
-	if len(f) < 4 || !strings.HasPrefix(f[0], "Benchmark") {
+	if len(f) < 2 || !strings.HasPrefix(f[0], "Benchmark") {
 		return "", false
 	}
 	if _, err := strconv.ParseInt(f[1], 10, 64); err != nil {

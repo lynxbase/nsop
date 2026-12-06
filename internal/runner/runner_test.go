@@ -77,6 +77,9 @@ FAIL
 	if got := countResults([]byte(out), "BenchmarkHash/size-12", 12); got != 1 {
 		t.Errorf("countResults = %d, want 1", got)
 	}
+	if d := parseDiscovery([]byte("BenchmarkHash/fast\nBenchmarkHash/fast-12 \t 1\n"), 12); !slices.Equal(d.leaves, []string{"BenchmarkHash/fast"}) {
+		t.Errorf("an iteration that took no measurable time: leaves %q", d.leaves)
+	}
 	if d := parseDiscovery([]byte("BenchmarkHash-1 \t 1\t 1250 ns/op\n"), 1); !slices.Equal(d.leaves, []string{"BenchmarkHash-1"}) {
 		t.Errorf("with GOMAXPROCS 1 leaves %q, want the name as printed", d.leaves)
 	}
