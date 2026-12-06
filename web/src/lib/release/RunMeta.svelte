@@ -1,12 +1,15 @@
 <!--
-	The meta block of the Release screen: what was run and where, and the
-	summary against the previous run. A run that is not ok shows its status
-	and failure text in place of (or, when partial, above) the summary.
+	The meta block of the Release screen: what was run and where, the suite
+	results of its revision, and the summary against the previous run. A run
+	that is not ok shows its status and failure text in place of (or, when
+	partial, above) the summary.
 -->
 <script lang="ts">
-	import type { RunDetail } from '#lib/api/types.ts';
-	import { formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
-	import { compareUrl } from '#lib/url.ts';
+	import { page } from '$app/state';
+	import type { RunDetail, SuiteFigure } from '#lib/api/types.ts';
+	import { formatBytes, formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
+	import { figureText } from '#lib/systems/view.ts';
+	import { compareUrl, systemsUrl } from '#lib/url.ts';
 	import { splitFlags } from './runs.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import MetaItem from '#lib/ui/MetaItem.svelte';
@@ -40,6 +43,42 @@
 	);
 	const trigger = $derived([run.trigger, run.triggeredBy].filter((s) => s).join(' · ') || '–');
 	const cpu = $derived([run.machine.cpu, run.machine.type].filter((s) => s).join(' · '));
+
+	const env = $derived(run.environment);
+	/** The facts the environment ID is made of, and the others, one per line, for its title. */
+	const envFacts = $derived(
+		[
+			env.name && `name ${env.name}`,
+			env.machineType && `machine type ${env.machineType}`,
+			env.cpu && `CPU ${env.cpu}`,
+			env.cores !== null && `${env.cores} cores`,
+			env.memoryBytes !== null && `memory ${formatBytes(env.memoryBytes, 0)}`,
+			env.os && env.arch && `${env.os}/${env.arch}`,
+			env.nodes > 1 && `${env.nodes} nodes`,
+			env.osVersion,
+			env.kernel && `kernel ${env.kernel}`,
+			env.disk && `disk ${env.disk}`,
+			env.note
+		]
+			.filter((s) => s)
+			.join('\n')
+	);
+
+	/** Suite results of the run's revision, matched or not; not-run figures say nothing here. */
+	const figures = $derived((detail.suites ?? []).filter((f) => f.state !== 'not-run'));
+	function suiteTitle(key: string): string {
+		const repo = (page.data.suites ?? []).find(
+			(r) => r.repo.toLowerCase() === run.repo.toLowerCase()
+		);
+		return repo?.suites.find((s) => s.key === key)?.title ?? key;
+	}
+	const figureHref = (f: SuiteFigure) =>
+		systemsUrl(f.suite, {
+			repo: run.repo,
+			scale: f.scale,
+			machine: f.machine?.key,
+			version: run.version ?? run.shortCommit
+		});
 
 	function tone(pct: number | null): string {
 		if (pct === null || Math.abs(pct) < 0.05) return '';
@@ -105,6 +144,21 @@
 			</span>
 		</MetaItem>
 		<MetaItem label="Duration">{duration}</MetaItem>
+		<MetaItem label="Environment">
+			<span class="m" title={envFacts}>{env.id}</span>
+			<span class="muted">· {env.machine === env.id ? cpu : env.machine}</span>
+		</MetaItem>
+		{#if figures.length > 0}
+			<MetaItem label="Suites">
+				<span class="figures-list">
+					{#each figures as f (f.suite + ' ' + f.scale)}
+						<a class:muted-link={f.state === 'other-environment'} href={figureHref(f)}>
+							{figureText(f, suiteTitle(f.suite))}
+						</a>
+					{/each}
+				</span>
+			</MetaItem>
+		{/if}
 	</MetaList>
 	<div class="summary">
 		{#if run.status !== 'ok'}
@@ -155,6 +209,14 @@
 </div>
 
 <style>
+	.figures-list {
+		display: flex;
+		flex-direction: column;
+	}
+	/* A result of another environment: still a link, in grey like the Releases cell. */
+	.muted-link {
+		color: #5f6368;
+	}
 	.summary {
 		font-size: 12px;
 	}
