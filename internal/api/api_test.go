@@ -205,6 +205,9 @@ func TestRunDetailShapes(t *testing.T) {
 	if got := at(t, v, "packages.0.benchmarks.0.delta.pct").(float64); got > -40 || got < -60 {
 		t.Errorf("delta.pct = %v, want about -50 (a percentage)", got)
 	}
+	if got := at(t, v, "packages.0.benchmarks.0.samples"); got != 3.0 {
+		t.Errorf("samples = %v, want 3", got)
+	}
 	log := at(t, v, "log").([]any)
 	if len(log) != 1 || at(t, v, "log.0.message") != "start\n  continued\nnot a log line" {
 		t.Errorf("log = %v", log)

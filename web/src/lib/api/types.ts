@@ -169,6 +169,8 @@ export interface BenchmarkRow {
 	procs: number;
 	/** Median b.N. */
 	n: number;
+	/** Samples of the benchmark in this run (go test -count). */
+	samples: number;
 	/** Median seconds per op. */
 	secPerOp: number;
 	/** Half-width of the 95% confidence interval in percent of the median; null with too few samples. */

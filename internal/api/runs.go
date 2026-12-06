@@ -162,6 +162,7 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 			Name:        b.Name,
 			Procs:       b.Procs,
 			N:           medianIters(b),
+			Samples:     len(b.Iterations),
 			SecPerOp:    m.secPerOp,
 			CIPct:       m.ciPct,
 			BytesPerSec: m.bytesPerSec,

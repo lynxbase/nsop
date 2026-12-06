@@ -45,6 +45,7 @@ function row(name: string, secPerOp: number, delta: BenchmarkRow['delta']): Benc
 		name,
 		procs: 8,
 		n: 1,
+		samples: 6,
 		secPerOp,
 		ciPct: 1,
 		bytesPerSec: null,

@@ -153,6 +153,7 @@ type BenchmarkRow struct {
 	Name        string        `json:"name"`
 	Procs       int           `json:"procs"`
 	N           int64         `json:"n"`
+	Samples     int           `json:"samples"`
 	SecPerOp    float64       `json:"secPerOp"`
 	CIPct       *float64      `json:"ciPct"`
 	BytesPerSec *float64      `json:"bytesPerSec"`

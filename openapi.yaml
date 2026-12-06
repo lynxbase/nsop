@@ -616,6 +616,7 @@ paths:
                           - name: "BenchmarkCacheGet"
                             procs: 12
                             n: 2540275
+                            samples: 5
                             secPerOp: 8.843e-09
                             ciPct: null
                             bytesPerSec: null
@@ -642,6 +643,7 @@ paths:
                           - name: "BenchmarkCacheSet"
                             procs: 12
                             n: 639444
+                            samples: 5
                             secPerOp: 3.556e-08
                             ciPct: null
                             bytesPerSec: null
@@ -3220,7 +3222,7 @@ components:
     BenchmarkRow:
       type: object
       description: One benchmark of a run's table, medians of its samples.
-      required: [name, procs, n, secPerOp, ciPct, bytesPerSec, bytesPerOp, allocsPerOp, custom, delta, history, src, test, profiles]
+      required: [name, procs, n, samples, secPerOp, ciPct, bytesPerSec, bytesPerOp, allocsPerOp, custom, delta, history, src, test, profiles]
       properties:
         name:
           type: string
@@ -3232,6 +3234,10 @@ components:
         n:
           type: integer
           description: Median b.N, the iterations of one sample.
+        samples:
+          type: integer
+          description: Samples of the benchmark in this run, the values each median is taken over; the run's `count` unless a go test call stopped early.
+          examples: [10]
         secPerOp:
           type: number
           description: Median seconds per operation.
