@@ -102,8 +102,8 @@ its commits belong to the release that follows.
 
 ## The download site
 
-`https://nsop.lynxdb.org` serves the Cloudflare R2 bucket `nsop-releases`, which
-holds what `curl -fsSL https://nsop.lynxdb.org/install.sh | sh` reads:
+The Cloudflare R2 bucket `nsop-releases` holds what
+`curl -fsSL https://nsop.lynxdb.org/install.sh | sh` reads:
 
 ```
 install.sh                the installer of the newest release
@@ -118,14 +118,21 @@ of the machine, `nsop-<version>-<os>-<arch>.tar.gz`, and installs the binary
 only when the archive matches its checksum. A fix to the installer reaches
 `https://nsop.lynxdb.org/install.sh` with the next release.
 
+A Cloudflare Worker ([`packaging/site-worker`](packaging/site-worker)) answers
+`/install.sh`, `/latest` and `/dist/*` of `nsop.lynxdb.org` from the bucket.
+Its routes name those paths alone, so the rest of the host name is free for a
+server. After a change to it, deploy it from its directory with
+`npx wrangler@4 deploy`, signed in to the Cloudflare account of the zone.
+
 The release workflow builds the site from the published GitHub releases and
 uploads it with rclone: the files under `dist/` first, which are never
 replaced, then `install.sh` and `latest`. Nothing is deleted. The `Download
 site` workflow does the same when started by hand, for when a release could
 not upload or the bucket has to be restored. The `release` environment admits
-tags alone, so start it from one: `gh workflow run site.yml --ref v0.1.0`. `mise run test:install` builds
-such a site on the disk from stand-ins for nsop and runs the installer
-against it, on this machine and in a Debian and an Alpine container.
+tags alone, so start it from one: `gh workflow run site.yml --ref v0.1.0`.
+`mise run test:install` builds such a site on the disk from stand-ins for nsop
+and runs the installer against it, on this machine and in a Debian and an
+Alpine container.
 
 ## The changelog
 
