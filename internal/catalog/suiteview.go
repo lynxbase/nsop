@@ -247,6 +247,17 @@ func (st *Suite) QueryView(f *Field, key, ref string) (*QueryView, error) {
 			ratio := suite.TimeRatio(*row.Hot, fastest)
 			row.Ratio = &ratio
 		}
+	}
+	slices.SortStableFunc(v.Rows, func(a, b QueryRow) int {
+		switch {
+		case a.Hot == nil || b.Hot == nil:
+			return cmp.Compare(btoi(a.Hot == nil), btoi(b.Hot == nil))
+		}
+		return cmp.Compare(*a.Hot, *b.Hot)
+	})
+	// After the sort: FastestHot and FastestCold point into v.Rows.
+	for i := range v.Rows {
+		row := &v.Rows[i]
 		if row.Result.Own() {
 			continue
 		}
@@ -257,13 +268,6 @@ func (st *Suite) QueryView(f *Field, key, ref string) (*QueryView, error) {
 			v.FastestCold = row
 		}
 	}
-	slices.SortStableFunc(v.Rows, func(a, b QueryRow) int {
-		switch {
-		case a.Hot == nil || b.Hot == nil:
-			return cmp.Compare(btoi(a.Hot == nil), btoi(b.Hot == nil))
-		}
-		return cmp.Compare(*a.Hot, *b.Hot)
-	})
 
 	measures := map[string]bool{}
 	for _, r := range slices.Backward(f.Own) {

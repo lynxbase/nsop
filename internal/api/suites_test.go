@@ -192,6 +192,9 @@ func TestSuiteAnswers(t *testing.T) {
 	if lang := at(t, q, "texts.0.language"); lang != "PPL" {
 		t.Errorf("first text in %v, want the own system's PPL", lang)
 	}
+	if hot, cold := at(t, q, "fastestHot"), at(t, q, "fastestCold"); fmt.Sprint(hot, cold) != "map[system:clickhouse value:1.769] map[system:clickhouse value:5.318]" {
+		t.Errorf("fastest hot %v, cold %v; want ClickHouse's 1.769 and 5.318", hot, cold)
+	}
 }
 
 func TestRunSuiteFigures(t *testing.T) {
