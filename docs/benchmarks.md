@@ -12,7 +12,12 @@ nsop run --repo <path or URL> --ref <tag, branch or commit> --data ./data
 address such as `git@github.com:owner/name.git`. The repository is cloned and
 never modified. `nsop run` calls `go test` once per benchmark with CPU and heap
 profiles and writes the results, the profiles and the source files they name
-into the store. Useful flags:
+into the store. go test also runs every benchmark whose name extends the one
+asked for, so for a benchmark whose name is a prefix of another's, such as
+`BenchmarkOps/And/Dense` next to `BenchmarkOps/And/Dense/ByRow`, nsop passes
+`-test.skip` for the longer names (Go 1.20 or newer), which it measures in
+calls of their own; its results and profiles hold that benchmark alone.
+Useful flags:
 
 | Flag | Meaning | Default |
 |---|---|---|

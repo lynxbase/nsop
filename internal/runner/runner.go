@@ -429,12 +429,22 @@ func (r *run) measureLeaf(l leaf) model.ManifestEntry {
 	if r.opts.MutexProfile {
 		args = append(args, "-test.mutexprofile", filepath.Join(r.outAbs, filepath.FromSlash(e.Profiles["mutex"])))
 	}
+	// go test runs every benchmark whose name extends the pattern's: the
+	// call for "BenchmarkA/b" would also measure "BenchmarkA/b/c", into
+	// the profiles of "BenchmarkA/b".
+	if deeper := r.deeper(l); len(deeper) > 0 {
+		args = append(args, "-test.skip", leafPattern(l.name)+"/.")
+		r.log.Printf(l.pkg.rel, "%s: -test.skip for %s, each measured in a call of its own", l.name, strings.Join(deeper, ", "))
+	}
 
 	start := time.Now()
 	var stdout bytes.Buffer
 	stderr, err := r.writeTest(l.pkg, e.Output, &stdout, args...)
 	e.DurationSec = time.Since(start).Seconds()
 
+	if other := otherResults(stdout.Bytes(), l.name, r.env.gomaxprocs); len(other) > 0 {
+		r.log.Printf(l.pkg.rel, "%s: the call also printed results of %s, which are not stored as its", l.name, strings.Join(other, ", "))
+	}
 	if got := countResults(stdout.Bytes(), l.name, r.env.gomaxprocs); err != nil || got != r.opts.Count {
 		e.Status = model.EntryFailed
 		e.Error = failureLine(stdout.Bytes(), stderr, err)
@@ -448,6 +458,17 @@ func (r *run) measureLeaf(l leaf) model.ManifestEntry {
 		}
 	}
 	return e
+}
+
+// deeper returns the leaves of l's package whose names extend l's.
+func (r *run) deeper(l leaf) []string {
+	var names []string
+	for _, o := range r.leaves {
+		if o.pkg == l.pkg && strings.HasPrefix(o.name, l.name+"/") {
+			names = append(names, o.name)
+		}
+	}
+	return names
 }
 
 // writeTest runs a test binary with its standard output going to the bundle

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -180,6 +181,18 @@ func countResults(stdout []byte, name string, procs int) int {
 		}
 	}
 	return n
+}
+
+// otherResults returns the names of the benchmarks other than name that
+// have result lines in go test output, in order.
+func otherResults(stdout []byte, name string, procs int) []string {
+	var names []string
+	for line := range strings.Lines(string(stdout)) {
+		if got, ok := resultName(line, procs); ok && got != name && !slices.Contains(names, got) {
+			names = append(names, got)
+		}
+	}
+	return names
 }
 
 var errTimedOut = errors.New("timed out")
