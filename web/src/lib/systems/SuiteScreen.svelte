@@ -745,7 +745,7 @@
 	}
 	.reason {
 		height: 14px;
-		background: repeating-linear-gradient(135deg, #f1f3f4 0 6px, #e8eaed 6px 12px);
+		background: #f1f3f4;
 		display: flex;
 		align-items: center;
 		padding: 0 8px;
