@@ -368,7 +368,14 @@ system's newest result.
 The Systems group searches the suites, queries, query texts and system names
 of the repositories in scope, and shows the own system's ratio to the fastest
 system on the query at the suite's default scale and the machine of the
-newest own result.
+newest own result. The server answers it in `queries` of `GET /api/v1/search`
+(`scope=systems` for this group alone). A query matches when every word is
+part of the suite's title, the query's label or title, one of its texts or
+the name of a system with results there, ignoring case, and every `re:`
+expression matches one of those, also ignoring case. `suite:<key>` keeps one
+suite's queries and leaves out benchmarks, functions and commits; `pkg:`,
+`func:` and `is:` leave out suite queries, and `in:` narrows the repositories
+to the run's.
 
 ## Reference
 
@@ -1134,8 +1141,10 @@ export interface SuiteFigure {
 
 export interface SearchResponse {
 	// ...existing fields...
-	counts: { benchmarks: number; functions: number; commits: number; queries: number };
-	queries: QueryHit[];
+	/** queries is absent when no repository in scope has suite results. */
+	counts: { benchmarks: number; functions: number; commits: number; queries?: number };
+	/** Suite queries at their suite's default scale and machine; absent like counts.queries. */
+	queries?: QueryHit[];
 }
 
 export interface QueryHit {
@@ -1151,7 +1160,7 @@ export interface QueryHit {
 	/** The own system's best hot attempt against the fastest system's; null without an own result. */
 	ratio: number | null;
 	/** Ranges in title. */
-	matches: [number, number][];
+	matches: MatchRange[];
 }
 ```
 

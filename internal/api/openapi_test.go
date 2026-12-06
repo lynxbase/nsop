@@ -184,7 +184,7 @@ func TestOpenAPIResponses(t *testing.T) {
 		{op: "search", path: "/search?q=faster+re%3A%22%5EFaster+p%22", status: 200},
 		{op: "search", path: "/search?q=is%3Aworse", status: 200},
 		{op: "search", path: "/search?q=phrase&limit=1001", status: 400, badRequest: true},
-		{op: "search", path: "/search?q=phrase&scope=systems", status: 400, badRequest: true},
+		{op: "search", path: "/search?q=phrase&scope=systems", status: 200},
 		{op: "search", path: "/search?q=suite%3Ajsonbench+phrase", status: 200},
 		{op: "getOpenAPIDocument", path: "/openapi.yaml", status: 200},
 		{op: "uploadRun", method: "POST", path: "/runs", header: bearer, body: bundleArchive(t, commitBundle()), status: 201},
@@ -217,6 +217,9 @@ func TestOpenAPIResponses(t *testing.T) {
 		apiCase{op: "downloadSuiteResultFile", path: result + "/original.json", status: 404, srv: suites},
 		apiCase{op: "downloadSuiteResultFile", path: "/suites/clickbench/results/" + exampleResultID + "/result.json", status: 404, srv: suites},
 		apiCase{op: "listRuns", path: "/runs", status: 200, srv: suites},
+		apiCase{op: "search", path: "/search?q=count", status: 200, srv: suites},
+		apiCase{op: "search", path: "/search?q=suite%3Ajsonbench+re%3A%22%5EJSON%22&scope=systems", status: 200, srv: suites},
+		apiCase{op: "search", path: "/search?q=phrase&scope=benchmarks", status: 200, srv: suites},
 		apiCase{op: "getRun", path: "/runs/26.12.2.9?repo=lynxbase%2Flynxdb", status: 200, srv: suites},
 		apiCase{op: "getRun", path: "/runs/c1?repo=lynxbase%2Flynxdb", status: 200, srv: suites},
 	)

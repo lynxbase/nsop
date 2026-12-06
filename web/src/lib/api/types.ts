@@ -531,7 +531,7 @@ export interface CommitInfo {
 
 // GET /api/v1/search?q=&in=&repo=&scope=&limit=
 
-/** Scopes of the Search screen; the API takes all but systems, which the web app searches itself. */
+/** Scopes of the Search screen; systems returns only suite queries. */
 export type SearchScope = 'all' | 'benchmarks' | 'functions' | 'commits' | 'systems';
 
 /** A matched part of a name as [start, end) in UTF-16 units. */
@@ -539,10 +539,10 @@ export type MatchRange = [number, number];
 
 export interface SearchResponse {
 	query: string;
-	/** The query split into words and filters, so the client can apply the same to systems. */
+	/** The query split into words and filters. */
 	parsed: {
 		terms: string[];
-		/** suite is the web app's own filter: the server lists it and returns no hits for it. */
+		/** suite keeps the queries of one suite and leaves out benchmarks, functions and commits. */
 		filters: { key: 'repo' | 'pkg' | 'func' | 'is' | 'in' | 'suite' | 're'; value: string }[];
 		error: string | null;
 	};
@@ -550,10 +550,13 @@ export interface SearchResponse {
 	repositories: string[];
 	/** The runs that were searched for benchmarks and functions, one per repository in scope. */
 	runs: RunRef[];
-	counts: { benchmarks: number; functions: number; commits: number };
+	/** queries is absent when no repository in scope has suite results. */
+	counts: { benchmarks: number; functions: number; commits: number; queries?: number };
 	benchmarks: BenchmarkHit[];
 	functions: FunctionHit[];
 	commits: CommitHit[];
+	/** Suite queries at their suite's default scale and machine; absent like counts.queries. */
+	queries?: QueryHit[];
 }
 
 export interface BenchmarkHit {
@@ -804,6 +807,22 @@ export interface QueryInsight {
 // GET /api/v1/suites/{suite}/results/{id}/{path}: a file of a result directory, such as result.json,
 // original.json, log.txt or files/q2.explain.txt.
 // POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
+
+export interface QueryHit {
+	repo: string;
+	suite: string;
+	query: string;
+	/** "JSONBench Q2" */
+	title: string;
+	/** The own system's text on one line, shortened. */
+	text: string;
+	/** "aggregation query · 1000m · m6i.8xlarge" */
+	detail: string;
+	/** The own system's best hot attempt against the fastest system's; null without an own result. */
+	ratio: number | null;
+	/** Ranges in title. */
+	matches: MatchRange[];
+}
 
 export interface ApiError {
 	error: string;

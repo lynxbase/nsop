@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -206,3 +207,60 @@ func TestRunSuiteFigures(t *testing.T) {
 		t.Error("run detail of a store without suite results has suites")
 	}
 }
+
+func TestSearchQueries(t *testing.T) {
+	srv := suitesServer(t)
+	titles := func(v map[string]any) string {
+		if _, ok := v["queries"]; !ok {
+			return "absent"
+		}
+		var out []string
+		for _, h := range at(t, v, "queries").([]any) {
+			out = append(out, h.(map[string]any)["title"].(string))
+		}
+		return fmt.Sprintf("%v %v", at(t, v, "counts.queries"), out)
+	}
+	for _, tt := range []struct{ q, want string }{
+		// A word matches a system name, a query title or a text.
+		{"victorialogs", "5 [JSONBench Q1 JSONBench Q2 JSONBench Q3 JSONBench Q4 JSONBench Q5]"},
+		{"longest", "1 [JSONBench Q5]"},
+		{"toHour", "1 [JSONBench Q3]"},
+		{"json q4", "1 [JSONBench Q4]"},
+		{`re:"(first|three) users"`, "2 [JSONBench Q4 JSONBench Q5]"},
+		{"suite:JSONBench three", "2 [JSONBench Q4 JSONBench Q5]"},
+		{"suite:clickbench", "0 []"},
+		{"pkg:x collection", "0 []"},
+		// No repository with suites in scope.
+		{"repo:other collection", "absent"},
+	} {
+		v := getJSON(t, srv, "/search?scope=systems&q="+url.QueryEscape(tt.q))
+		if got := titles(v); got != tt.want {
+			t.Errorf("%s: %s, want %s", tt.q, got, tt.want)
+		}
+	}
+
+	v := getJSON(t, srv, "/search?q=json+q2")
+	h := at(t, v, "queries.0").(map[string]any)
+	if fmt.Sprint(h["matches"]) != "[[0 4] [10 12]]" || h["detail"] != "aggregation query · 1000m · m6i.8xlarge" ||
+		!strings.HasPrefix(h["text"].(string), "source=bluesky | where kind = 'commit'") || len([]rune(h["text"].(string))) > 90 {
+		t.Errorf("hit %v", h)
+	}
+	q := getJSON(t, srv, "/suites/jsonbench/queries/q2")
+	for _, row := range at(t, q, "rows").([]any) {
+		if at(t, row, "result.system") == "lynxdb" && at(t, row, "ratio") != h["ratio"] {
+			t.Errorf("ratio %v, want the query view's %v", h["ratio"], at(t, row, "ratio"))
+		}
+	}
+	if got := at(t, getJSON(t, srv, "/search?q=json&limit=2&scope=benchmarks"), "queries"); len(got.([]any)) != 0 {
+		t.Errorf("scope benchmarks returns queries %v", got)
+	}
+
+	plain := getJSON(t, testServer(t), "/search?q=phrase")
+	if _, ok := plain["queries"]; ok {
+		t.Error("search of a store without suite results has queries")
+	}
+	if _, ok := at(t, plain, "counts").(map[string]any)["queries"]; ok {
+		t.Error("search of a store without suite results counts queries")
+	}
+}
+

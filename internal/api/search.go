@@ -9,6 +9,7 @@ import (
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/search"
 	"github.com/lynxbase/nsop/internal/stats"
+	"github.com/lynxbase/nsop/internal/suite"
 )
 
 const (
@@ -21,6 +22,7 @@ var searchScopes = map[string]search.Scope{
 	"benchmarks": search.ScopeBenchmarks,
 	"functions":  search.ScopeFunctions,
 	"commits":    search.ScopeCommits,
+	"systems":    search.ScopeSystems,
 }
 
 // search runs a query over the repositories in scope: those whose slug
@@ -34,7 +36,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	scopeName := cmp.Or(query.Get("scope"), "all")
 	scope, ok := searchScopes[scopeName]
 	if !ok {
-		return badRequest("bad parameter scope: %q is not one of all, benchmarks, functions, commits", scopeName)
+		return badRequest("bad parameter scope: %q is not one of all, benchmarks, functions, commits, systems", scopeName)
 	}
 	limit, hasLimit, err := intParam(r, "limit")
 	if err != nil {
@@ -123,6 +125,24 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		resp.Repositories[i] = repo.Slug
 	}
 
+	// Suites measure their repository, not a run: in: only narrows the
+	// repositories, and so do repo: and the repo parameter.
+	inScope := func(slug string) bool {
+		if repoFilters != nil {
+			l := strings.ToLower(slug)
+			if !slices.ContainsFunc(repoFilters, func(f string) bool { return strings.Contains(l, f) }) {
+				return false
+			}
+		}
+		if ref != "" || query.Get("repo") != "" {
+			return slices.ContainsFunc(resp.Repositories, func(s string) bool { return strings.EqualFold(s, slug) })
+		}
+		return true
+	}
+	if err := s.searchQueries(&resp, snap, inScope, parsed, scope, limit); err != nil {
+		return err
+	}
+
 	// sec holds the sec/op comparison of each run with its previous run,
 	// read once the run has a benchmark hit; nil when it has no previous run.
 	sec := make(map[int]*stats.UnitComparison)
@@ -205,3 +225,100 @@ func matches(h search.Hit) []MatchRange {
 	}
 	return h.Matches
 }
+
+// queryDoc is a suite query at its suite's default scale and machine.
+type queryDoc struct {
+	repo  *catalog.SuiteRepository
+	suite *catalog.Suite
+	field *catalog.Field
+	query suite.QueryDecl
+	text  string
+}
+
+// searchQueries adds the suite queries that match parsed to resp, when a
+// repository in scope has suite results.
+func (s *Server) searchQueries(resp *SearchResponse, snap *catalog.Snapshot, inScope func(string) bool, parsed search.Query, scope search.Scope, limit int) error {
+	var docs []queryDoc
+	var sqs []search.SuiteQuery
+	hasSuites := false
+	for _, sr := range snap.SuiteRepositories() {
+		if !inScope(sr.Slug) {
+			continue
+		}
+		hasSuites = true
+		for _, st := range sr.Suites {
+			var f *catalog.Field
+			if m := st.DefaultMachine(st.DefaultScale); m != nil {
+				f = st.Field(st.DefaultScale, m.Key)
+			}
+			var names []string
+			if f != nil {
+				if len(f.Own) > 0 && sr.System != nil {
+					names = append(names, sr.System.Name)
+				}
+				for _, r := range f.Others {
+					names = append(names, r.System.Name)
+				}
+			}
+			for _, q := range st.Queries {
+				d := queryDoc{repo: sr, suite: st, field: f, query: q}
+				fields := append([]string{q.Title}, names...)
+				if def := st.Definition; def != nil {
+					for _, t := range def.Texts {
+						if t.Query != q.Key {
+							continue
+						}
+						fields = append(fields, t.Text)
+						if t.System == def.System.Key {
+							d.text = t.Text
+						}
+					}
+				}
+				sqs = append(sqs, search.SuiteQuery{
+					ID: len(docs), Suite: st.Key, SuiteTitle: st.Title,
+					Title: st.Title + " " + queryInfo(q).Label, Fields: fields,
+				})
+				docs = append(docs, d)
+			}
+		}
+	}
+	if !hasSuites {
+		return nil
+	}
+	if scope != search.ScopeAll && scope != search.ScopeSystems {
+		limit = 0
+	}
+	hits, count := search.SearchQueries(sqs, parsed, limit)
+	resp.Counts.Queries = &count
+	queries := []QueryHit{}
+	resp.Queries = &queries
+	for _, h := range hits {
+		d := docs[h.ID]
+		detail := []string{}
+		if d.query.Kind != "" {
+			detail = append(detail, d.query.Kind)
+		}
+		hit := QueryHit{
+			Repo: d.repo.Slug, Suite: d.suite.Key, Query: d.query.Key, Title: sqs[h.ID].Title,
+			Text: catalog.OneLine(d.text, queryHitText), Matches: matches(h),
+		}
+		if d.field != nil {
+			detail = append(detail, d.field.Scale.Key, d.field.Machine.Label)
+			v, err := d.suite.QueryView(d.field, d.query.Key, "")
+			if err != nil {
+				return err
+			}
+			for _, row := range v.Rows {
+				if row.Result.Own() {
+					hit.Ratio = row.Ratio
+				}
+			}
+		}
+		hit.Detail = strings.Join(detail, " · ")
+		queries = append(queries, hit)
+	}
+	return nil
+}
+
+// queryHitText is the most characters of a query's text a hit shows.
+const queryHitText = 90

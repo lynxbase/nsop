@@ -2099,12 +2099,15 @@ paths:
     get:
       operationId: search
       tags: [Search]
-      summary: Search benchmarks, profile functions and commits
+      summary: Search benchmarks, profile functions, commits and suite queries
       description: |
         Finds benchmarks, functions of the run's profiles and captured source, and
         commits that match a query, in one run per repository in scope, and
         returns the best hits of each group, best first, with the number of hits
         of every group. The query language is described at the `q` parameter.
+        When a repository in scope has suite results, it also finds the queries
+        of its suites (`queries`, the Systems group of the site), which belong to
+        the repository rather than to a run.
 
         Repositories in scope: those whose slug contains the value of a `repo:`
         filter of the query; else those of the `repo` parameter; else all. Run
@@ -2130,6 +2133,7 @@ paths:
           required: false
           description: |
             Which groups of hits to return. `counts` always counts every group.
+            `systems` returns only `queries`.
           schema:
             $ref: '#/components/schemas/SearchScope'
           example: benchmarks
@@ -2995,6 +2999,18 @@ components:
           its `Benchmark` prefix, a function's short name with or without its
           package qualifier, a commit's subject. The quoted form takes everything
           up to the next `"`; a quote cannot be escaped.
+        - `suite:<key>` keeps the queries of the suite whose key or title equals
+          the value, ignoring case (`suite:jsonbench`), and leaves out
+          benchmarks, functions and commits.
+
+        A suite query matches when every word is part of, ignoring case, the
+        suite's title, the query's label (`Q2`) or title, one of its texts, or
+        the name of a system with results at the suite's default scale and
+        machine, and every `re:` expression, made case-insensitive, matches one
+        of those. `pkg:`, `func:` and `is:` leave suite queries out; `in:`
+        narrows the repositories to the run's. Suite queries come in the order
+        of their repositories, suites by key and queries as the suite declares
+        them.
 
         `parsed` in the answer shows how the query was split and `parsed.error`
         the first filter that cannot be applied; such a query matches nothing.
@@ -4516,7 +4532,7 @@ components:
     SearchScope:
       type: string
       description: Groups of hits to return.
-      enum: [all, benchmarks, functions, commits]
+      enum: [all, benchmarks, functions, commits, systems]
       default: all
     SearchFilterKey:
       description: The key of a filter of a search query; the `q` parameter describes each.
@@ -4531,6 +4547,8 @@ components:
           description: '`is:slower` or `is:faster`: benchmarks significantly slower or faster in `sec/op` than in the previous run.'
         - const: in
           description: '`in:<ref>`: the run to search.'
+        - const: suite
+          description: '`suite:<key>`: the queries of that suite only.'
         - const: re
           description: '`re:<expr>` or `re:"<expr>"`: a Go regular expression the displayed name must match.'
     SearchResponse:
@@ -4569,6 +4587,45 @@ components:
           description: Commit hits, best first, at most `limit`; empty when the scope leaves them out.
           items:
             $ref: '#/components/schemas/CommitHit'
+        queries:
+          type: array
+          description: Suite query hits, at most `limit`; empty when the scope leaves them out. Absent when no repository in scope has suite results.
+          items:
+            $ref: '#/components/schemas/QueryHit'
+    QueryHit:
+      type: object
+      description: A query of a suite, at the suite's default scale and machine (`getSuiteQuery`).
+      required: [repo, suite, query, title, text, detail, ratio, matches]
+      properties:
+        repo:
+          type: string
+          examples: [lynxbase/lynxdb]
+        suite:
+          type: string
+          examples: [jsonbench]
+        query:
+          type: string
+          examples: [q2]
+        title:
+          type: string
+          description: The suite's title and the query's label.
+          examples: [JSONBench Q2]
+        text:
+          type: string
+          description: The own system's text of the query on one line, cut to 90 characters with an ellipsis; empty when the suite keeps none.
+        detail:
+          type: string
+          description: The query's kind, the default scale and the machine's label, joined by ` · `.
+          examples: [aggregation query · 1000m · m6i.8xlarge]
+        ratio:
+          type: [number, 'null']
+          description: The own system's best hot attempt against the fastest system's, as a time ratio; null without an own result there.
+          examples: [1.42]
+        matches:
+          type: array
+          description: Ranges of `title` that words and `re:` expressions matched.
+          items:
+            $ref: '#/components/schemas/MatchRange'
     ParsedQuery:
       type: object
       description: The query split as the server read it.
@@ -4593,8 +4650,7 @@ components:
       required: [key, value]
       properties:
         key:
-          type: string
-          description: The key, one of `SearchFilterKey`, or a key the web app reserves for its own searches; a query with such a key has no hits here.
+          $ref: '#/components/schemas/SearchFilterKey'
         value:
           type: string
           description: The value; for `re:"..."` without the quotes.
@@ -4609,6 +4665,9 @@ components:
           type: integer
         commits:
           type: integer
+        queries:
+          type: integer
+          description: Suite queries; absent when no repository in scope has suite results.
     MatchRange:
       type: array
       description: A matched part of a displayed string, `[start, end)` in UTF-16 code units.

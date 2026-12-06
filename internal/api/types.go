@@ -484,6 +484,22 @@ type SearchResponse struct {
 	Benchmarks   []BenchmarkHit `json:"benchmarks"`
 	Functions    []FunctionHit  `json:"functions"`
 	Commits      []CommitHit    `json:"commits"`
+	// Queries is absent, like Counts.Queries, when no repository in scope
+	// has suite results; a pointer, so that no hits is an empty list.
+	Queries *[]QueryHit `json:"queries,omitempty"`
+}
+
+// QueryHit is a suite query that matches, at the suite's default scale and
+// machine.
+type QueryHit struct {
+	Repo    string       `json:"repo"`
+	Suite   string       `json:"suite"`
+	Query   string       `json:"query"`
+	Title   string       `json:"title"`
+	Text    string       `json:"text"`
+	Detail  string       `json:"detail"`
+	Ratio   *float64     `json:"ratio"`
+	Matches []MatchRange `json:"matches"`
 }
 
 type ParsedQuery struct {
@@ -498,9 +514,10 @@ type QueryFilter struct {
 }
 
 type SearchCounts struct {
-	Benchmarks int `json:"benchmarks"`
-	Functions  int `json:"functions"`
-	Commits    int `json:"commits"`
+	Benchmarks int  `json:"benchmarks"`
+	Functions  int  `json:"functions"`
+	Commits    int  `json:"commits"`
+	Queries    *int `json:"queries,omitempty"`
 }
 
 // MatchRange is [start, end) in UTF-16 units; search.Range encodes as a
