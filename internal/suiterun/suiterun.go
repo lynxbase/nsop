@@ -214,7 +214,13 @@ func (r *run) harness(ctx context.Context) error {
 	dir := filepath.Join(r.src.Dir, filepath.FromSlash(r.decl.Dir))
 	cmd := exec.Command(r.decl.Command[0], r.decl.Command[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	// The variables of the protocol that are unset when they do not apply
+	// do not come from nsop's own environment.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return name == "NSOP_TAG" || name == "NSOP_VERSION" || name == "NSOP_BINARY"
+	})
+	cmd.Env = append(env,
 		"NSOP_SUITE="+r.decl.Key,
 		"NSOP_SCALE="+r.scale.Key,
 		"NSOP_SCALE_ROWS="+strconv.FormatInt(r.scale.Rows, 10),

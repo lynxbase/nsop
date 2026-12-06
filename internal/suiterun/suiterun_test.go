@@ -30,6 +30,7 @@ suites:
 // The harness does what MODE says; it writes result.json after each query.
 const harness = `#!/bin/sh
 if [ "$MODE" = refuse ]; then echo "no dataset for $NSOP_SCALE" >&2; exit 2; fi
+if [ "$MODE" = binary ]; then echo "binary ${NSOP_BINARY:-unset}" >&2; exit 2; fi
 echo '{"suite": "other", "queries": [{"key": "q1", "cold": [0.5], "hot": [0.25]}]}' > "$NSOP_OUT/r"
 mv "$NSOP_OUT/r" "$NSOP_OUT/result.json"
 case "$MODE" in
@@ -141,5 +142,21 @@ func TestRun(t *testing.T) {
 	_, err = Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1m", Out: filepath.Join(t.TempDir(), "result")})
 	if err == nil || !strings.Contains(err.Error(), `declares no scale "1m"; it declares 1k`) {
 		t.Errorf("unknown scale: %v", err)
+	}
+}
+
+// TestHarnessEnvironment runs the harness without --binary in an
+// environment that has NSOP_BINARY.
+func TestHarnessEnvironment(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	t.Setenv("MODE", "binary")
+	t.Setenv("NSOP_BINARY", "/usr/local/bin/toy")
+	_, err := Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1k", Out: filepath.Join(t.TempDir(), "result")})
+	var refused *RefusedError
+	if !errors.As(err, &refused) || refused.Reason != "binary unset" {
+		t.Errorf("the harness saw %v, want NSOP_BINARY unset", err)
 	}
 }
