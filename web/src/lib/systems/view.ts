@@ -205,8 +205,8 @@ function cellOf(f: SuiteFigure, kind: RunSummary['kind']): FigureCell {
 }
 
 /** A figure of the Release page: "JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge". */
-export function figureText(f: SuiteFigure, title: string): string {
-	const name = `${title} ${f.scale}`;
+export function figureText(f: SuiteFigure): string {
+	const name = `${f.title} ${f.scale}`;
 	const on = f.machine ? ` on ${f.machine.label}` : '';
 	switch (f.state) {
 		case 'ok':

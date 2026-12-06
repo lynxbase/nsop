@@ -7,20 +7,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
-	import {
-		ApiError,
-		getQueryProfile,
-		getSuiteQuery,
-		getSuiteView,
-		getText
-	} from '#lib/api/client.ts';
+	import { ApiError, getQueryProfile, getSuiteQuery, getText } from '#lib/api/client.ts';
 	import type {
 		QueryInfo,
 		QueryProfile,
 		QueryView,
 		SuiteInfo,
-		SuiteRepository,
-		SystemInfo
+		SuiteRepository
 	} from '#lib/api/types.ts';
 	import { formatBytes, formatProfileValue, formatRatio } from '#lib/format.ts';
 	import { buildTree, resolveZoom, zoomPath } from '#lib/profile/flame.ts';
@@ -61,8 +54,6 @@
 
 	let load = $state.raw<Load>({ state: 'loading', view: null });
 	let retries = $state(0);
-	/** Names and languages of the systems: the query view names systems by key only. */
-	let systems = $state.raw<SystemInfo[]>([]);
 
 	$effect(() => {
 		const ac = new AbortController();
@@ -74,10 +65,6 @@
 			(error) => {
 				if (!ac.signal.aborted) load = { state: 'error', error, view: null };
 			}
-		);
-		getSuiteView(suite.key, q, { signal: ac.signal }).then(
-			(v) => (systems = v.systems),
-			() => {}
 		);
 		return () => ac.abort();
 	});
@@ -93,8 +80,7 @@
 			machineParam ??
 			''
 	);
-	const nameOf = (key: string) =>
-		systems.find((s) => s.key === key)?.name ?? (key === repo.system?.key ? repo.system.name : key);
+	const nameOf = (key: string) => view?.systems.find((s) => s.key === key)?.name ?? key;
 	const ownName = $derived(repo.system?.name ?? 'The project');
 	const isOwn = (key: string) => key === repo.system?.key;
 	const queryName = $derived(query.title ?? query.label);

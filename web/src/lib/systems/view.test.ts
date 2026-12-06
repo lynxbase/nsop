@@ -101,9 +101,10 @@ describe('figureCell', () => {
 describe('figureText', () => {
 	it('reads as the Release page lists it', () => {
 		const ok = figure({ state: 'ok', score: 1.8312, place: 2, of: 9, machine: m6i });
-		expect(figureText(ok, 'JSONBench')).toBe('JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge');
-		expect(figureText(figure({ state: 'other-environment', machine: m6i }), 'JSONBench')).toBe(
-			'JSONBench 1000m measured on m6i.8xlarge, another environment'
+		expect(figureText(ok)).toBe('JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge');
+		const click = figure({ suite: 'clickbench', title: 'ClickBench', scale: '100m' });
+		expect(figureText({ ...click, state: 'other-environment', machine: m6i })).toBe(
+			'ClickBench 100m measured on m6i.8xlarge, another environment'
 		);
 	});
 });

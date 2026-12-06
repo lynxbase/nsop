@@ -5,7 +5,6 @@
 	partial, above) the summary.
 -->
 <script lang="ts">
-	import { page } from '$app/state';
 	import type { RunDetail, SuiteFigure } from '#lib/api/types.ts';
 	import { formatBytes, formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
 	import { figureText } from '#lib/systems/view.ts';
@@ -66,12 +65,6 @@
 
 	/** Suite results of the run's revision, matched or not; not-run figures say nothing here. */
 	const figures = $derived((detail.suites ?? []).filter((f) => f.state !== 'not-run'));
-	function suiteTitle(key: string): string {
-		const repo = (page.data.suites ?? []).find(
-			(r) => r.repo.toLowerCase() === run.repo.toLowerCase()
-		);
-		return repo?.suites.find((s) => s.key === key)?.title ?? key;
-	}
 	const figureHref = (f: SuiteFigure) =>
 		systemsUrl(f.suite, {
 			repo: run.repo,
@@ -153,7 +146,7 @@
 				<span class="figures-list">
 					{#each figures as f (f.suite + ' ' + f.scale)}
 						<a class:muted-link={f.state === 'other-environment'} href={figureHref(f)}>
-							{figureText(f, suiteTitle(f.suite))}
+							{figureText(f)}
 						</a>
 					{/each}
 				</span>
