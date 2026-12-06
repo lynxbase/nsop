@@ -71,10 +71,6 @@ func TestLLMsPaths(t *testing.T) {
 			switch written {
 			case Prefix:
 				continue // the prefix itself, not a request
-			case Prefix + "/openapi.yaml":
-				// Served once the OpenAPI description is on this branch;
-				// remove this case when the route exists.
-				continue
 			}
 			p := replacer.Replace(written)
 			if strings.ContainsAny(p, "{}") {
