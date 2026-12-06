@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "nsop-download-site",
+  "main": "index.js",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Only the paths of the download site reach the worker. The rest of the
+  // host name is the DNS record's.
+  "routes": [
+    { "pattern": "nsop.lynxdb.org/install.sh", "zone_name": "lynxdb.org" },
+    { "pattern": "nsop.lynxdb.org/latest", "zone_name": "lynxdb.org" },
+    { "pattern": "nsop.lynxdb.org/dist/*", "zone_name": "lynxdb.org" }
+  ],
+  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "nsop-releases" }]
+}
