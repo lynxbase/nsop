@@ -534,10 +534,7 @@
 {:else}
 	{@const d = data}
 	{#if twoMachines}
-		<p class="foot">
-			Base ran on {d.base.machineKey} and head on {d.head.machineKey}: the differences are those of
-			the two machines, not of the code, so none is coloured as better or worse.
-		</p>
+		<p class="foot">Two machines: no change is coloured as better or worse.</p>
 	{/if}
 	<div class="summary">
 		<GeomeanBars

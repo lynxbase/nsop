@@ -158,8 +158,8 @@ the copied command.
 
 Any base against any head: release, nightly or commit. When base and head ran
 on two machines, such as one version measured on two instance types, the title
-names the machine of each, a note says the differences are the machines', and
-no change is coloured as better or worse. Base and Head pickers sit
+names the machine of each, and a one-line note says that no change is
+coloured as better or worse. Base and Head pickers sit
 in the toolbar, with Swap versions. Tabs pick the metric: sec/op, B/op,
 allocs/op, B/s, custom metrics. The summary shows geomean change by package as
 diverging bars and the five largest slowdowns and speedups.
