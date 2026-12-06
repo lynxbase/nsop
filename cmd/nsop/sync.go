@@ -17,17 +17,19 @@ func cmdSync(args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), `Usage:
-  nsop sync [--run id]... [--dry-run] [--concurrency n] <from> <to>
+  nsop sync [--run id]... [--result id]... [--dry-run] [--concurrency n] <from> <to>
 
-Copy the runs and blobs that store <to> lacks from store <from>. A store is
-a directory or s3://bucket/prefix. Files that <to> has already are
-skipped, so an interrupted sync can be run again. Nothing is deleted.
+Copy the runs, blobs and suite results that store <to> lacks from store
+<from>. A store is a directory or s3://bucket/prefix. Files that <to> has
+already are skipped, so an interrupted sync can be run again. Nothing is
+deleted.
 
 `)
 		fs.PrintDefaults()
 	}
-	var runs runList
-	fs.Var(&runs, "run", "run `id` to copy; repeat for several (default every run)")
+	var runs, results runList
+	fs.Var(&runs, "run", "run `id` to copy; repeat for several (default every run and result)")
+	fs.Var(&results, "result", "suite result `id` to copy; repeat for several (default every run and result)")
 	dryRun := fs.Bool("dry-run", false, "print what would be copied and copy nothing")
 	concurrency := fs.Int("concurrency", 16, "files copied at once")
 	if err := fs.Parse(args); err != nil {
@@ -61,6 +63,7 @@ skipped, so an interrupted sync can be run again. Nothing is deleted.
 	fmt.Fprintf(os.Stderr, "sync %s to %s\n", from, to)
 	total, err := store.Sync(ctx, from, to, store.SyncOptions{
 		Runs:        runs,
+		Results:     results,
 		DryRun:      *dryRun,
 		Concurrency: *concurrency,
 		Progress:    func(r store.SyncResult) { printSynced(r, verb) },

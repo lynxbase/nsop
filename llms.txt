@@ -122,7 +122,7 @@ GET /api/v1/runs/0.22.0/csv?repo=psviderski/uncloud  -> 404 {"error":"run 0.22.0
 GET /api/v1/runs/0.22.0/results.json?repo=psviderski/uncloud  -> 404 {"error":"run 0.22.0 has no results (status failed)"}
 ```
 
-`results.json` and `run.json` are the store's files as they are, not a shape of the API: the table above lists their fields, the layout below the other files of a run. To copy a whole store, use the store itself, not HTTP: with read access to its directory or bucket, `nsop sync <from> <to>` copies every run and blob that the target lacks, and `aws s3 sync` or `rsync` work as well, since the store is plain files. Layout: `runs/<id>/` holds `run.json` (metadata, commits since the parent release), `benchmarks.json` (one entry per go test call), `log.txt`, `raw/NNNN.txt`, `profiles/NNNN.{cpu,mem}.pprof`, `results.json` (benchmark by metric by sample rows), `functions.json` and `sources.json` (source path to blob hash); `blobs/<aa>/<sha256>` holds the source files. The [architecture document](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md#results-store) defines each file.
+`results.json` and `run.json` are the store's files as they are, not a shape of the API: the table above lists their fields, the layout below the other files of a run. To copy a whole store, use the store itself, not HTTP: with read access to its directory or bucket, `nsop sync <from> <to>` copies every run, blob and suite result that the target lacks, and `aws s3 sync` or `rsync` work as well, since the store is plain files. Layout: `runs/<id>/` holds `run.json` (metadata, commits since the parent release), `benchmarks.json` (one entry per go test call), `log.txt`, `raw/NNNN.txt`, `profiles/NNNN.{cpu,mem}.pprof`, `results.json` (benchmark by metric by sample rows), `functions.json` and `sources.json` (source path to blob hash); `blobs/<aa>/<sha256>` holds the source files; `suites/<id>/` holds suite results. The [architecture document](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md#results-store) defines each file.
 
 ## Adding runs
 
@@ -178,7 +178,7 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 
 ### nsop sync
 
-`nsop sync <from> <to>` copies the runs and blobs that store `to` lacks; it never deletes and can be run again after an interruption. Flags: `--run` (a run id; repeat for several; default every run), `--dry-run`, `--concurrency` (files at once, default 16).
+`nsop sync <from> <to>` copies the runs, blobs and suite results that store `to` lacks; it never deletes and can be run again after an interruption. Flags: `--run` (a run id; repeat for several; default every run), `--result` (a suite result id, likewise; with only `--result`, no run is copied), `--dry-run`, `--concurrency` (files at once, default 16).
 
 ### nsop env
 

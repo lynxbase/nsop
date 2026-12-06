@@ -15,14 +15,16 @@ import (
 
 // SyncOptions controls Sync.
 type SyncOptions struct {
-	// Runs limits the copy to these runs and the blobs their sources.json
-	// names. Empty means every complete run and every blob.
-	Runs   []string
-	DryRun bool
+	// Runs and Results limit the copy to these runs, the blobs their
+	// sources.json names, and these suite results. With both empty Sync
+	// copies every complete run, every blob and every complete result.
+	Runs    []string
+	Results []string
+	DryRun  bool
 	// Concurrency is the number of files copied at once.
 	Concurrency int
 	// Progress is called once for the blobs, with Name "blobs", and once
-	// for each run.
+	// for each run and each result.
 	Progress func(SyncResult)
 }
 
@@ -42,9 +44,11 @@ func (r *SyncResult) add(o SyncResult) {
 	r.Skipped += o.Skipped
 }
 
-// Sync copies to to the blobs and runs of from that to lacks. Blobs come
-// first, then the files of each run, its run.json last, so a reader of to
-// never sees a run in part. Blobs and the files the runner writes are
+// Sync copies to to the blobs, runs and suite results of from that to
+// lacks. Blobs come first, then the files of each run, its run.json last,
+// then the files of each result, its result.json last, so a reader of to
+// never sees a run or a result in part. Results are written once: one that
+// to has complete is skipped whole. Blobs and the files the runner writes are
 // written once, so a file that to has with the same size is skipped; the
 // derived files and run.json are compared by content and replaced when they
 // differ. Runs of from that are not complete are skipped. Sync deletes no
@@ -68,26 +72,42 @@ func Sync(ctx context.Context, from, to *Store, opt SyncOptions) (SyncResult, er
 		}
 	}
 
-	ids := opt.Runs
-	if len(ids) == 0 {
+	named := len(opt.Runs) > 0 || len(opt.Results) > 0
+	ids, results := opt.Runs, opt.Results
+	if !named {
 		var err error
 		if ids, err = from.RunIDs(); err != nil {
 			return total, err
 		}
+		if results, err = from.ResultIDs(); err != nil {
+			return total, err
+		}
 	}
-	for _, id := range ids {
+	for _, id := range append(slices.Clone(ids), results...) {
 		if err := CheckID(id); err != nil {
 			return total, err
 		}
 	}
-	report(syncBlobs(ctx, from, to, opt))
+	if !named || len(opt.Runs) > 0 {
+		report(syncBlobs(ctx, from, to, opt))
+	}
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			report(SyncResult{Name: id, Err: ctx.Err()})
 			break
 		}
 		r, ok := syncRun(ctx, from, to, id, opt)
-		if ok || len(opt.Runs) > 0 {
+		if ok || named {
+			report(r)
+		}
+	}
+	for _, id := range results {
+		if ctx.Err() != nil {
+			report(SyncResult{Name: id, Err: ctx.Err()})
+			break
+		}
+		r, ok := syncResult(ctx, from, to, id, opt)
+		if ok || named {
 			report(r)
 		}
 	}
@@ -232,6 +252,61 @@ func syncRun(ctx context.Context, from, to *Store, id string, opt SyncOptions) (
 	}
 	if err := to.Changed("sync " + id); err != nil {
 		return fail(err)
+	}
+	return res, true
+}
+
+// syncResult copies suite result id, its result.json last. It reports
+// false when from has no complete result of that id. A result that to has
+// complete is skipped: results are written once.
+func syncResult(ctx context.Context, from, to *Store, id string, opt SyncOptions) (SyncResult, bool) {
+	res := SyncResult{Name: id}
+	files, err := from.resultFiles(ctx, id)
+	if err != nil {
+		res.Err = err
+		return res, true
+	}
+	if _, ok := files[ResultFile]; !ok {
+		res.Err = fmt.Errorf("result %s is not complete in %s", id, from)
+		return res, false
+	}
+	have, err := to.resultFiles(ctx, id)
+	if err != nil {
+		res.Err = err
+		return res, true
+	}
+	if _, ok := have[ResultFile]; ok {
+		res.Skipped = len(files)
+		return res, true
+	}
+	var keys []string
+	for _, rel := range slices.Sorted(maps.Keys(files)) {
+		fi := files[rel]
+		if ti, ok := have[rel]; ok && ti.Size == fi.Size && rel != ResultFile {
+			res.Skipped++
+			continue
+		}
+		if rel != ResultFile {
+			keys = append(keys, resultKey(id, rel))
+		}
+		res.Files++
+		res.Bytes += fi.Size
+	}
+	if opt.DryRun {
+		return res, true
+	}
+	unlock := to.lockRun(SuitesDir + "/" + id)
+	defer unlock()
+	if err := copyObjects(ctx, from.b, to.b, keys, opt.Concurrency); err != nil {
+		res.Err = err
+		return res, true
+	}
+	if err := copyObjects(ctx, from.b, to.b, []string{resultKey(id, ResultFile)}, 1); err != nil {
+		res.Err = err
+		return res, true
+	}
+	if err := to.Changed("sync result " + id); err != nil {
+		res.Err = err
 	}
 	return res, true
 }

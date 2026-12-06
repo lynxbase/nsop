@@ -6,10 +6,10 @@ these parts exist: the package `internal/suite` with the formats of
 matching of a result with a run, and the importers of ClickBench and
 JSONBench results, tested against the files in
 [suites/examples](suites/examples/); the environment that `nsop run` records,
-`nsop env`, and the environment of a run in the API. The `nsop suite`
-commands, the `suites/` directory of the store, the suite endpoints of the
-API and the screens are not implemented yet, and their output below is what
-they are to print.
+`nsop env`, and the environment of a run in the API; the `suites/` directory
+of the store, with `nsop sync`. The `nsop suite` commands, the suite
+endpoints of the API and the screens are not implemented yet, and their
+output below is what they are to print.
 The web app already hides everything about suites, since no store has suite
 results; its Systems and Query screens draw from fixture data only in the
 dev server started with `VITE_SUITES_FIXTURE=1`.
@@ -708,12 +708,12 @@ The rules of runs apply:
 | Rule | For results |
 |---|---|
 | Complete results | A result is present when its `result.json` exists. Writers write it last; readers skip a directory without it |
-| Writing to a directory | Under a dot name in `suites/`, then renamed into place |
-| Writing to a bucket | Every other file, then `result.json`, each whole (one PUT or a completed multipart upload) |
+| Writing to a directory | Under a dot name in `suites/`, then renamed into place, replacing an incomplete result of that ID |
+| Writing to a bucket | The files of an incomplete result of that ID deleted, then every other file, then `result.json`, each whole (one PUT or a completed multipart upload) |
 | Write once | No file of a result is rewritten. A result is replaced only by `--replace`, which deletes its `result.json` first and its other files after |
 | `changes.txt` | Rewritten after every result written or deleted, so a server over a bucket notices it with one HEAD request |
-| Change detection | On disk, the token covers the listing of `suites/` and the presence of each `result.json`; a bucket without `changes.txt` is listed with a delimiter, one request per thousand results |
-| `nsop sync` | Copies, after the blobs and runs, every complete result that the target lacks or has without `result.json`, `result.json` last; files are compared by size, as they are written once. `--results <id,...>` limits the copy, as `--runs` limits runs. Sync never deletes |
+| Change detection | On disk, the token covers every complete result and the version of its `result.json`; a store without results has the token it had before suites. A bucket without `changes.txt` is listed, one request per thousand files of `suites/` |
+| `nsop sync` | Copies, after the blobs and runs, every complete result that the target lacks or has without `result.json`, `result.json` last; files are compared by size, as they are written once, and a result the target has complete is skipped whole. `--result <id>`, repeated, limits the copy, as `--run` limits runs; with only `--result`, no run or blob is copied. Sync never deletes |
 | `nsop import --reindex` | Leaves `suites/` alone: nothing in it is derived |
 | Uploads | `POST /api/v1/suites/results` takes a gzip tar of a result directory, up to 1 GiB, with the bearer token of run uploads |
 
@@ -1154,11 +1154,9 @@ Each step ships on its own and leaves the site working.
    and its `ID` in `internal/model`, `Run.Environment`, the OS version and
    kernel, `--env-name` and `--disk` for `nsop run`, `nsop env`, and
    `run.environment` in the API. The Release page shows it in step 6.
-2. Store results. `suites/` in the store: list, read, write with
+2. Store results (done). `suites/` in the store: list, read, write with
    `result.json` last, delete for `--replace`, change token, sync with
-   `--results`. Files: `internal/store/suites.go`, `internal/store/store.go`,
-   `internal/store/sync.go`, `internal/store/store_test.go`,
-   `cmd/nsop/sync.go`, `docs/architecture.md`, `RELEASING.md`.
+   `--result`.
 3. Import, list and check. `nsop suite import`, `nsop suite list`,
    `nsop suite check`, the result ID, format detection, slots and
    `--replace`, and `POST /api/v1/suites/results`. Files:

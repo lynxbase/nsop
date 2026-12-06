@@ -178,11 +178,12 @@ func (s *Store) RunState(id string) (RunState, error) {
 // Changes returns a token that changes whenever a run is added, removed or
 // rewritten. A server polls it and rereads the store only when it differs.
 //
-// On disk it costs a directory listing and a read of each run directory.
-// On an object store it is the version of ChangesFile, one request; a
-// bucket without that file, filled by other tools, falls back to the list
-// of run directories, one request per thousand runs, which misses
-// rewritten derived files.
+// On disk it costs a directory listing and a read of each run directory,
+// and a walk of suites/. On an object store it is the version of
+// ChangesFile, one request; a bucket without that file, filled by other
+// tools, falls back to the list of run directories and of the files of
+// suites/, one request per thousand runs or files, which misses rewritten
+// derived files.
 func (s *Store) Changes() (string, error) {
 	if s.remote {
 		info, err := s.b.Stat(context.Background(), ChangesFile)
@@ -208,6 +209,9 @@ func (s *Store) Changes() (string, error) {
 			tok = st.Token
 		}
 		fmt.Fprintf(h, "%s %s\n", id, tok)
+	}
+	if err := s.resultsToken(h); err != nil {
+		return "", err
 	}
 	return "runs " + hex.EncodeToString(h.Sum(nil)), nil
 }

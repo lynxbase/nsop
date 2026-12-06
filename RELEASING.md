@@ -19,7 +19,7 @@ earlier release stop working, or work differently:
 
 | Contract | Breaking |
 |---|---|
-| Store layout | a store an earlier release wrote can no longer be served as it was without a step such as `nsop import --reindex`; a file under `runs/<id>/` or `blobs/` is renamed, moved or read differently |
+| Store layout | a store an earlier release wrote can no longer be served as it was without a step such as `nsop import --reindex`; a file under `runs/<id>/`, `blobs/` or `suites/<id>/` is renamed, moved or read differently |
 | Bundle format | `nsop import` or `POST /api/v1/runs` refuses or reads differently a bundle that `nsop run` of an earlier release wrote |
 | API under `/api/v1` | an endpoint, a query parameter or a field is removed or renamed, a field changes type or meaning, or a response that was 200 becomes an error |
 | Command line | a command or flag is removed or renamed, a default changes what is measured or stored, or `NSOP_UPLOAD_TOKEN` changes meaning |

@@ -48,6 +48,7 @@ is a store, and so is a bucket copied back to disk.
     functions.json    functions of the run's profiles and captured files, for search  (importer)
     sources.json      source path → blob hash                                         (importer)
   blobs/<aa>/<sha256> source files, shared by all runs
+  suites/<result id>/ one suite result: result.json, written last, and the files next to it
 ```
 
 `internal/model` defines every JSON file. A run id is the UTC start time and the
@@ -58,6 +59,8 @@ wrote (`nsop import --reindex`).
 A store holds the runs of any number of repositories; each run records its
 repository in `run.json` (`repo`: module path, GitHub `owner/name`, and the
 origin URL or path it was cloned from). Blobs are shared across repositories.
+Suite results under `suites/` are specified in [suites.md](suites.md#store-layout):
+each is complete when its `result.json` exists, and its files are written once.
 
 ### Locations
 
@@ -115,18 +118,22 @@ so a file that `to` has with the same size is skipped. The derived files and
 the content) and replaced when they differ. Sync never deletes a file that
 `from` lacks. When it must replace a file the runner wrote in a complete run
 of `to` (a run imported again in `from`), it removes that run's `run.json`
-first and writes it again last.
+first and writes it again last. Then it copies every complete suite result
+that `to` lacks, `result.json` last; a result that `to` has is skipped whole.
+`--run` and `--result` limit the copy to the runs and results named.
 
 ### Change detection
 
 `nsop serve` rereads the list of runs when the store changes, at most once
 per `--poll` (2 s for a directory, 30 s for a bucket). For a directory the
-change token is a listing of `runs/` and a read of each run directory. For a
+change token is a listing of `runs/`, a read of each run directory and a
+walk of `suites/`. For a
 bucket it is the ETag of `changes.txt`, one HEAD request, which every import,
 reindex and sync rewrites after it wrote `run.json` or the derived files. A
 bucket without `changes.txt`, filled by other tools, falls back to listing
-the run directories with a delimiter, one request per thousand runs; that
-notices new and removed runs but not rewritten derived files.
+the run directories with a delimiter and the files of `suites/`, one request
+per thousand runs or files; that notices new and removed runs and results but
+not rewritten derived files.
 
 When the token changed, the server lists the top-level files of each run, one
 request per run, and reads again only the runs whose `run.json`,
