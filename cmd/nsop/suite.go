@@ -154,6 +154,11 @@ of the same slot and date is refused unless --replace is given.
 			if *tag != "" {
 				r.Revision.Tag, r.Revision.Version = *tag, release.Version(*tag)
 			}
+			// As nsop suite run records it: the revision's version, else
+			// its short commit.
+			if r.System.Version == "" {
+				r.System.Version = cmpOr(r.Revision.Version, shortCommit(r.Revision.Commit))
+			}
 		}
 		if env != nil {
 			r.Environment = *env
@@ -318,6 +323,13 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+func shortCommit(c string) string {
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
 }
 
 func cmpOr(a, b string) string {

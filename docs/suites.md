@@ -795,7 +795,7 @@ nsop removes.
 | `--scale` | Overrides the scale: a key such as `1000m`, which is 1,000,000,000 rows, or `key=rows` | from the file |
 | `--query-keys` | Names of the file's queries, in order | the declared queries, else `q1` to `qN` |
 | `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
-| `--commit`, `--tag` | Make the result one of the own system at that revision | none |
+| `--commit`, `--tag` | Make the result one of the own system at that revision: a full commit hash, a release tag. `system.version` is then the tag's version, else the short commit, unless the file or `--system-version` gives one | none |
 | `--env-from-run <ref>` | Record the environment of the newest complete run of the store with that id, tag or version as the result's | none |
 | `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
 
