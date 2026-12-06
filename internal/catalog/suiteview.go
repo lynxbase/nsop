@@ -94,12 +94,7 @@ func (st *Suite) View(f *Field, opt ViewOptions) (*View, error) {
 			v.Second = nil
 		}
 	}
-	if len(f.Own) > 0 {
-		v.Systems = append(v.Systems, st.Systems[f.Own[0].System.Key])
-	}
-	for _, r := range f.Others {
-		v.Systems = append(v.Systems, st.Systems[r.System.Key])
-	}
+	v.Systems = st.fieldSystems(f)
 
 	shown := func(r *SuiteResult) bool {
 		if r == nil || len(opt.Systems) > 0 && !slices.Contains(opt.Systems, r.System.Key) {
@@ -157,6 +152,9 @@ type QueryView struct {
 	// Texts are from the suite.json of Shown, else of the suite; the own
 	// system's first.
 	Texts []suite.Text
+	// Systems are those of View.Systems, then the systems with a result
+	// elsewhere that only a text names.
+	Systems []*SuiteSystem
 	// Rows are the ok and partial results that hold the query, the own
 	// result shown among them, fastest best hot attempt first.
 	Rows []QueryRow
@@ -224,6 +222,12 @@ func (st *Suite) QueryView(f *Field, key, ref string) (*QueryView, error) {
 			return cmp.Compare(btoi(a.System != def.System.Key), btoi(b.System != def.System.Key))
 		})
 	}
+	v.Systems = st.fieldSystems(f)
+	for _, t := range v.Texts {
+		if sys := st.Systems[t.System]; sys != nil && !slices.Contains(v.Systems, sys) {
+			v.Systems = append(v.Systems, sys)
+		}
+	}
 
 	candidates := slices.Clone(f.Others)
 	if v.Shown != nil {
@@ -290,6 +294,19 @@ func (st *Suite) QueryView(f *Field, key, ref string) (*QueryView, error) {
 		}
 	}
 	return v, nil
+}
+
+// fieldSystems returns the systems with a result in f: the own system
+// first, then by name.
+func (st *Suite) fieldSystems(f *Field) []*SuiteSystem {
+	var out []*SuiteSystem
+	if len(f.Own) > 0 {
+		out = append(out, st.Systems[f.Own[0].System.Key])
+	}
+	for _, r := range f.Others {
+		out = append(out, st.Systems[r.System.Key])
+	}
+	return out
 }
 
 func btoi(b bool) int {

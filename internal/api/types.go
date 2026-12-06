@@ -720,6 +720,7 @@ type QueryView struct {
 	Query       QueryInfo           `json:"query"`
 	Scale       ScaleInfo           `json:"scale"`
 	Machine     SuiteMachine        `json:"machine"`
+	Systems     []SuiteSystem       `json:"systems"`
 	Texts       []QueryText         `json:"texts"`
 	Rows        []QueryRow          `json:"rows"`
 	History     []SuiteHistoryPoint `json:"history"`

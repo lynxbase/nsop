@@ -144,10 +144,14 @@ func (s *Server) suiteQuery(w http.ResponseWriter, r *http.Request) error {
 		Query:    queryInfo(v.Query),
 		Scale:    ScaleInfo{f.Scale.Key, f.Scale.Rows},
 		Machine:  suiteMachine(f.Machine),
+		Systems:  []SuiteSystem{},
 		Texts:    []QueryText{},
 		Rows:     []QueryRow{},
 		History:  []SuiteHistoryPoint{},
 		Measures: []MeasureInfo{},
+	}
+	for _, sys := range v.Systems {
+		resp.Systems = append(resp.Systems, suiteSystem(sys))
 	}
 	for _, t := range v.Texts {
 		resp.Texts = append(resp.Texts, queryText(st, v.Shown, t))

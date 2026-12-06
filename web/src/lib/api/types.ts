@@ -753,6 +753,8 @@ export interface QueryView {
 	query: QueryInfo;
 	scale: ScaleInfo;
 	machine: MachineInfo;
+	/** The systems the other fields name by key: those of SuiteView.systems, then those with results elsewhere that only a text names. */
+	systems: SystemInfo[];
 	/** From the suite.json of the own result shown, own system first. */
 	texts: QueryText[];
 	/** ok and partial results with the query, fastest best hot attempt first. */

@@ -5538,7 +5538,7 @@ components:
           description: 1 plus the number of compared results with a smaller combined score; 0 for the second row.
     QueryView:
       type: object
-      required: [repo, suite, query, scale, machine, texts, rows, history, measures, fastestHot, fastestCold, insight]
+      required: [repo, suite, query, scale, machine, systems, texts, rows, history, measures, fastestHot, fastestCold, insight]
       properties:
         repo:
           type: string
@@ -5550,6 +5550,11 @@ components:
           $ref: '#/components/schemas/ScaleInfo'
         machine:
           $ref: '#/components/schemas/MachineInfo'
+        systems:
+          type: array
+          description: The systems that `rows`, `texts` and `fastestHot` name by key, as `SuiteView` lists them, then those with results elsewhere that only a text names.
+          items:
+            $ref: '#/components/schemas/SystemInfo'
         texts:
           type: array
           description: From the `suite.json` of the own result shown, else of the suite; the own system first.

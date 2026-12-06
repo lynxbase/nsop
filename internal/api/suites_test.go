@@ -201,6 +201,10 @@ func TestSuiteAnswers(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") || len(b) == 0 {
 		t.Errorf("GET %s: %s %s", explain, resp.Status, resp.Header.Get("Content-Type"))
 	}
+	// One request names every system of the query, as the suite view does.
+	if got, want := fmt.Sprint(at(t, q, "systems")), fmt.Sprint(at(t, v, "systems")); got != want || !strings.Contains(got, "name:ClickHouse") {
+		t.Errorf("systems of the query %s, want those of the suite view %s", got, want)
+	}
 	if lang := at(t, q, "texts.0.language"); lang != "PPL" {
 		t.Errorf("first text in %v, want the own system's PPL", lang)
 	}
