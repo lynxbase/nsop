@@ -54,7 +54,8 @@ func TestOpenAPIRoutes(t *testing.T) {
 	registered := make(map[string]bool)
 	for _, r := range New(nil, nil, slog.New(slog.DiscardHandler), "").routes {
 		method, pattern, _ := strings.Cut(r, " ")
-		registered[method+" "+strings.TrimPrefix(pattern, Prefix)] = true
+		// A wildcard {path...} is a path parameter {path} of openapi.yaml.
+		registered[method+" "+strings.ReplaceAll(strings.TrimPrefix(pattern, Prefix), "...}", "}")] = true
 	}
 	described := make(map[string]bool)
 	for p, item := range doc.Paths.Map() {
@@ -108,6 +109,8 @@ type apiCase struct {
 	// badRequest marks a request that breaks the description on purpose, to
 	// see the error it gets.
 	badRequest bool
+	// srv is the server to ask; the one of the test's runs when nil.
+	srv *httptest.Server
 }
 
 // TestOpenAPIResponses sends a request to every operation of openapi.yaml,
@@ -195,10 +198,34 @@ func TestOpenAPIResponses(t *testing.T) {
 		{op: "uploadSuiteResult", method: "POST", path: "/suites/results", body: resultArchive(t, "", nil), status: 401},
 	}
 
+	suites := suitesServer(t)
+	result := "/suites/jsonbench/results/" + exampleResultID
+	cases = append(cases,
+		apiCase{op: "listSuites", path: "/suites", status: 200, srv: suites},
+		apiCase{op: "listSuites", path: "/suites?repo=o%2Fm", status: 200, srv: suites},
+		apiCase{op: "listSuites", path: "/suites?repo=x%2Fy", status: 404, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/jsonbench", status: 200, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/jsonbench?repo=lynxbase%2Flynxdb&scale=1000m&machine=m6i.8xlarge&types=search&version=26.12.2.9", status: 200, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/jsonbench?systems=clickhouse", status: 200, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/jsonbench?version=9.9", status: 404, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/jsonbench?scale=1m", status: 404, srv: suites},
+		apiCase{op: "getSuite", path: "/suites/clickbench", status: 404, srv: suites},
+		apiCase{op: "getSuiteQuery", path: "/suites/jsonbench/queries/q2", status: 200, srv: suites},
+		apiCase{op: "getSuiteQuery", path: "/suites/jsonbench/queries/q9", status: 404, srv: suites},
+		apiCase{op: "downloadSuiteResultFile", path: result + "/result.json", status: 200, srv: suites},
+		apiCase{op: "downloadSuiteResultFile", path: result + "/log.txt", status: 200, srv: suites},
+		apiCase{op: "downloadSuiteResultFile", path: result + "/original.json", status: 404, srv: suites},
+		apiCase{op: "downloadSuiteResultFile", path: "/suites/clickbench/results/" + exampleResultID + "/result.json", status: 404, srv: suites},
+	)
+
 	tested := make(map[string]bool)
 	for _, c := range cases {
 		tested[c.op] = true
-		resp, body := sendCase(t, srv, c)
+		target := srv
+		if c.srv != nil {
+			target = c.srv
+		}
+		resp, body := sendCase(t, target, c)
 		route, params := findRoute(t, router, c)
 		if route.Operation.OperationID != c.op {
 			t.Errorf("%s %s is operation %s, want %s", c.method, c.path, route.Operation.OperationID, c.op)
@@ -215,7 +242,7 @@ func TestOpenAPIResponses(t *testing.T) {
 		if etag := resp.Header.Get("ETag"); resp.StatusCode == http.StatusOK && etag != "" {
 			c.header = http.Header{"If-None-Match": {etag}}
 			c.status = http.StatusNotModified
-			resp, body = sendCase(t, srv, c)
+			resp, body = sendCase(t, target, c)
 			if resp.StatusCode != c.status {
 				t.Errorf("%s with If-None-Match: status %d, want 304", c.path, resp.StatusCode)
 				continue
@@ -229,7 +256,7 @@ func TestOpenAPIResponses(t *testing.T) {
 		} else if resp.StatusCode >= 400 {
 			// A stale ETag of a wrong URL gets the error, not a 304.
 			c.header = http.Header{"If-None-Match": {"*"}}
-			again, againBody := sendCase(t, srv, c)
+			again, againBody := sendCase(t, target, c)
 			if again.StatusCode != resp.StatusCode || string(againBody) != string(body) {
 				t.Errorf("%s with If-None-Match *: %d %s, want %d %s", c.path, again.StatusCode, againBody, resp.StatusCode, body)
 			}
@@ -362,6 +389,12 @@ func validateCase(t *testing.T, route *routers.Route, params map[string]string, 
 // not describe, following allOf, oneOf, items, prefixItems and
 // additionalProperties.
 func undescribed(path string, v any, s *openapi3.Schema) []string {
+	// The empty schema {} allows any value, such as a file of the store
+	// that another document describes.
+	if s.Type == nil && len(s.Properties) == 0 && s.AdditionalProperties.Schema == nil &&
+		len(s.AllOf) == 0 && len(s.OneOf) == 0 && s.Items == nil {
+		return nil
+	}
 	var out []string
 	switch v := v.(type) {
 	case map[string]any:

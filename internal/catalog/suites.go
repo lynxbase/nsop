@@ -755,3 +755,23 @@ func (s *Snapshot) RunSuites(run *Run, every bool) []RunSuite {
 	}
 	return out
 }
+
+type resultFileKey struct{ id, rel string }
+
+// ReadResultFile reads a file of result r by its path in the result
+// directory. Results are written once, so an object store's files are kept
+// in the cache of small files by result ID.
+func (c *Catalog) ReadResultFile(r *SuiteResult, rel string) ([]byte, error) {
+	if c.objects == nil {
+		return c.st.ReadResultFile(r.ID, rel)
+	}
+	key := resultFileKey{r.ID, rel}
+	if b, ok := c.objects.get(key); ok {
+		return b, nil
+	}
+	b, err := c.st.ReadResultFile(r.ID, rel)
+	if err == nil {
+		c.objects.add(key, b)
+	}
+	return b, err
+}

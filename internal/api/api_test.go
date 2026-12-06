@@ -19,6 +19,7 @@ import (
 	"github.com/lynxbase/nsop/internal/importer"
 	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/store"
+	"github.com/lynxbase/nsop/internal/suite"
 )
 
 const testSource = `package a
@@ -66,6 +67,13 @@ func testServer(t *testing.T, extra ...map[string]string) *httptest.Server {
 // it is empty.
 func newTestServer(t *testing.T, uploadToken string, extra ...map[string]string) *httptest.Server {
 	t.Helper()
+	return resultsServer(t, uploadToken, nil, extra...)
+}
+
+// resultsServer is newTestServer with the suite result directories of
+// results in the store.
+func resultsServer(t *testing.T, uploadToken string, results []string, extra ...map[string]string) *httptest.Server {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +108,11 @@ func newTestServer(t *testing.T, uploadToken string, extra ...map[string]string)
 			}
 		}
 		if _, err := im.Import(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range results {
+		if _, err := suite.Add(st, dir, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -294,7 +307,7 @@ func TestWrongMethod(t *testing.T) {
 		{http.MethodDelete, "/runs/0.2.0", "GET, HEAD"},
 		{http.MethodPost, "/compare", "GET, HEAD"},
 		{http.MethodPut, "/runs", "GET, HEAD, POST"},
-		{http.MethodGet, "/suites/results", "POST"},
+		{http.MethodPut, "/suites/results", "GET, HEAD, POST"},
 		{http.MethodGet, "/nothing", ""},
 		{http.MethodPost, "/runs/0.2.0/nothing", ""},
 	} {

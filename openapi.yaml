@@ -252,6 +252,13 @@ tags:
     description: Comparison of two runs of one repository, benchmark by benchmark.
   - name: Search
     description: Search over benchmarks, profile functions and commits with a small query language.
+  - name: Suites
+    description: |
+      Results of suites: benchmarks of a whole system, such as JSONBench or
+      ClickBench, that compare the repository's own system with other systems
+      on one set of queries, measured apart from the micro benchmarks
+      (docs/suites.md). The server computes every score; the lists are empty
+      while the store holds no suite result.
   - name: Uploads
     description: Import of run bundles and suite results from CI.
   - name: API description
@@ -2402,6 +2409,218 @@ paths:
           description: A slug of the `repo` parameter names no repository, or the run of `in` or `in:` is not in the repositories in scope (message `unknown run "<ref>"`).
         '500':
           $ref: '#/components/responses/InternalError'
+  /suites:
+    get:
+      operationId: listSuites
+      tags: [Suites]
+      summary: List the suites with results
+      description: |
+        The repositories with suite results, most recently measured first, with
+        their suites, the scales and machines that have results, and the
+        queries. `repositories` is empty when the store holds no suite result.
+        A repository of the `repo` parameter that has runs but no suite results
+        is left out.
+      parameters:
+        - $ref: '#/components/parameters/RepoList'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The suites.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuitesResponse'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: A slug of `repo` names neither a repository with runs nor one with suite results.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /suites/{suite}:
+    get:
+      operationId: getSuite
+      tags: [Suites]
+      summary: Rank the systems of a suite at one scale and machine
+      description: |
+        The Systems screen: the result that counts of every system at the scale
+        and machine (the newest `ok` or `partial` result, else the newest
+        `failed` one; docs/suites.md, "Which result counts"), ranked by combined
+        score, with each query's cold and hot cell and its ratio to the best
+        value of the row. Failed results are listed apart and never scored.
+        `scale` defaults to the suite's default scale and `machine` to the
+        machine of the newest own result there. `systems` and `types` change
+        which results are compared, and so the best values and every ratio;
+        the metric shown only reorders, so `scores` carries all five.
+      parameters:
+        - $ref: '#/components/parameters/Suite'
+        - $ref: '#/components/parameters/SuiteRepo'
+        - $ref: '#/components/parameters/Scale'
+        - $ref: '#/components/parameters/Machine'
+        - name: systems
+          in: query
+          required: false
+          description: Comma-separated system keys to compare; empty or absent compares all.
+          schema:
+            type: string
+          example: lynxdb,clickhouse
+        - name: types
+          in: query
+          required: false
+          description: Comma-separated system tags; a system is compared when it has one of them. Empty or absent compares all.
+          schema:
+            type: string
+          example: column-oriented
+        - name: version
+          in: query
+          required: false
+          description: |
+            Revision of the own system to rank: its version, tag, full commit or
+            a commit prefix of 7 hex digits or more. Absent ranks the newest
+            revision with an `ok` or `partial` result. One without a result at
+            the scale and machine is a 404.
+          schema:
+            type: string
+          example: 26.12.2.9
+        - name: second
+          in: query
+          required: false
+          description: A second revision of the own system, shown with `second` true, ratioed against the same best values and not placed.
+          schema:
+            type: string
+          example: 26.12.1.106
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The ranking.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuiteView'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The repository, suite, scale or machine has no results, or `version` or `second` names no own result at the scale and machine.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /suites/{suite}/queries/{query}:
+    get:
+      operationId: getSuiteQuery
+      tags: [Suites]
+      summary: One query of a suite across systems and revisions
+      description: |
+        The Query screen: the texts of the query in each system's language, from
+        the `suite.json` of the own result shown; each compared result's
+        attempts and answer at the scale and machine; the own system's times by
+        revision; and the stages and files the harness wrote for the own result
+        shown. `version` picks that result as for `getSuite`.
+      parameters:
+        - $ref: '#/components/parameters/Suite'
+        - name: query
+          in: path
+          required: true
+          description: Query key as the suite declares it.
+          schema:
+            type: string
+          example: q2
+        - $ref: '#/components/parameters/SuiteRepo'
+        - $ref: '#/components/parameters/Scale'
+        - $ref: '#/components/parameters/Machine'
+        - name: version
+          in: query
+          required: false
+          description: Revision of the own system whose texts, stages and files to show, as for `getSuite`.
+          schema:
+            type: string
+          example: 26.12.2.9
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The query.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryView'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: As for `getSuite`, or the suite has no such query.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /suites/{suite}/results/{id}/{path}:
+    get:
+      operationId: downloadSuiteResultFile
+      tags: [Suites]
+      summary: Download a file of a suite result
+      description: |
+        A file of a stored result directory (docs/suites.md, "Store layout"):
+        `result.json`, `suite.json`, `log.txt`, `original.json` or a file the
+        harness wrote under `files/`, such as `files/q2.explain.txt`.
+        `SuiteResult.files` and `QueryInsight` give these paths. `{path}` is the
+        rest of the URL path and may hold slashes. JSON files are sent as
+        `application/json`, text as `text/plain`, anything else, such as a
+        pprof file, as `application/octet-stream` with the download name
+        `<id>-<file name>`.
+      parameters:
+        - $ref: '#/components/parameters/Suite'
+        - name: id
+          in: path
+          required: true
+          description: The result's ID (`SuiteResult.id`).
+          schema:
+            type: string
+            pattern: '^[0-9]{8}-[a-z0-9-]+-[0-9a-f]{8}$'
+          example: 20261205-jsonbench-lynxdb-1000m-fc37cc5e
+        - name: path
+          in: path
+          required: true
+          description: The file's path in the result directory.
+          schema:
+            type: string
+          example: result.json
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The file.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema: {}
+            text/plain:
+              schema:
+                type: string
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The suite has no result of that ID, or the result no such file.
+        '500':
+          $ref: '#/components/responses/InternalError'
   /suites/results:
     post:
       operationId: uploadSuiteResult
@@ -2622,6 +2841,41 @@ components:
       schema:
         type: string
       example: lynxbase/lynxdb
+    Suite:
+      name: suite
+      in: path
+      required: true
+      description: Suite key as `nsop.yaml` declares it.
+      schema:
+        type: string
+      example: jsonbench
+    SuiteRepo:
+      name: repo
+      in: query
+      required: false
+      description: |
+        Slug of the repository whose suite to show, compared without regard to
+        case. Without it, the most recently measured repository that has the
+        suite. A slug of a repository without suite results is a 404.
+      schema:
+        type: string
+      example: lynxbase/lynxdb
+    Scale:
+      name: scale
+      in: query
+      required: false
+      description: Scale key; absent means the suite's default scale.
+      schema:
+        type: string
+      example: 1000m
+    Machine:
+      name: machine
+      in: query
+      required: false
+      description: Machine key (`MachineInfo.key`); absent means the machine of the newest own result at the scale.
+      schema:
+        type: string
+      example: m6i.8xlarge
     RepoList:
       name: repo
       in: query
@@ -4713,3 +4967,502 @@ components:
         stored:
           type: boolean
           description: True when this call stored the result; false when the store held it already.
+    SuitesResponse:
+      type: object
+      required: [repositories]
+      properties:
+        repositories:
+          type: array
+          description: Repositories with suite results, most recently measured first; empty when the store holds none.
+          items:
+            $ref: '#/components/schemas/SuiteRepository'
+    SuiteRepository:
+      type: object
+      required: [repo, system, suites]
+      properties:
+        repo:
+          type: string
+          description: The repository's slug, as `Repository.slug` when the store has runs of it.
+          examples: [lynxbase/lynxdb]
+        system:
+          description: The own system; null when the store holds only other systems' results of the repository.
+          oneOf:
+            - $ref: '#/components/schemas/SystemInfo'
+            - type: 'null'
+        suites:
+          type: array
+          description: By key.
+          items:
+            $ref: '#/components/schemas/SuiteInfo'
+    SuiteInfo:
+      type: object
+      description: A suite as the `suite.json` of its newest own result declares it, by commit date; without one, its key and the queries of its results.
+      required: [key, title, dataset, methodology, defaultScale, scales, machines, queries]
+      properties:
+        key:
+          type: string
+          examples: [jsonbench]
+        title:
+          type: string
+          examples: [JSONBench]
+        dataset:
+          type: [string, 'null']
+          examples: [Bluesky events as JSON]
+        methodology:
+          type: [string, 'null']
+          description: Where the suite and its rules are described.
+        defaultScale:
+          type: string
+          description: The declared default scale when it has results, else the scale of the newest result.
+          examples: [1000m]
+        scales:
+          type: array
+          description: Scales with at least one result, in declared order.
+          items:
+            $ref: '#/components/schemas/ScaleInfo'
+        machines:
+          type: array
+          description: Machines with at least one result, by key.
+          items:
+            $ref: '#/components/schemas/MachineInfo'
+        queries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueryInfo'
+    ScaleInfo:
+      type: object
+      required: [key, rows]
+      properties:
+        key:
+          type: string
+          examples: [1000m]
+        rows:
+          type: integer
+          description: Rows of the dataset at this scale.
+          examples: [1000000000]
+    MachineInfo:
+      type: object
+      description: What systems are compared on (docs/suites.md, "Machine").
+      required: [key, label, spec]
+      properties:
+        key:
+          type: string
+          description: '`Environment.machine`: the machine type, with `-x<nodes>` for a cluster, else the environment name, else the environment ID. The `machine` parameter carries it.'
+          examples: [m6i.8xlarge]
+        label:
+          type: string
+          description: What to show for the machine. The key, except for a machine without a type or name, whose key is an ID; then its CPU, cores and memory.
+          examples: [m6i.8xlarge, 'Apple M4 Pro, 12 cores, 24 GiB']
+        spec:
+          type: [string, 'null']
+          description: Cores, memory and disk from the most complete environment of the machine's results; null when none records more than the type.
+          examples: ['32 cores, 125 GiB, gp3 1.5 TB']
+    QueryInfo:
+      type: object
+      required: [key, label, title, kind]
+      properties:
+        key:
+          type: string
+          examples: [q2]
+        label:
+          type: string
+          description: The key in upper case.
+          examples: [Q2]
+        title:
+          type: [string, 'null']
+        kind:
+          type: [string, 'null']
+          examples: [aggregation query]
+    SystemInfo:
+      type: object
+      required: [key, name, tags, language, own]
+      properties:
+        key:
+          type: string
+          examples: [clickhouse]
+        name:
+          type: string
+          examples: [ClickHouse]
+        tags:
+          type: array
+          description: As its newest result records them; the Type filter offers them.
+          items:
+            type: string
+        language:
+          type: [string, 'null']
+          description: The language of its query texts; null when the suite keeps none.
+          examples: [SQL]
+        own:
+          type: boolean
+          description: Whether it is the repository's own system.
+    RevisionRef:
+      type: object
+      description: The revision an own result measured.
+      required: [commit, shortCommit, tag, version, ref, run, matched]
+      properties:
+        commit:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{40}$'
+        shortCommit:
+          type: [string, 'null']
+        tag:
+          type: [string, 'null']
+        version:
+          type: [string, 'null']
+        ref:
+          type: string
+          description: What the `version` and `second` parameters carry; the version, else the short commit, else the tag.
+          examples: [26.12.2.9]
+        run:
+          description: The newest run of the repository at this revision in the result's environment, else in any environment; null when the store has none.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        matched:
+          type: boolean
+          description: Whether `run` is in the result's environment, so the result's figure shows next to it (docs/suites.md, "Matching").
+    SuiteResult:
+      type: object
+      required: [id, system, version, revision, environment, date, status, failure, settings, source, files]
+      properties:
+        id:
+          type: string
+          examples: [20261205-jsonbench-lynxdb-1000m-fc37cc5e]
+        system:
+          type: string
+          description: System key.
+        version:
+          type: string
+          description: The version measured; for a result of another system that records none, as most ClickBench files, the result's date.
+          examples: [26.12.2.9, '2026-12-05']
+        revision:
+          description: The revision of an own result; null for another system.
+          oneOf:
+            - $ref: '#/components/schemas/RevisionRef'
+            - type: 'null'
+        environment:
+          $ref: '#/components/schemas/Environment'
+        date:
+          type: string
+          format: date
+          description: The UTC day the measurement finished.
+        status:
+          type: string
+          enum: [ok, partial, failed]
+          description: '`ok`: the harness finished, though single queries may have failed. `partial`: it stopped after measuring some queries. `failed`: nothing was measured.'
+        failure:
+          type: [string, 'null']
+          description: One line; set for partial and failed results.
+        settings:
+          type: [string, 'null']
+          description: What the setup changes from the system's defaults.
+        source:
+          type: object
+          required: [kind, format, url, scripts, license]
+          properties:
+            kind:
+              type: string
+              enum: [run, import]
+            format:
+              type: string
+              enum: [nsop, clickbench, jsonbench]
+            url:
+              type: [string, 'null']
+              description: Where an imported file was published.
+            scripts:
+              type: [string, 'null']
+              description: Where the scripts that produced it are.
+            license:
+              type: [string, 'null']
+              description: SPDX identifier.
+              examples: [CC-BY-NC-SA-4.0]
+        files:
+          type: object
+          description: Paths of the result's files, starting with /api/v1 (`downloadSuiteResultFile`).
+          required: [result, original, log]
+          properties:
+            result:
+              type: string
+              examples: [/api/v1/suites/jsonbench/results/20261205-jsonbench-lynxdb-1000m-fc37cc5e/result.json]
+            original:
+              type: [string, 'null']
+              description: The file as published, for an import of ClickBench or JSONBench.
+            log:
+              type: [string, 'null']
+    Cell:
+      type: object
+      description: A value and its ratio to the best value of its row.
+      required: [value, ratio, best, penalty]
+      properties:
+        value:
+          type: number
+          description: Seconds for times, bytes for storage.
+        ratio:
+          type: number
+          description: '`(value + 0.01) / (best + 0.01)` for times, `value / best` for storage; below 1 only on the second row.'
+        best:
+          type: boolean
+        penalty:
+          type: boolean
+          description: The value is the penalty of a missing time, `2 × max(300 s, the result's largest time of that kind)` (docs/suites.md, "Derived figures").
+    SuiteView:
+      type: object
+      required: [repo, suite, scale, machine, systems, versions, version, second, ranked, failed]
+      properties:
+        repo:
+          type: string
+        suite:
+          $ref: '#/components/schemas/SuiteInfo'
+        scale:
+          $ref: '#/components/schemas/ScaleInfo'
+        machine:
+          $ref: '#/components/schemas/MachineInfo'
+        systems:
+          type: array
+          description: Every system with a result at the scale and machine, before `systems` and `types`; the own system first, then by name.
+          items:
+            $ref: '#/components/schemas/SystemInfo'
+        versions:
+          type: array
+          description: Revisions of the own system with a result at the scale and machine, newest commit first.
+          items:
+            $ref: '#/components/schemas/RevisionRef'
+        version:
+          type: [string, 'null']
+          description: '`ref` of the own row; null when the own system has no result here.'
+        second:
+          type: [string, 'null']
+          description: '`ref` of the second own row; null without one.'
+        ranked:
+          type: array
+          description: ok and partial results after `systems` and `types`, best combined score first, the second row among them.
+          items:
+            $ref: '#/components/schemas/RankedResult'
+        failed:
+          type: array
+          description: Failed results after `systems` and `types`, the own one first, then by system name.
+          items:
+            $ref: '#/components/schemas/SuiteResult'
+    RankedResult:
+      type: object
+      required: [result, second, load, storage, quality, cold, hot, scores, place]
+      properties:
+        result:
+          $ref: '#/components/schemas/SuiteResult'
+        second:
+          type: boolean
+          description: The own row picked with `second`.
+        load:
+          description: Load time in seconds; null when the result has none.
+          oneOf:
+            - $ref: '#/components/schemas/Cell'
+            - type: 'null'
+        storage:
+          description: Storage in bytes; null when the result has none.
+          oneOf:
+            - $ref: '#/components/schemas/Cell'
+            - type: 'null'
+        quality:
+          description: Rows loaded against the scale's rows; null when the result does not say.
+          oneOf:
+            - type: object
+              required: [rows, pct]
+              properties:
+                rows:
+                  type: integer
+                pct:
+                  type: number
+                  description: Percent.
+            - type: 'null'
+        cold:
+          type: object
+          description: Cells by query key, one for every query of the suite.
+          additionalProperties:
+            $ref: '#/components/schemas/Cell'
+        hot:
+          type: object
+          description: Cells by query key, one for every query of the suite.
+          additionalProperties:
+            $ref: '#/components/schemas/Cell'
+        scores:
+          type: object
+          description: Geometric means of the ratios; lower is better, 1 is the best of every row.
+          required: [combined, cold, hot, load, storage]
+          properties:
+            combined:
+              type: number
+              description: Of the load ratio, the storage ratio and every hot ratio.
+            cold:
+              type: number
+            hot:
+              type: number
+            load:
+              type: [number, 'null']
+            storage:
+              type: [number, 'null']
+        place:
+          type: integer
+          minimum: 0
+          description: 1 plus the number of compared results with a smaller combined score; 0 for the second row.
+    QueryView:
+      type: object
+      required: [repo, suite, query, scale, machine, texts, rows, history, measures, fastestHot, fastestCold, insight]
+      properties:
+        repo:
+          type: string
+        suite:
+          $ref: '#/components/schemas/SuiteInfo'
+        query:
+          $ref: '#/components/schemas/QueryInfo'
+        scale:
+          $ref: '#/components/schemas/ScaleInfo'
+        machine:
+          $ref: '#/components/schemas/MachineInfo'
+        texts:
+          type: array
+          description: From the `suite.json` of the own result shown, else of the suite; the own system first.
+          items:
+            $ref: '#/components/schemas/QueryText'
+        rows:
+          type: array
+          description: The compared results that hold the query, fastest best hot attempt first, those without one last.
+          items:
+            $ref: '#/components/schemas/QueryRow'
+        history:
+          type: array
+          description: The ok and partial own results at the scale and machine, one per revision, oldest commit first.
+          items:
+            $ref: '#/components/schemas/SuiteHistoryPoint'
+        measures:
+          type: array
+          description: Measures of scope `query` that the history holds values of, such as peak memory.
+          items:
+            type: object
+            required: [key, title, unit, better]
+            properties:
+              key:
+                type: string
+                examples: [memory]
+              title:
+                type: string
+              unit:
+                type: string
+                enum: [seconds, bytes, rows, count, ratio, per-second]
+              better:
+                type: string
+                enum: [lower, higher]
+        fastestHot:
+          description: The other system with the fastest best hot attempt; null when none has one.
+          oneOf:
+            - $ref: '#/components/schemas/SystemValue'
+            - type: 'null'
+        fastestCold:
+          description: The other system with the fastest best cold attempt; null when none has one.
+          oneOf:
+            - $ref: '#/components/schemas/SystemValue'
+            - type: 'null'
+        insight:
+          description: What the harness wrote of the query for the own result shown beyond its times; null when it wrote nothing.
+          oneOf:
+            - $ref: '#/components/schemas/QueryInsight'
+            - type: 'null'
+    SystemValue:
+      type: object
+      required: [system, value]
+      properties:
+        system:
+          type: string
+          description: System key.
+        value:
+          type: number
+          description: Seconds.
+    QueryText:
+      type: object
+      required: [system, language, text, source]
+      properties:
+        system:
+          type: string
+        language:
+          type: [string, 'null']
+        text:
+          type: string
+        source:
+          type: [string, 'null']
+          description: For the own system the file at the result's revision on GitHub, for another system its declared source; null when neither is known.
+    QueryRow:
+      type: object
+      required: [result, cold, hot, best, ratio, error, answer]
+      properties:
+        result:
+          $ref: '#/components/schemas/SuiteResult'
+        cold:
+          type: array
+          description: Seconds of each cold attempt in the order run; null for one that failed.
+          items:
+            type: [number, 'null']
+        hot:
+          type: array
+          description: Seconds of each hot attempt in the order run; null for one that failed.
+          items:
+            type: [number, 'null']
+        best:
+          type: [number, 'null']
+          description: The best hot attempt in seconds; null when none succeeded.
+        ratio:
+          type: [number, 'null']
+          description: The time ratio of `best` to the fastest row's.
+        error:
+          type: [string, 'null']
+        answer:
+          type: object
+          required: [rows, check]
+          properties:
+            rows:
+              type: [integer, 'null']
+            check:
+              type: [string, 'null']
+              enum: [match, mismatch, null]
+    SuiteHistoryPoint:
+      type: object
+      required: [revision, hot, cold, values]
+      properties:
+        revision:
+          $ref: '#/components/schemas/RevisionRef'
+        hot:
+          type: [number, 'null']
+          description: Best hot attempt in seconds.
+        cold:
+          type: [number, 'null']
+          description: Best cold attempt in seconds.
+        values:
+          type: object
+          description: The query's measures by key, in the unit `measures` gives.
+          additionalProperties:
+            type: number
+    QueryInsight:
+      type: object
+      required: [result, stages, explain, profile, pprof]
+      properties:
+        result:
+          type: string
+          description: The ID of the own result shown.
+        stages:
+          type: array
+          description: Where the time of the best hot attempt went, by the system's own account.
+          items:
+            type: object
+            required: [label, seconds]
+            properties:
+              label:
+                type: string
+              seconds:
+                type: number
+        explain:
+          type: [string, 'null']
+          description: Path of the explain text, starting with /api/v1; null without one.
+        profile:
+          type: [string, 'null']
+          description: Path of the profile view of the query; null without a profile.
+        pprof:
+          type: [string, 'null']
+          description: Path of the pprof file, starting with /api/v1; null without one.

@@ -20,10 +20,11 @@ a Go repository at a commit
    /api/v1 (JSON)  ──►  Svelte app
 ```
 
-Micro benchmarks are served from the store. Suites have no runner yet, so no
-store has suite results: the Releases page and search show none, and
-`/systems` says that the store has no suite results. The dev server started
-with `VITE_SUITES_FIXTURE=1` draws the Systems and Query screens, the suite
+Micro benchmarks and suite results are served from the store: `nsop suite
+run` and `nsop suite import` write suite results, and the API scores them
+(`/api/v1/suites`). The web app does not call those endpoints yet, so the
+Releases page, search and `/systems` show no suite results. The dev server
+started with `VITE_SUITES_FIXTURE=1` draws the Systems and Query screens, the suite
 columns of the Releases page and the Systems group of search from fixture
 data in the web app; a build leaves the fixture out.
 [suites.md](suites.md) specifies suites.
@@ -282,6 +283,10 @@ its repository's slug in `repo`.
 | `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
 | `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
 | `GET /api/v1/openapi.yaml` | `application/yaml`: the description of this API |
+| `GET /api/v1/suites[?repo=]` | `SuitesResponse`: the repositories with suite results, their suites, scales, machines and queries |
+| `GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=` | `SuiteView`: the result that counts of every system at a scale and machine, scored and ranked |
+| `GET /api/v1/suites/{suite}/queries/{query}?repo=&scale=&machine=&version=` | `QueryView`: one query across systems and the own system's revisions |
+| `GET /api/v1/suites/{suite}/results/{id}/{path}` | a file of a stored suite result, such as `result.json` or `files/q2.explain.txt` |
 | `POST /api/v1/suites/results` | stores a suite result directory (`application/gzip` tar) as [suites.md](suites.md#run-a-suite) describes; same token and limits |
 
 `results.json` and `run.json` are the store's files as they are, byte for
@@ -358,11 +363,11 @@ internal/stats      medians, intervals, comparisons, geomeans, benchstat text
 internal/profile    .pprof → call tree, functions, per-line source, diff, function index
 internal/source     source paths → files, snippets and links
 internal/release    git metadata for a run: tags, parent release, commits; commit types
-internal/suite      suite formats: nsop.yaml, result.json, suite.json; matching, imports, result IDs and slots
+internal/suite      suite formats: nsop.yaml, result.json, suite.json; matching, imports, result IDs, slots and scores
 internal/suiterun   nsop suite run: checkout, the harness protocol, the result directory
 internal/runner     the micro runner
 internal/importer   bundle → store: validation, source blobs, derived files, reindex
-internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, caches
+internal/catalog    runs of the store by repository, ref and order, previous runs, commit ranges, suite results, caches
 internal/search     query syntax, matching and ranking
 internal/api        HTTP handlers and the Go side of the API types
 internal/buildinfo  version, commit and date the linker stamps into the binary

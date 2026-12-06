@@ -505,3 +505,208 @@ type CommitHit struct {
 type APIError struct {
 	Error string `json:"error"`
 }
+
+// GET /api/v1/suites[?repo=]
+
+type SuitesResponse struct {
+	Repositories []SuiteRepository `json:"repositories"`
+}
+
+type SuiteRepository struct {
+	Repo   string       `json:"repo"`
+	System *SuiteSystem `json:"system"`
+	Suites []SuiteInfo  `json:"suites"`
+}
+
+type SuiteInfo struct {
+	Key          string         `json:"key"`
+	Title        string         `json:"title"`
+	Dataset      *string        `json:"dataset"`
+	Methodology  *string        `json:"methodology"`
+	DefaultScale string         `json:"defaultScale"`
+	Scales       []ScaleInfo    `json:"scales"`
+	Machines     []SuiteMachine `json:"machines"`
+	Queries      []QueryInfo    `json:"queries"`
+}
+
+type ScaleInfo struct {
+	Key  string `json:"key"`
+	Rows int64  `json:"rows"`
+}
+
+type SuiteMachine struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Spec  *string `json:"spec"`
+}
+
+type QueryInfo struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Title *string `json:"title"`
+	Kind  *string `json:"kind"`
+}
+
+type SuiteSystem struct {
+	Key      string   `json:"key"`
+	Name     string   `json:"name"`
+	Tags     []string `json:"tags"`
+	Language *string  `json:"language"`
+	Own      bool     `json:"own"`
+}
+
+type RevisionRef struct {
+	Commit      *string `json:"commit"`
+	ShortCommit *string `json:"shortCommit"`
+	Tag         *string `json:"tag"`
+	Version     *string `json:"version"`
+	Ref         string  `json:"ref"`
+	Run         *RunRef `json:"run"`
+	Matched     bool    `json:"matched"`
+}
+
+type SuiteResult struct {
+	ID          string       `json:"id"`
+	System      string       `json:"system"`
+	Version     string       `json:"version"`
+	Revision    *RevisionRef `json:"revision"`
+	Environment Environment  `json:"environment"`
+	Date        string       `json:"date"`
+	Status      string       `json:"status"`
+	Failure     *string      `json:"failure"`
+	Settings    *string      `json:"settings"`
+	Source      SuiteSource  `json:"source"`
+	Files       SuiteFiles   `json:"files"`
+}
+
+type SuiteSource struct {
+	Kind    string  `json:"kind"`
+	Format  string  `json:"format"`
+	URL     *string `json:"url"`
+	Scripts *string `json:"scripts"`
+	License *string `json:"license"`
+}
+
+type SuiteFiles struct {
+	Result   string  `json:"result"`
+	Original *string `json:"original"`
+	Log      *string `json:"log"`
+}
+
+type Cell struct {
+	Value   float64 `json:"value"`
+	Ratio   float64 `json:"ratio"`
+	Best    bool    `json:"best"`
+	Penalty bool    `json:"penalty"`
+}
+
+// GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
+
+type SuiteView struct {
+	Repo     string         `json:"repo"`
+	Suite    SuiteInfo      `json:"suite"`
+	Scale    ScaleInfo      `json:"scale"`
+	Machine  SuiteMachine   `json:"machine"`
+	Systems  []SuiteSystem  `json:"systems"`
+	Versions []RevisionRef  `json:"versions"`
+	Version  *string        `json:"version"`
+	Second   *string        `json:"second"`
+	Ranked   []RankedResult `json:"ranked"`
+	Failed   []SuiteResult  `json:"failed"`
+}
+
+type RankedResult struct {
+	Result  SuiteResult     `json:"result"`
+	Second  bool            `json:"second"`
+	Load    *Cell           `json:"load"`
+	Storage *Cell           `json:"storage"`
+	Quality *Quality        `json:"quality"`
+	Cold    map[string]Cell `json:"cold"`
+	Hot     map[string]Cell `json:"hot"`
+	Scores  SuiteScores     `json:"scores"`
+	Place   int             `json:"place"`
+}
+
+type Quality struct {
+	Rows int64   `json:"rows"`
+	Pct  float64 `json:"pct"`
+}
+
+type SuiteScores struct {
+	Combined float64  `json:"combined"`
+	Cold     float64  `json:"cold"`
+	Hot      float64  `json:"hot"`
+	Load     *float64 `json:"load"`
+	Storage  *float64 `json:"storage"`
+}
+
+// GET /api/v1/suites/{suite}/queries/{query}?repo=&scale=&machine=&version=
+
+type QueryView struct {
+	Repo        string              `json:"repo"`
+	Suite       SuiteInfo           `json:"suite"`
+	Query       QueryInfo           `json:"query"`
+	Scale       ScaleInfo           `json:"scale"`
+	Machine     SuiteMachine        `json:"machine"`
+	Texts       []QueryText         `json:"texts"`
+	Rows        []QueryRow          `json:"rows"`
+	History     []SuiteHistoryPoint `json:"history"`
+	Measures    []MeasureInfo       `json:"measures"`
+	FastestHot  *SystemValue        `json:"fastestHot"`
+	FastestCold *SystemValue        `json:"fastestCold"`
+	Insight     *QueryInsight       `json:"insight"`
+}
+
+type QueryText struct {
+	System   string  `json:"system"`
+	Language *string `json:"language"`
+	Text     string  `json:"text"`
+	Source   *string `json:"source"`
+}
+
+type QueryRow struct {
+	Result SuiteResult `json:"result"`
+	Cold   []*float64  `json:"cold"`
+	Hot    []*float64  `json:"hot"`
+	Best   *float64    `json:"best"`
+	Ratio  *float64    `json:"ratio"`
+	Error  *string     `json:"error"`
+	Answer Answer      `json:"answer"`
+}
+
+type Answer struct {
+	Rows  *int64  `json:"rows"`
+	Check *string `json:"check"`
+}
+
+type SuiteHistoryPoint struct {
+	Revision RevisionRef        `json:"revision"`
+	Hot      *float64           `json:"hot"`
+	Cold     *float64           `json:"cold"`
+	Values   map[string]float64 `json:"values"`
+}
+
+type MeasureInfo struct {
+	Key    string `json:"key"`
+	Title  string `json:"title"`
+	Unit   string `json:"unit"`
+	Better string `json:"better"`
+}
+
+type SystemValue struct {
+	System string  `json:"system"`
+	Value  float64 `json:"value"`
+}
+
+type QueryInsight struct {
+	Result  string       `json:"result"`
+	Stages  []SuiteStage `json:"stages"`
+	Explain *string      `json:"explain"`
+	Profile *string      `json:"profile"`
+	Pprof   *string      `json:"pprof"`
+}
+
+type SuiteStage struct {
+	Label   string  `json:"label"`
+	Seconds float64 `json:"seconds"`
+}

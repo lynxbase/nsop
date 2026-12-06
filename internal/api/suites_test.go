@@ -2,18 +2,56 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // exampleResult is the result directory of docs/suites/examples whose ID is
-// 20261205-jsonbench-lynxdb-1000m-fc37cc5e.
-const exampleResult = "../../docs/suites/examples/results/lynxdb-26.12.2.9"
+// exampleResultID.
+const (
+	exampleResult   = "../../docs/suites/examples/results/lynxdb-26.12.2.9"
+	exampleResultID = "20261205-jsonbench-lynxdb-1000m-fc37cc5e"
+)
+
+// exampleEnv is the environment of the example results.
+const exampleEnv = `{"machineType":"m6i.8xlarge","cpu":"Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz","cores":32,` +
+	`"memoryBytes":133984256000,"os":"linux","arch":"amd64"}`
+
+// lynxdbRun is a bundle of a release run of lynxbase/lynxdb in the
+// environment of env.
+func lynxdbRun(id, version, commit, env string, date int) map[string]string {
+	return map[string]string{
+		"run.json": `{"schema":1,"id":"` + id + `","kind":"release","status":"ok","version":"` + version + `","tag":"v` + version + `-stable",
+"releaseDate":"2026-12-0` + strconv.Itoa(date) + `T00:00:00Z","repo":{"module":"github.com/lynxbase/lynxdb","github":"lynxbase/lynxdb"},
+"commit":"` + commit + `","startedAt":"2026-12-0` + strconv.Itoa(date) + `T01:00:00Z","environment":` + env + `,
+"go":{"version":"go1.27.0","goos":"linux","goarch":"amd64"},"flags":{"benchtime":"1s","count":3,"packages":["./pkg/a"]}}`,
+		"benchmarks.json": manifest,
+		"raw/0001.txt":    "BenchmarkPhrase/phrase-8 100 2000 ns/op\nBenchmarkPhrase/phrase-8 100 2100 ns/op\nBenchmarkPhrase/phrase-8 100 2050 ns/op\n",
+	}
+}
+
+// suitesServer serves the store of testServer with the three example suite
+// results of lynxbase/lynxdb (LynxDB 26.12.2.9, ClickHouse 25.11 and
+// VictoriaLogs 1.38 on JSONBench 1000m), a release run that the LynxDB
+// result matches, one in another environment and one without a result.
+func suitesServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	dir := filepath.Dir(exampleResult)
+	return resultsServer(t, "",
+		[]string{exampleResult, filepath.Join(dir, "clickhouse-25.11"), filepath.Join(dir, "victorialogs-1.38")},
+		lynxdbRun("l3", "26.12.2.9", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", exampleEnv, 5),
+		lynxdbRun("l2", "26.12.1.106", strings.Repeat("b", 40), exampleEnv, 4),
+		lynxdbRun("l1", "26.11.1.896", strings.Repeat("a", 40), `{"machineType":"c7a.4xlarge"}`, 3),
+	)
+}
 
 // resultArchive packs the files of the example result under top, a
 // directory name or "", with the contents of replace instead of its own.
@@ -74,5 +112,39 @@ func TestUploadResult(t *testing.T) {
 		if resp.StatusCode != c.status || !strings.Contains(string(b), c.want) {
 			t.Errorf("%s: %d %s, want %d with %s", c.name, resp.StatusCode, b, c.status, c.want)
 		}
+	}
+}
+
+func TestSuiteAnswers(t *testing.T) {
+	srv := suitesServer(t)
+	v := getJSON(t, srv, "/suites/jsonbench")
+	var got []string
+	for i := range 3 {
+		r := at(t, v, "ranked."+strconv.Itoa(i))
+		got = append(got, fmt.Sprintf("%v ×%.2f %v", at(t, r, "result.system"), at(t, r, "scores.combined"), at(t, r, "place")))
+	}
+	if want := "clickhouse ×1.54 1, lynxdb ×1.80 2, victorialogs ×2.99 3"; strings.Join(got, ", ") != want {
+		t.Errorf("ranked: %s, want %s", strings.Join(got, ", "), want)
+	}
+	if run, matched := at(t, v, "ranked.1.result.revision.run.ref"), at(t, v, "ranked.1.result.revision.matched"); run != "26.12.2.9" || matched != true {
+		t.Errorf("run of the LynxDB result: %v, matched %v; want 26.12.2.9, true", run, matched)
+	}
+	if spec := at(t, v, "machine.spec"); spec != "32 cores, 125 GiB, gp3 1.5 TB" {
+		t.Errorf("machine spec %v", spec)
+	}
+
+	q := getJSON(t, srv, "/suites/jsonbench/queries/q2")
+	explain, _ := at(t, q, "insight.explain").(string)
+	resp, err := http.Get(srv.URL + explain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/plain") || len(b) == 0 {
+		t.Errorf("GET %s: %s %s", explain, resp.Status, resp.Header.Get("Content-Type"))
+	}
+	if lang := at(t, q, "texts.0.language"); lang != "PPL" {
+		t.Errorf("first text in %v, want the own system's PPL", lang)
 	}
 }

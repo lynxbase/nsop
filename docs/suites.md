@@ -629,9 +629,11 @@ The Systems screen compares systems by machine, not by environment: results
 of other systems record the machine type and little else, as ClickBench
 compares them. The machine of an environment is its machine type, with
 `-x<nodes>` for a cluster (`c6a.4xlarge-x3`); without a machine type, its
-name; without either, its ID. The machine's description on the screen,
-"32 CPUs, 125 GiB, gp3 1.5 TB", comes from the most complete environment
-among the results on that machine.
+name; without either, its ID. The key stays in URLs. The label the screen
+shows is the key, except for a machine keyed by its ID, which is shown as its
+CPU, cores and memory from the environment ("Apple M4 Pro, 12 cores, 24 GiB").
+The machine's description, "32 cores, 125 GiB, gp3 1.5 TB", comes from the
+most complete environment among the results on that machine.
 
 ### Matching
 
@@ -867,7 +869,10 @@ prints the environment as `nsop run` and `nsop suite run` would record it.
 
 Additions to [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts), on top
 of the `repo` slugs and `repo=` parameters that
-[architecture.md](architecture.md#repositories) describes:
+[architecture.md](architecture.md#repositories) describes and the
+`EnvironmentInfo` of runs. [openapi.yaml](../openapi.yaml) describes every
+field; the server computes every figure, and the filters are request
+parameters:
 
 ```ts
 // GET /api/v1/suites[?repo=<slug>,<slug>]
@@ -881,6 +886,7 @@ export interface SuiteRepository {
 	repo: string;
 	/** The own system; null when the store holds only other systems' results of the repository. */
 	system: SystemInfo | null;
+	/** By key. */
 	suites: SuiteInfo[];
 }
 
@@ -889,8 +895,9 @@ export interface SuiteInfo {
 	title: string;
 	dataset: string | null;
 	methodology: string | null;
+	/** The declared default scale when it has results, else the scale of the newest result. */
 	defaultScale: string;
-	/** Scales and machines with at least one result, in declared order and by name. */
+	/** Scales and machines with at least one result, scales in declared order, machines by key. */
 	scales: ScaleInfo[];
 	machines: MachineInfo[];
 	queries: QueryInfo[];
@@ -904,7 +911,9 @@ export interface ScaleInfo {
 export interface MachineInfo {
 	/** "m6i.8xlarge"; what the machine parameter carries. */
 	key: string;
-	/** "32 CPUs, 125 GiB, gp3 1.5 TB"; null when no result records more than the type. */
+	/** What to show: the key, or for a machine without a type or name, whose key is an ID, "Apple M4 Pro, 12 cores, 24 GiB". */
+	label: string;
+	/** "32 cores, 125 GiB, gp3 1.5 TB"; null when no result records more than the type. */
 	spec: string | null;
 }
 
@@ -925,32 +934,15 @@ export interface SystemInfo {
 	own: boolean;
 }
 
-export interface EnvironmentInfo {
-	id: string;
-	machine: string;
-	name: string | null;
-	machineType: string | null;
-	cpu: string | null;
-	cores: number | null;
-	memoryBytes: number | null;
-	os: string | null;
-	arch: string | null;
-	nodes: number;
-	osVersion: string | null;
-	kernel: string | null;
-	disk: string | null;
-	note: string | null;
-}
-
 /** The revision of an own result. */
 export interface RevisionRef {
 	commit: string | null;
 	shortCommit: string | null;
 	tag: string | null;
 	version: string | null;
-	/** What URLs carry: the version, else the short commit, else the tag. */
+	/** What the version and second parameters carry: the version, else the short commit, else the tag. */
 	ref: string;
-	/** The newest run of the store of the same repository and revision, in any environment. */
+	/** The newest run of the repository at this revision in the result's environment, else in any environment. */
 	run: RunRef | null;
 	/** Whether that run is in the result's environment, so the figure is shown next to it. */
 	matched: boolean;
@@ -962,7 +954,8 @@ export interface SuiteResult {
 	/** "20261205-jsonbench-lynxdb-1000m-fc37cc5e" */
 	id: string;
 	system: string;
-	version: string | null;
+	/** The version measured; for another system's result that records none, its date. */
+	version: string;
 	revision: RevisionRef | null;
 	environment: EnvironmentInfo;
 	date: string;
@@ -976,7 +969,7 @@ export interface SuiteResult {
 		scripts: string | null;
 		license: string | null;
 	};
-	/** Paths under /api/v1 of the result's files; null when the result has none. */
+	/** Paths of the result's files, starting with /api/v1. */
 	files: { result: string; original: string | null; log: string | null };
 }
 
@@ -990,7 +983,7 @@ export interface Cell {
 }
 
 // GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
-// scale and machine default to the suite's default scale and the machine of the newest own result;
+// scale and machine default to the suite's default scale and the machine of the newest own result there;
 // systems and types are comma-separated keys and tags (empty: all); version and second are revision refs.
 
 export interface SuiteView {
@@ -998,10 +991,11 @@ export interface SuiteView {
 	suite: SuiteInfo;
 	scale: ScaleInfo;
 	machine: MachineInfo;
-	/** Every system with a result at the scale and machine, own system first, then by name. */
+	/** Every system with a result at the scale and machine, before the filters, own system first, then by name. */
 	systems: SystemInfo[];
 	/** Revisions of the own system with a result at the scale and machine, newest first. */
 	versions: RevisionRef[];
+	/** The ref of the own row; null without an own result here. */
 	version: string | null;
 	second: string | null;
 	/** ok and partial results after the filters, best combined score first. */
@@ -1021,7 +1015,13 @@ export interface RankedResult {
 	/** By query key. */
 	cold: Record<string, Cell>;
 	hot: Record<string, Cell>;
-	scores: { combined: number; cold: number; hot: number; load: number | null; storage: number | null };
+	scores: {
+		combined: number;
+		cold: number;
+		hot: number;
+		load: number | null;
+		storage: number | null;
+	};
 	/** By the combined score; 0 for the second row. */
 	place: number;
 }
@@ -1039,7 +1039,7 @@ export interface QueryView {
 	/** ok and partial results with the query, fastest best hot attempt first. */
 	rows: QueryRow[];
 	/** Own results at the scale and machine, one per revision, oldest first. */
-	history: HistoryPoint[];
+	history: SuiteHistoryPoint[];
 	/** Measures of scope query that the history can show, such as peak memory. */
 	measures: { key: string; title: string; unit: string; better: 'lower' | 'higher' }[];
 	fastestHot: { system: string; value: number } | null;
@@ -1067,7 +1067,7 @@ export interface QueryRow {
 	answer: { rows: number | null; check: 'match' | 'mismatch' | null };
 }
 
-export interface HistoryPoint {
+export interface SuiteHistoryPoint {
 	revision: RevisionRef;
 	hot: number | null;
 	cold: number | null;
@@ -1077,13 +1077,15 @@ export interface HistoryPoint {
 export interface QueryInsight {
 	result: string;
 	stages: { label: string; seconds: number }[];
-	/** Path under /api/v1 of the explain text; null without one. */
+	/** Path of the explain text, starting with /api/v1; null without one. */
 	explain: string | null;
-	/** Path under /api/v1 of the profile view of the query; null without a profile. */
+	/** Path of the profile view of the query, starting with /api/v1; null without a profile. */
 	profile: string | null;
+	/** Path of the pprof file, starting with /api/v1; null without one. */
+	pprof: string | null;
 }
 
-// GET /api/v1/suites/results/{id}/{path}: a file of a result directory, such as result.json,
+// GET /api/v1/suites/{suite}/results/{id}/{path}: a file of a result directory, such as result.json,
 // original.json, log.txt or files/q2.explain.txt.
 // POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
 

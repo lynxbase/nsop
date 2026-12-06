@@ -563,6 +563,220 @@ export interface CommitHit {
 	repo: string;
 }
 
+// GET /api/v1/suites[?repo=<slug>,<slug>]
+
+export interface SuitesResponse {
+	/** Repositories with suite results, most recently measured first; empty when the store holds none. */
+	repositories: SuiteRepository[];
+}
+
+export interface SuiteRepository {
+	repo: string;
+	/** The own system; null when the store holds only other systems' results of the repository. */
+	system: SystemInfo | null;
+	/** By key. */
+	suites: SuiteInfo[];
+}
+
+export interface SuiteInfo {
+	key: string;
+	title: string;
+	dataset: string | null;
+	methodology: string | null;
+	/** The declared default scale when it has results, else the scale of the newest result. */
+	defaultScale: string;
+	/** Scales and machines with at least one result, scales in declared order, machines by key. */
+	scales: ScaleInfo[];
+	machines: MachineInfo[];
+	queries: QueryInfo[];
+}
+
+export interface ScaleInfo {
+	key: string;
+	rows: number;
+}
+
+export interface MachineInfo {
+	/** "m6i.8xlarge"; what the machine parameter carries. */
+	key: string;
+	/** What to show: the key, or for a machine without a type or name, whose key is an ID, "Apple M4 Pro, 12 cores, 24 GiB". */
+	label: string;
+	/** "32 cores, 125 GiB, gp3 1.5 TB"; null when no result records more than the type. */
+	spec: string | null;
+}
+
+export interface QueryInfo {
+	key: string;
+	/** "Q2" */
+	label: string;
+	title: string | null;
+	kind: string | null;
+}
+
+export interface SystemInfo {
+	key: string;
+	name: string;
+	tags: string[];
+	/** The language of its query texts: "PPL", "SQL"; null when the suite keeps no texts of it. */
+	language: string | null;
+	own: boolean;
+}
+
+/** The revision of an own result. */
+export interface RevisionRef {
+	commit: string | null;
+	shortCommit: string | null;
+	tag: string | null;
+	version: string | null;
+	/** What the version and second parameters carry: the version, else the short commit, else the tag. */
+	ref: string;
+	/** The newest run of the repository at this revision in the result's environment, else in any environment. */
+	run: RunRef | null;
+	/** Whether that run is in the result's environment, so the figure is shown next to it. */
+	matched: boolean;
+}
+
+export type SuiteStatus = 'ok' | 'partial' | 'failed';
+
+export interface SuiteResult {
+	/** "20261205-jsonbench-lynxdb-1000m-fc37cc5e" */
+	id: string;
+	system: string;
+	/** The version measured; for another system's result that records none, its date. */
+	version: string;
+	revision: RevisionRef | null;
+	environment: EnvironmentInfo;
+	date: string;
+	status: SuiteStatus;
+	failure: string | null;
+	settings: string | null;
+	source: {
+		kind: 'run' | 'import';
+		format: 'nsop' | 'clickbench' | 'jsonbench';
+		url: string | null;
+		scripts: string | null;
+		license: string | null;
+	};
+	/** Paths of the result's files, starting with /api/v1. */
+	files: { result: string; original: string | null; log: string | null };
+}
+
+/** A value and its ratio to the best value of its row. */
+export interface Cell {
+	value: number;
+	ratio: number;
+	best: boolean;
+	/** The value is the penalty of a missing time. */
+	penalty: boolean;
+}
+
+// GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
+// scale and machine default to the suite's default scale and the machine of the newest own result there;
+// systems and types are comma-separated keys and tags (empty: all); version and second are revision refs.
+
+export interface SuiteView {
+	repo: string;
+	suite: SuiteInfo;
+	scale: ScaleInfo;
+	machine: MachineInfo;
+	/** Every system with a result at the scale and machine, before the filters, own system first, then by name. */
+	systems: SystemInfo[];
+	/** Revisions of the own system with a result at the scale and machine, newest first. */
+	versions: RevisionRef[];
+	/** The ref of the own row; null without an own result here. */
+	version: string | null;
+	second: string | null;
+	/** ok and partial results after the filters, best combined score first. */
+	ranked: RankedResult[];
+	/** failed results after the filters. */
+	failed: SuiteResult[];
+}
+
+export interface RankedResult {
+	result: SuiteResult;
+	/** The own row picked with second. */
+	second: boolean;
+	load: Cell | null;
+	storage: Cell | null;
+	/** load.rows against scale.rows; null without load.rows. */
+	quality: { rows: number; pct: number } | null;
+	/** By query key. */
+	cold: Record<string, Cell>;
+	hot: Record<string, Cell>;
+	scores: {
+		combined: number;
+		cold: number;
+		hot: number;
+		load: number | null;
+		storage: number | null;
+	};
+	/** By the combined score; 0 for the second row. */
+	place: number;
+}
+
+// GET /api/v1/suites/{suite}/queries/{query}?repo=&scale=&machine=&version=
+
+export interface QueryView {
+	repo: string;
+	suite: SuiteInfo;
+	query: QueryInfo;
+	scale: ScaleInfo;
+	machine: MachineInfo;
+	/** From the suite.json of the own result shown, own system first. */
+	texts: QueryText[];
+	/** ok and partial results with the query, fastest best hot attempt first. */
+	rows: QueryRow[];
+	/** Own results at the scale and machine, one per revision, oldest first. */
+	history: SuiteHistoryPoint[];
+	/** Measures of scope query that the history can show, such as peak memory. */
+	measures: { key: string; title: string; unit: string; better: 'lower' | 'higher' }[];
+	fastestHot: { system: string; value: number } | null;
+	fastestCold: { system: string; value: number } | null;
+	insight: QueryInsight | null;
+}
+
+export interface QueryText {
+	system: string;
+	language: string | null;
+	text: string;
+	/** The file at the revision on GitHub, or the system's declared source; null when neither is known. */
+	source: string | null;
+}
+
+export interface QueryRow {
+	result: SuiteResult;
+	cold: (number | null)[];
+	hot: (number | null)[];
+	/** Best hot attempt; null when none succeeded. */
+	best: number | null;
+	/** best against the fastest result's. */
+	ratio: number | null;
+	error: string | null;
+	answer: { rows: number | null; check: 'match' | 'mismatch' | null };
+}
+
+export interface SuiteHistoryPoint {
+	revision: RevisionRef;
+	hot: number | null;
+	cold: number | null;
+	values: Record<string, number>;
+}
+
+export interface QueryInsight {
+	result: string;
+	stages: { label: string; seconds: number }[];
+	/** Path of the explain text, starting with /api/v1; null without one. */
+	explain: string | null;
+	/** Path of the profile view of the query, starting with /api/v1; null without a profile. */
+	profile: string | null;
+	/** Path of the pprof file, starting with /api/v1; null without one. */
+	pprof: string | null;
+}
+
+// GET /api/v1/suites/{suite}/results/{id}/{path}: a file of a result directory, such as result.json,
+// original.json, log.txt or files/q2.explain.txt.
+// POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
+
 export interface ApiError {
 	error: string;
 }
