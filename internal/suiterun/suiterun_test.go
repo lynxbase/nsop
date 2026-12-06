@@ -3,6 +3,7 @@ package suiterun
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lynxbase/nsop/internal/release"
+	"github.com/lynxbase/nsop/internal/store"
 	"github.com/lynxbase/nsop/internal/suite"
 )
 
@@ -35,6 +37,7 @@ echo '{"suite": "other", "queries": [{"key": "q1", "cold": [0.5], "hot": [0.25]}
 mv "$NSOP_OUT/r" "$NSOP_OUT/result.json"
 case "$MODE" in
 hang) sleep 30 ;;
+link) mkdir -p "$NSOP_OUT/files"; echo plan > "$NSOP_OUT/files/q1.explain.txt"; ln -s /etc/hosts "$NSOP_OUT/files/hosts" ;;
 fail) echo "q2: out of memory" >&2; exit 1 ;;
 invalid) echo '{"queries": [{"key": "q1", "cold": "fast"}]}' > "$NSOP_OUT/result.json"; exit 0 ;;
 esac
@@ -158,5 +161,31 @@ func TestHarnessEnvironment(t *testing.T) {
 	var refused *RefusedError
 	if !errors.As(err, &refused) || refused.Reason != "binary unset" {
 		t.Errorf("the harness saw %v, want NSOP_BINARY unset", err)
+	}
+}
+
+// TestHarnessLink runs a harness that leaves a symbolic link in files/.
+func TestHarnessLink(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	t.Setenv("MODE", "link")
+	out := filepath.Join(t.TempDir(), "result")
+	if _, err := Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1k", Out: out}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(out, "files", "hosts")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("files/hosts in the result directory: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "files", "q1.explain.txt")); err != nil {
+		t.Error(err)
+	}
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := suite.Add(st, out, false); err != nil {
+		t.Errorf("store the result: %v", err)
 	}
 }

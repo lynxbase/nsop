@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -305,11 +307,8 @@ func (r *run) write() (*suite.Result, error) {
 	if err := os.MkdirAll(r.opts.Out, 0o755); err != nil {
 		return nil, err
 	}
-	files := filepath.Join(r.out, suite.FilesDir)
-	if fi, err := os.Stat(files); err == nil && fi.IsDir() {
-		if err := os.CopyFS(filepath.Join(r.opts.Out, suite.FilesDir), os.DirFS(files)); err != nil {
-			return nil, err
-		}
+	if err := r.copyFiles(); err != nil {
+		return nil, err
 	}
 	entries, err := os.ReadDir(r.out)
 	if err != nil {
@@ -351,6 +350,50 @@ func (r *run) write() (*suite.Result, error) {
 		return nil, err
 	}
 	return res, nil
+}
+
+// copyFiles copies the regular files of files/ in the harness's output to
+// the result directory. A store holds only regular files, so anything else,
+// such as a symbolic link, is left out with a line in the log.
+func (r *run) copyFiles() error {
+	src := filepath.Join(r.out, suite.FilesDir)
+	if fi, err := os.Lstat(src); err != nil {
+		return nil
+	} else if !fi.IsDir() {
+		r.log.Printf("nsop", "ignored %s: not a directory", suite.FilesDir)
+		return nil
+	}
+	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(r.out, p)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(r.opts.Out, rel)
+		switch {
+		case e.IsDir():
+			return os.MkdirAll(dst, 0o755)
+		case !e.Type().IsRegular():
+			r.log.Printf("nsop", "ignored %s: not a regular file", filepath.ToSlash(rel))
+			return nil
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.Create(dst)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(out, in)
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		return err
+	})
 }
 
 // base is the result with the facts nsop knows and no measurement.

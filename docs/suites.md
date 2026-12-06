@@ -446,8 +446,9 @@ source `harness`.
 | is interrupted (SIGINT or SIGTERM to nsop) | as for the timeout, with the failure `interrupted` |
 | writes no `result.json` | a `failed` result |
 
-nsop copies `result.json` and `files/` from `NSOP_OUT`; other files there
-are left out, with a line in the log. A query in `result.json` that is not
+nsop copies `result.json` and `files/` from `NSOP_OUT`; other files there,
+and what `files/` holds besides directories and regular files, such as
+symbolic links, are left out, with a line in the log. A query in `result.json` that is not
 in `NSOP_QUERIES` makes the result invalid.
 
 The harness writes these fields of [result.json](#resultjson): `schema`,
