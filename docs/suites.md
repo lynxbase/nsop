@@ -1,18 +1,10 @@
 # Suites
 
-Status: this document is the specification of suites, and what it describes
-exists: the package `internal/suite` with the formats of `nsop.yaml`,
-`result.json` and `suite.json` and their validation, the matching of a result
-with a run, and the importers of ClickBench and JSONBench results, tested
-against the files in [suites/examples](suites/examples/); the environment
-that `nsop run` records, `nsop env`, and the environment of a run in the API;
-the `suites/` directory of the store, with `nsop sync`; `nsop suite run`,
-`import`, `list` and `check`; the suite endpoints of the API with the scores
-and query profiles; and on the site the Systems and Query screens, the suite
-columns of the Releases page, the suite results and environment of the
-Release page and the Systems group of search, which draw from the API and
-stay hidden while the store has no suite results.
-[Implementation plan](#implementation-plan) lists the order of the work.
+This document specifies suites: the declaration in `nsop.yaml`, the harness
+protocol, the result format, the commands, the API and what the site shows.
+The tests read the files in [suites/examples](suites/examples/). While the
+store has no suite results, the site shows only the Systems item, whose page
+says how to add them.
 
 ## What a suite is
 
@@ -1206,42 +1198,31 @@ holds more than one repository, as for every other request and page.
 
 ### What the screens show and where it comes from
 
-Every field of the fixture that the Systems, Query and Releases screens drew
-from before the API served suites, and where it comes from now:
-
-| Fixture field | Source in the contract |
+| On the screen | Source |
 |---|---|
-| `Suite.key`, `label`, `dataset`, `methodology` | `nsop.yaml` through `suite.json`: `key`, `title`, `dataset`, `methodology` |
-| `Suite.queries` | `suite.json` `queries` |
-| `QueryDef.key`, `title`, `kind` | `suite.json` `queries[]` |
-| `QueryDef.label` | Derived: the key in upper case |
-| `QueryDef.texts` | `suite.json` `texts`, by system |
-| `System.key`, `name` | `result.json` `system.key`, `system.name` |
-| `System.kinds`, `language` | `system.tags`. The Type filter offers the tags of the systems shown, as ClickBench's does, instead of fixed kinds and languages |
-| `System.queryLanguage` | `system.language` and `systems[].language` of `nsop.yaml` |
-| `System.querySource` | `systems[].source`; for the own system, the text's file at the revision |
-| `Machine.key` | The environment's machine |
-| `Machine.spec`, `vcpus` | `MachineInfo.spec`, from `cores`, `memoryBytes` and `disk` |
-| `Scale.key`, `rows` | `scale` |
-| `Scale.label` | Derived from `rows`: "1 billion" |
-| `SystemRun.suite`, `scale`, `machine`, `system`, `version`, `date` | `result.json` |
-| `SystemRun.settings` | `system.settings`; empty shows "as in" and the suite's title |
-| `SystemRun.scripts` | `source.scripts`; for own results, `dir` at the revision |
-| `SystemRun.results`, `log` | `files.result`, `files.original`, `files.log` |
-| `SystemRun.status` `ok`, `failed` | `status`; `partial` is new and shows as ok with a note |
-| `SystemRun.status` `queued` | Dropped: nsop does not schedule suites |
-| `SystemRun.reason` | `failure` |
-| `SystemRun.source` | `source.kind`, `source.url`, `source.license` |
-| `Measurements.loadSec`, `storageBytes`, `rows` | `load.seconds`, `storage.bytes`, `load.rows` |
-| `QueryRun.cold`, `hot` | `cold`, `hot`; the hot attempts are a list of any length instead of three |
-| `QueryRun.answer` | `answer.rows`, `answer.check` |
-| `QueryRun.memoryBytes` | `values.memory`, a measure the suite declares |
-| `Stage.label`, `pct` | `stages[].label`, `seconds` against the best hot attempt |
-| `QueryInsight.explain` | `files.explain` |
-| `QueryInsight.profile` | `files.profile`, through the profile view `QueryProfile` |
-| `SuiteSummary` | Dropped: scores are computed from results |
-| `SuiteScore` of the Releases page | `SuiteFigure` |
-| `SystemHit` of search | `QueryHit` |
+| Suite title, dataset, methodology link | `suite.json`: `title`, `dataset`, `methodology`, as `nsop.yaml` declares them |
+| Query label | Derived: the query's key in upper case |
+| Query title, kind and texts | `suite.json` `queries[]` and `texts`, by system |
+| System name | `result.json` `system.name` |
+| Type filter | `system.tags` of the systems shown, as ClickBench's filter does |
+| Query language and its source link | `system.language`, and `systems[].language` and `systems[].source` of `nsop.yaml`; for the own system, the text's file at the revision |
+| Machine and its spec | The environment's machine; `MachineInfo.spec` from `cores`, `memoryBytes` and `disk` |
+| Scale label | Derived from `rows`: "1 billion" |
+| Settings | `system.settings`; empty shows "as in" and the suite's title |
+| Scripts | `source.scripts`; for own results, `dir` at the revision |
+| Result, original and log links | `files.result`, `files.original`, `files.log` |
+| Status chip and its reason | `status` and `failure`; a `partial` result keeps its score and gets a chip |
+| Source column | `source.kind`, `source.url`, `source.license` |
+| Load time, storage size, data quality | `load.seconds`, `storage.bytes`, `load.rows` |
+| Cold and hot times | `cold`, `hot`; the hot attempts are a list of any length |
+| Answer | `answer.rows`, `answer.check` |
+| Peak memory and other measures | `values`, by the measures the suite declares |
+| Stage bar | `stages[].label`, `seconds` against the best hot attempt |
+| Explain text | `files.explain` |
+| Profile | `files.profile`, through the profile view `QueryProfile` |
+| Scores and places | Computed by the server from the results, see [Derived figures](#derived-figures) |
+| Suite cell of the Releases page | `SuiteFigure` |
+| Search hit | `QueryHit` |
 
 Two parts of the Query screen depend on what a harness writes: the stage
 bar, the explain text and the CPU profile are hidden for a result without
@@ -1271,47 +1252,6 @@ and is a breaking change in the terms of [RELEASING.md](../RELEASING.md).
 have, so that a misspelt field fails at once. The server ignores unknown
 fields when it reads the store, and leaves out a result it cannot read or
 whose times are not times in seconds, with a line in its log.
-
-## Implementation plan
-
-Each step ships on its own and leaves the site working.
-
-1. Record the environment of micro benchmark runs (done). `Environment`
-   and its `ID` in `internal/model`, `Run.Environment`, the OS version and
-   kernel, `--env-name` and `--disk` for `nsop run`, `nsop env`, and
-   `run.environment` in the API. The Release page shows it in step 6.
-2. Store results (done). `suites/` in the store: list, read, write with
-   `result.json` last, delete for `--replace`, change token, sync with
-   `--result`.
-3. Import, list and check (done). `nsop suite import`, `nsop suite list`,
-   `nsop suite check`, the result ID, format detection, slots and
-   `--replace`, and `POST /api/v1/suites/results`.
-4. Run a suite (done). `nsop suite run` in `internal/suiterun`, with the
-   checkout of `internal/runner`: the harness protocol with process group,
-   timeout, interrupt and log, the assembly and validation of the result,
-   `suite.json`. It is a package of its own because it names the repository
-   as `internal/catalog` does, and the catalogue will read `internal/suite`.
-5. Serve results (done). Scores in Go, the catalogue of results with slots
-   and matching against runs, the endpoints above, `suites` in the runs
-   responses, the Systems group of search. Files: `internal/suite/score.go`,
-   `internal/catalog/suites.go`, `internal/catalog/suiteview.go`,
-   `internal/api/suiteview.go`, `internal/api/runs.go`,
-   `internal/api/search.go`, `internal/api/types.go`,
-   `internal/search/suites.go`, `web/src/lib/api/types.ts`,
-   `docs/architecture.md`. Tests: the figures of the examples, ×1.80 and 2
-   of 3 for LynxDB.
-6. Show results (done). `web/src/lib/systems/index.ts` asks `GET /api/v1/suites`
-   instead of answering null; the Systems and Query screens, the Releases
-   columns, the Release page's figures and environment and the search group
-   draw from the API; the fixture and `VITE_SUITES_FIXTURE` go. Files: `web/src/lib/systems/`,
-   `web/src/routes/systems/`, `web/src/routes/+page.svelte`,
-   `web/src/routes/r/`, `web/src/lib/search/rows.ts`,
-   `web/src/lib/shell/SearchPanel.svelte`, `web/src/routes/search/`,
-   `docs/architecture.md` (routes), `docs/product.md`.
-7. Query profiles (done). The profile view of a query's pprof through
-   `internal/profile` (served), and the profile block of the Query screen.
-   Files: `internal/api/suiteview.go`, `internal/api/profile.go`,
-   `internal/catalog/suites.go`, `web/src/routes/systems/[suite]/[query]/`.
 
 ## Open questions
 
