@@ -122,7 +122,8 @@ The release workflow builds the site from the published GitHub releases and
 uploads it with rclone: the files under `dist/` first, which are never
 replaced, then `install.sh` and `latest`. Nothing is deleted. The `Download
 site` workflow does the same when started by hand, for when a release could
-not upload or the bucket has to be restored. `mise run test:install` builds
+not upload or the bucket has to be restored. The `release` environment admits
+tags alone, so start it from one: `gh workflow run site.yml --ref v0.1.0`. `mise run test:install` builds
 such a site on the disk from stand-ins for nsop and runs the installer
 against it, on this machine and in a Debian and an Alpine container.
 
