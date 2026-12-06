@@ -37,7 +37,11 @@ func (c *Catalog) Corpus(s *Snapshot, r *Run) (*Corpus, error) {
 	if prev != nil {
 		key.prev = prev.data
 	}
-	return c.corpora.get(key, func() (*Corpus, error) { return c.buildCorpus(s, r, prev) })
+	v, err := c.corpora.get(key, func() (any, error) { return c.buildCorpus(s, r, prev) })
+	if err != nil {
+		return nil, err
+	}
+	return v.(*Corpus), nil
 }
 
 func (c *Catalog) buildCorpus(s *Snapshot, r, prev *Run) (*Corpus, error) {

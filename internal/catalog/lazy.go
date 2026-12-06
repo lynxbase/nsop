@@ -30,37 +30,6 @@ func (l *lazy[T]) get(f func() (T, error)) (T, error) {
 	return v, err
 }
 
-// lazyMap holds one lazy value per key.
-type lazyMap[K comparable, V any] struct {
-	mu sync.Mutex
-	m  map[K]*lazy[V]
-}
-
-func (m *lazyMap[K, V]) get(k K, f func() (V, error)) (V, error) {
-	m.mu.Lock()
-	if m.m == nil {
-		m.m = make(map[K]*lazy[V])
-	}
-	l, ok := m.m[k]
-	if !ok {
-		l = new(lazy[V])
-		m.m[k] = l
-	}
-	m.mu.Unlock()
-	return l.get(f)
-}
-
-// keep drops the entries for which ok returns false.
-func (m *lazyMap[K, V]) keep(ok func(K) bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for k := range m.m {
-		if !ok(k) {
-			delete(m.m, k)
-		}
-	}
-}
-
 // lru holds lazy values for at most max keys, dropping the least recently
 // used.
 type lru struct {

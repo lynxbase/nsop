@@ -57,3 +57,41 @@ func TestComparisonsBound(t *testing.T) {
 		}
 	}
 }
+
+func TestCorporaBound(t *testing.T) {
+	s := readSnapshot()
+	c := &Catalog{comparisons: newLRU(maxComparisons), corpora: newLRU(2)}
+	r3, n1, c1 := s.Resolve("r3"), s.Resolve("n1"), s.Resolve("c1")
+	first, err := c.Corpus(s, c1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := c.Corpus(s, c1); again != first {
+		t.Error("a kept corpus was built again")
+	}
+	c.Corpus(s, r3)
+	c.Corpus(s, n1)
+	again, err := c.Corpus(s, c1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again == first {
+		t.Error("the least recently used corpus was kept beyond the bound")
+	}
+	if len(again.Commits) != len(first.Commits) || len(again.Commits) == 0 {
+		t.Errorf("built again: %d commits, want %d", len(again.Commits), len(first.Commits))
+	}
+
+	// Callers that ask at once share one build.
+	var wg sync.WaitGroup
+	got := make([]*Corpus, 16)
+	for i := range got {
+		wg.Go(func() { got[i], _ = c.Corpus(s, r3) })
+	}
+	wg.Wait()
+	for _, v := range got {
+		if v != got[0] {
+			t.Fatal("concurrent callers got different corpora")
+		}
+	}
+}

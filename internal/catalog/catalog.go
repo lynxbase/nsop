@@ -30,6 +30,10 @@ const (
 	// the comparison of every run with its previous run, up to maxRuns
 	// pairs, so the bound holds those and over a hundred other pairs.
 	maxComparisons = 256
+	// maxCorpora bounds the search corpora kept in memory, each about 6.5
+	// MB for a run of 277 benchmarks with profiles. A search looks in one
+	// run, or in the default run of each repository in scope.
+	maxCorpora = 16
 	// maxProfiles bounds the parsed profiles and trees kept in memory.
 	maxProfiles = 64
 	// loadConcurrency bounds the runs read at once when the store changed.
@@ -57,7 +61,7 @@ type Catalog struct {
 	results map[string]*resultData
 
 	comparisons *lru // of pairKey to *stats.Comparison
-	corpora     lazyMap[corpusKey, *Corpus]
+	corpora     *lru // of corpusKey to *Corpus
 	profiles    *lru
 	objects     *objectCache // nil for a local store
 }
@@ -73,7 +77,7 @@ func New(st *store.Store, log *slog.Logger, poll time.Duration) (*Catalog, error
 
 // newCatalog is New with snapshots of at most max runs.
 func newCatalog(st *store.Store, log *slog.Logger, poll time.Duration, max int) (*Catalog, error) {
-	c := &Catalog{st: st, log: log, poll: poll, maxRuns: max, comparisons: newLRU(maxComparisons), profiles: newLRU(maxProfiles)}
+	c := &Catalog{st: st, log: log, poll: poll, maxRuns: max, comparisons: newLRU(maxComparisons), corpora: newLRU(maxCorpora), profiles: newLRU(maxProfiles)}
 	if st.Remote() {
 		c.objects = newObjectCache(maxObjectBytes)
 	}
@@ -177,7 +181,8 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 		p := k.(pairKey)
 		return current[p.base] != nil && current[p.head] != nil
 	})
-	c.corpora.keep(func(k corpusKey) bool {
+	c.corpora.keep(func(key any) bool {
+		k := key.(corpusKey)
 		r := current[k.run]
 		return r != nil && (k.prev == nil || current[k.prev] != nil) && k.releases == r.repo.releasesKey
 	})
