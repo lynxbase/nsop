@@ -50,6 +50,11 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 	for i, repo := range shown {
 		resp.Shown[i] = repo.Slug
 		isShown[repo] = true
+		if sr := repo.Suites(); sr != nil {
+			for _, st := range sr.Suites {
+				resp.Suites = append(resp.Suites, SuiteColumn{Repo: repo.Slug, Suite: st.Key, Title: st.Title, Scale: st.DefaultScale})
+			}
+		}
 	}
 	for _, run := range snap.Runs() {
 		if !isShown[run.Repository()] {
@@ -60,6 +65,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 			BenchmarksExpected: run.BenchmarksExpected,
 			Failure:            optString(run.Failure),
 			HasLog:             run.HasLog,
+			Suites:             suiteFigures(snap.RunSuites(run, false)),
 		}
 		prev := snap.Previous(run)
 		sum.Previous = runRefPtr(prev)
@@ -105,6 +111,7 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 		CustomUnits: []string{},
 		HistoryRuns: historyRefs(history),
 		Log:         logEntries,
+		Suites:      suiteFigures(snap.RunSuites(run, true)),
 	}
 	prev := snap.Previous(run)
 	d.Previous = runRefPtr(prev)

@@ -85,6 +85,16 @@ export interface RunsResponse {
 	shown: string[];
 	/** Newest first. */
 	runs: RunSummary[];
+	/** One column per suite of the repositories shown; absent when none has suite results. */
+	suites?: SuiteColumn[];
+}
+
+export interface SuiteColumn {
+	repo: string;
+	suite: string;
+	title: string;
+	/** The default scale: "1000m". */
+	scale: string;
 }
 
 export interface RunSummary extends RunRef {
@@ -105,6 +115,22 @@ export interface RunSummary extends RunRef {
 	/** One line for a failed or partial run. */
 	failure: string | null;
 	hasLog: boolean;
+	/** One per column of the run's repository, in order; absent for a repository without suite results. */
+	suites?: SuiteFigure[];
+}
+
+export interface SuiteFigure {
+	suite: string;
+	scale: string;
+	state: 'ok' | 'partial' | 'failed' | 'other-environment' | 'not-run';
+	/** Combined score, place and results compared of an ok or partial result; null otherwise. */
+	score: number | null;
+	place: number | null;
+	of: number | null;
+	/** The result shown and its machine; null for not-run. */
+	result: string | null;
+	machine: MachineInfo | null;
+	failure: string | null;
 }
 
 // GET /api/v1/runs/{ref}
@@ -121,6 +147,8 @@ export interface RunDetail {
 	/** Refs of the releases the history columns cover, oldest first, ending at this run. */
 	historyRuns: RunRef[];
 	log: LogEntry[];
+	/** Every suite and scale with results of the run's revision, matched or not; absent without any. */
+	suites?: SuiteFigure[];
 }
 
 /** Where a run or a suite result ran (docs/suites.md, "Environment"). */

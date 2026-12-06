@@ -216,6 +216,9 @@ func TestOpenAPIResponses(t *testing.T) {
 		apiCase{op: "downloadSuiteResultFile", path: result + "/log.txt", status: 200, srv: suites},
 		apiCase{op: "downloadSuiteResultFile", path: result + "/original.json", status: 404, srv: suites},
 		apiCase{op: "downloadSuiteResultFile", path: "/suites/clickbench/results/" + exampleResultID + "/result.json", status: 404, srv: suites},
+		apiCase{op: "listRuns", path: "/runs", status: 200, srv: suites},
+		apiCase{op: "getRun", path: "/runs/26.12.2.9?repo=lynxbase%2Flynxdb", status: 200, srv: suites},
+		apiCase{op: "getRun", path: "/runs/c1?repo=lynxbase%2Flynxdb", status: 200, srv: suites},
 	)
 
 	tested := make(map[string]bool)

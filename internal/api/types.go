@@ -58,6 +58,38 @@ type RunsResponse struct {
 	Repositories []Repository `json:"repositories"`
 	Shown        []string     `json:"shown"`
 	Runs         []RunSummary `json:"runs"`
+	// Suites is absent when no repository shown has suite results, so
+	// that a store without them answers as before.
+	Suites []SuiteColumn `json:"suites,omitempty"`
+}
+
+// SuiteColumn is a suite column of the Releases page: a suite of a
+// repository shown, at its default scale.
+type SuiteColumn struct {
+	Repo  string `json:"repo"`
+	Suite string `json:"suite"`
+	Title string `json:"title"`
+	Scale string `json:"scale"`
+}
+
+// SuiteFigure is what a run shows of a suite at one scale
+// (docs/suites.md, "Releases").
+type SuiteFigure struct {
+	Suite string `json:"suite"`
+	Scale string `json:"scale"`
+	// State is ok, partial or failed for a result that matches the run,
+	// other-environment when only results of the run's revision in other
+	// environments exist, not-run when none does.
+	State string `json:"state"`
+	// Score, Place and Of are the combined score of an ok or partial
+	// matching result against the other systems, its place and the
+	// number of results compared.
+	Score   *float64      `json:"score"`
+	Place   *int          `json:"place"`
+	Of      *int          `json:"of"`
+	Result  *string       `json:"result"`
+	Machine *SuiteMachine `json:"machine"`
+	Failure *string       `json:"failure"`
 }
 
 type RunSummary struct {
@@ -70,6 +102,9 @@ type RunSummary struct {
 	Slower             *int     `json:"slower"`
 	Failure            *string  `json:"failure"`
 	HasLog             bool     `json:"hasLog"`
+	// Suites has one figure per column of the run's repository; absent
+	// for a repository without suite results.
+	Suites []SuiteFigure `json:"suites,omitempty"`
 }
 
 // GET /api/v1/runs/{ref}
@@ -83,6 +118,9 @@ type RunDetail struct {
 	CustomUnits []string       `json:"customUnits"`
 	HistoryRuns []RunRef       `json:"historyRuns"`
 	Log         []LogEntry     `json:"log"`
+	// Suites has a figure for every suite and scale with results of the
+	// run's revision, matched or not; absent without any.
+	Suites []SuiteFigure `json:"suites,omitempty"`
 }
 
 type RunMeta struct {

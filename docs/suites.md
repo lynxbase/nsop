@@ -1089,12 +1089,13 @@ export interface QueryInsight {
 // original.json, log.txt or files/q2.explain.txt.
 // POST /api/v1/suites/results: imports a gzip tar of a result directory, as POST /api/v1/runs does a bundle.
 
-// Additions to existing responses.
+// Additions to existing responses. A store without suite results answers
+// without them, as before.
 
 export interface RunsResponse {
 	// ...existing fields...
-	/** One column per suite of the repositories shown; empty when none has suite results. */
-	suites: SuiteColumn[];
+	/** One column per suite of the repositories shown; absent when none has suite results. */
+	suites?: SuiteColumn[];
 }
 
 export interface SuiteColumn {
@@ -1107,30 +1108,29 @@ export interface SuiteColumn {
 
 export interface RunSummary {
 	// ...existing fields...
-	/** One per column of the run's repository; empty for a repository without suite results. */
-	suites: SuiteFigure[];
+	/** One per column of the run's repository, in order; absent for a repository without suite results. */
+	suites?: SuiteFigure[];
 }
 
 export interface RunDetail {
 	// ...existing fields...
-	/** Every result of the run's revision, at every scale, matched or not; empty without any. */
-	suites: SuiteFigure[];
+	/** Every suite and scale with results of the run's revision, matched or not; absent without any. */
+	suites?: SuiteFigure[];
 }
 
-export type SuiteFigure = { suite: string; scale: string } & (
-	| {
-			state: 'ok' | 'partial';
-			score: number;
-			place: number;
-			of: number;
-			result: string;
-			machine: string;
-			failure: string | null;
-	  }
-	| { state: 'failed'; failure: string; result: string; machine: string }
-	| { state: 'other-environment'; result: string; machine: string }
-	| { state: 'not-run' }
-);
+export interface SuiteFigure {
+	suite: string;
+	scale: string;
+	state: 'ok' | 'partial' | 'failed' | 'other-environment' | 'not-run';
+	/** Combined score, place and results compared of an ok or partial result; null otherwise. */
+	score: number | null;
+	place: number | null;
+	of: number | null;
+	/** The result shown and its machine; null for not-run. */
+	result: string | null;
+	machine: MachineInfo | null;
+	failure: string | null;
+}
 
 export interface SearchResponse {
 	// ...existing fields...

@@ -3383,6 +3383,14 @@ components:
           description: Every run of the repositories in `shown`, newest first by `date`.
           items:
             $ref: '#/components/schemas/RunSummary'
+        suites:
+          type: array
+          description: |
+            One column per suite of the repositories in `shown` with suite
+            results, at the suite's default scale, by repository and suite key.
+            Absent when none has suite results.
+          items:
+            $ref: '#/components/schemas/SuiteColumn'
     RunSummary:
       description: A run with its summary against its previous run.
       allOf:
@@ -3418,6 +3426,11 @@ components:
             hasLog:
               type: boolean
               description: Whether the run has a runner log (`downloadRunLog`).
+            suites:
+              type: array
+              description: One figure per column of `suites` of the run's repository, in that order; absent for a repository without suite results.
+              items:
+                $ref: '#/components/schemas/SuiteFigure'
     RunDetail:
       type: object
       required: [repo, run, previous, summary, packages, customUnits, historyRuns, log]
@@ -3457,6 +3470,11 @@ components:
           description: The runner's log; empty when the run has none.
           items:
             $ref: '#/components/schemas/LogEntry'
+        suites:
+          type: array
+          description: A figure for every suite and scale that has results of the run's revision, matched or not, by suite key and scale; absent without any.
+          items:
+            $ref: '#/components/schemas/SuiteFigure'
     RunMeta:
       description: A run with what was run, where and how.
       allOf:
@@ -4967,6 +4985,68 @@ components:
         stored:
           type: boolean
           description: True when this call stored the result; false when the store held it already.
+    SuiteColumn:
+      type: object
+      description: A suite column of the Releases page.
+      required: [repo, suite, title, scale]
+      properties:
+        repo:
+          type: string
+          examples: [lynxbase/lynxdb]
+        suite:
+          type: string
+          examples: [jsonbench]
+        title:
+          type: string
+          examples: [JSONBench]
+        scale:
+          type: string
+          description: The suite's default scale, the scale the figures of the column are at.
+          examples: [1000m]
+    SuiteFigure:
+      type: object
+      description: |
+        What a run shows of a suite at one scale (docs/suites.md, "Releases").
+        Of the results of the run's revision at the scale, the one that counts
+        among those in the run's environment is shown; when none is, the one
+        that counts among those in other environments.
+      required: [suite, scale, state, score, place, of, result, machine, failure]
+      properties:
+        suite:
+          type: string
+        scale:
+          type: string
+        state:
+          type: string
+          enum: [ok, partial, failed, other-environment, not-run]
+          description: |
+            `ok`, `partial` or `failed`: the status of a result in the run's
+            environment. `other-environment`: only results in other
+            environments exist, shown as "on <machine>". `not-run`: the
+            revision has no result at the scale.
+        score:
+          type: [number, 'null']
+          description: Combined score of an `ok` or `partial` result against the result that counts of every other system at its scale and machine; null in the other states.
+          examples: [1.80]
+        place:
+          type: [integer, 'null']
+          description: Place among them by combined score, 1 for the best; null with `score`.
+          examples: [2]
+        of:
+          type: [integer, 'null']
+          description: Results compared, this one included; null with `score`.
+          examples: [3]
+        result:
+          type: [string, 'null']
+          description: ID of the result shown; null for `not-run`.
+        machine:
+          description: Machine of the result shown; null for `not-run`.
+          oneOf:
+            - $ref: '#/components/schemas/MachineInfo'
+            - type: 'null'
+        failure:
+          type: [string, 'null']
+          description: The result's failure line, for `partial` and `failed`; null otherwise.
     SuitesResponse:
       type: object
       required: [repositories]

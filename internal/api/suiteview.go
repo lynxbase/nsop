@@ -445,3 +445,22 @@ func queryText(st *catalog.Suite, r *catalog.SuiteResult, t suite.Text) QueryTex
 	}
 	return out
 }
+
+// suiteFigures returns nil for no figures, so that the field is absent.
+func suiteFigures(rss []catalog.RunSuite) []SuiteFigure {
+	var out []SuiteFigure
+	for _, rs := range rss {
+		f := SuiteFigure{Suite: rs.Suite.Key, Scale: rs.Scale, State: rs.State()}
+		if r := rs.Result; r != nil {
+			f.Result = &r.ID
+			m := suiteMachine(r.Machine)
+			f.Machine = &m
+			f.Failure = optString(r.Failure)
+			if rs.Matched && r.Figure != nil {
+				f.Score, f.Place, f.Of = &r.Figure.Score, &r.Figure.Place, &r.Figure.Of
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}

@@ -25,14 +25,18 @@ const (
 const exampleEnv = `{"machineType":"m6i.8xlarge","cpu":"Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz","cores":32,` +
 	`"memoryBytes":133984256000,"os":"linux","arch":"amd64"}`
 
-// lynxdbRun is a bundle of a release run of lynxbase/lynxdb in the
-// environment of env.
+// lynxdbRun is a bundle of a run of lynxbase/lynxdb in the environment of
+// env on day date of December 2026: a release of version, or a commit run
+// when version is empty.
 func lynxdbRun(id, version, commit, env string, date int) map[string]string {
+	release := `"kind":"commit",`
+	if version != "" {
+		release = fmt.Sprintf(`"kind":"release","version":%q,"tag":"v%s-stable","releaseDate":"2026-12-%02dT00:00:00Z",`, version, version, date)
+	}
 	return map[string]string{
-		"run.json": `{"schema":1,"id":"` + id + `","kind":"release","status":"ok","version":"` + version + `","tag":"v` + version + `-stable",
-"releaseDate":"2026-12-0` + strconv.Itoa(date) + `T00:00:00Z","repo":{"module":"github.com/lynxbase/lynxdb","github":"lynxbase/lynxdb"},
-"commit":"` + commit + `","startedAt":"2026-12-0` + strconv.Itoa(date) + `T01:00:00Z","environment":` + env + `,
-"go":{"version":"go1.27.0","goos":"linux","goarch":"amd64"},"flags":{"benchtime":"1s","count":3,"packages":["./pkg/a"]}}`,
+		"run.json": fmt.Sprintf(`{"schema":1,"id":%q,%s"status":"ok","repo":{"module":"github.com/lynxbase/lynxdb","github":"lynxbase/lynxdb"},
+"commit":%q,"startedAt":"2026-12-%02dT01:00:00Z","environment":%s,
+"go":{"version":"go1.27.0","goos":"linux","goarch":"amd64"},"flags":{"benchtime":"1s","count":3,"packages":["./pkg/a"]}}`, id, release, commit, date, env),
 		"benchmarks.json": manifest,
 		"raw/0001.txt":    "BenchmarkPhrase/phrase-8 100 2000 ns/op\nBenchmarkPhrase/phrase-8 100 2100 ns/op\nBenchmarkPhrase/phrase-8 100 2050 ns/op\n",
 	}
@@ -40,8 +44,9 @@ func lynxdbRun(id, version, commit, env string, date int) map[string]string {
 
 // suitesServer serves the store of testServer with the three example suite
 // results of lynxbase/lynxdb (LynxDB 26.12.2.9, ClickHouse 25.11 and
-// VictoriaLogs 1.38 on JSONBench 1000m), a release run that the LynxDB
-// result matches, one in another environment and one without a result.
+// VictoriaLogs 1.38 on JSONBench 1000m), the release run that the LynxDB
+// result matches, a commit run of the same commit in another environment
+// and two releases without results.
 func suitesServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	dir := filepath.Dir(exampleResult)
@@ -50,6 +55,7 @@ func suitesServer(t *testing.T) *httptest.Server {
 		lynxdbRun("l3", "26.12.2.9", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", exampleEnv, 5),
 		lynxdbRun("l2", "26.12.1.106", strings.Repeat("b", 40), exampleEnv, 4),
 		lynxdbRun("l1", "26.11.1.896", strings.Repeat("a", 40), `{"machineType":"c7a.4xlarge"}`, 3),
+		lynxdbRun("c1", "", "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be", `{"machineType":"c7a.4xlarge"}`, 6),
 	)
 }
 
@@ -146,5 +152,57 @@ func TestSuiteAnswers(t *testing.T) {
 	}
 	if lang := at(t, q, "texts.0.language"); lang != "PPL" {
 		t.Errorf("first text in %v, want the own system's PPL", lang)
+	}
+}
+
+func TestRunSuiteFigures(t *testing.T) {
+	srv := suitesServer(t)
+	figure := func(v any) string {
+		f := v.(map[string]any)
+		out := fmt.Sprintf("%v %v", f["scale"], f["state"])
+		if f["score"] != nil {
+			out += fmt.Sprintf(" ×%.2f %v of %v", f["score"], f["place"], f["of"])
+		}
+		if m, ok := f["machine"].(map[string]any); ok {
+			out += " on " + m["label"].(string)
+		}
+		return out
+	}
+	runs := getJSON(t, srv, "/runs?repo=lynxbase/lynxdb")
+	if col := at(t, runs, "suites.0"); fmt.Sprint(col) != "map[repo:lynxbase/lynxdb scale:1000m suite:jsonbench title:JSONBench]" {
+		t.Errorf("column %v", col)
+	}
+	got := map[string]string{}
+	for _, r := range at(t, runs, "runs").([]any) {
+		got[r.(map[string]any)["id"].(string)] = figure(at(t, r, "suites.0"))
+	}
+	want := map[string]string{
+		"l3": "1000m ok ×1.80 2 of 3 on m6i.8xlarge",
+		"c1": "1000m other-environment on m6i.8xlarge",
+		"l2": "1000m not-run",
+		"l1": "1000m not-run",
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("figures %v, want %v", got, want)
+	}
+	if f := figure(at(t, getJSON(t, srv, "/runs/c1?repo=lynxbase/lynxdb"), "suites.0")); f != want["c1"] {
+		t.Errorf("run detail of c1: %s", f)
+	}
+	if _, ok := getJSON(t, srv, "/runs/26.12.1.106?repo=lynxbase/lynxdb")["suites"]; ok {
+		t.Error("run detail without results has suites")
+	}
+
+	// A store without suite results answers without the field.
+	plain := testServer(t)
+	if _, ok := getJSON(t, plain, "/runs")["suites"]; ok {
+		t.Error("runs of a store without suite results have suites")
+	}
+	for _, r := range at(t, getJSON(t, plain, "/runs"), "runs").([]any) {
+		if _, ok := r.(map[string]any)["suites"]; ok {
+			t.Error("a run of a store without suite results has suites")
+		}
+	}
+	if _, ok := getJSON(t, plain, "/runs/0.2.0")["suites"]; ok {
+		t.Error("run detail of a store without suite results has suites")
 	}
 }
