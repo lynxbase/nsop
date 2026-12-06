@@ -38,10 +38,14 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import GroupRow from '#lib/ui/GroupRow.svelte';
 	import RunPicker from '#lib/ui/RunPicker.svelte';
+	import Select from '#lib/ui/Select.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
 	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
 
+	/** The repository of both runs; the server looks in every repository without it. */
+	const repo = $derived(param.string(page.url, 'repo') || null);
+	const several = $derived(page.data.repositories.length > 1);
 	const baseParam = $derived(param.string(page.url, 'base'));
 	const headParam = $derived(param.string(page.url, 'head'));
 	const metric = $derived(param.string(page.url, 'metric', 'sec/op'));
@@ -49,13 +53,18 @@
 
 	// --- runs for the pickers and the default pair -------------------------------
 
-	let runs = $state<RunsResponse | null>(null);
+	// The pickers offer the runs of the URL's repository. In a store of several
+	// repositories without one, the list of every repository picks it (below).
+	const runsRepo = $derived(several ? repo : null);
+	let fetched = $state<{ repo: string | null; runs: RunsResponse } | null>(null);
 	let runsError = $state<unknown>(null);
+	const runs = $derived(fetched?.repo === runsRepo ? fetched.runs : null);
 
 	$effect(() => {
+		const r = runsRepo;
 		const ac = new AbortController();
-		getRuns({ signal: ac.signal }).then(
-			(r) => (runs = r),
+		getRuns({ repo: r ? [r] : [] }, { signal: ac.signal }).then(
+			(runs) => (fetched = { repo: r, runs }),
 			(e) => {
 				if (!ac.signal.aborted) runsError = e;
 			}
@@ -77,16 +86,28 @@
 
 	$effect(() => {
 		if ((baseParam && headParam) || !runs) return;
-		const pair = defaultPair(runs.runs, baseParam, headParam);
+		const list = runs.runs;
+		const pair = defaultPair(list, baseParam, headParam);
 		let cancelled = false;
 		(async () => {
+			if (several && !repo) {
+				// The repository of the run the URL names, else of the newest release with results.
+				const named = headParam || baseParam;
+				const slug = named
+					? (await getRun({ ref: named })).run.repo
+					: list.find((r) => r.kind === 'release' && hasResults(r))?.repo;
+				if (cancelled) return;
+				if (slug) await setParams({ repo: slug }, { replace: true });
+				else noRelease = true;
+				return;
+			}
 			if (!pair.head) {
 				noRelease = true;
 				return;
 			}
 			let base = pair.base;
 			if (!base) {
-				const detail = await getRun(pair.head);
+				const detail = await getRun({ ref: pair.head, repo });
 				if (cancelled) return;
 				if (!detail.previous) {
 					oldest = { head: pair.head, label: detail.run.label };
@@ -106,7 +127,9 @@
 
 	// --- the comparison ----------------------------------------------------------
 
-	const key = $derived(baseParam && headParam ? `${baseParam}\n${headParam}\n${metric}` : null);
+	const key = $derived(
+		baseParam && headParam ? `${repo ?? ''}\n${baseParam}\n${headParam}\n${metric}` : null
+	);
 	let loaded = $state<{ key: string; data: CompareResponse } | null>(null);
 	let failure = $state<{ key: string; error: unknown } | null>(null);
 	let attempt = $state(0);
@@ -121,7 +144,10 @@
 		retryKey = null;
 		const ac = new AbortController();
 		const m = metric;
-		getCompare({ base: baseParam, head: headParam, metric: m }, { signal: ac.signal, fresh }).then(
+		getCompare(
+			{ repo, base: baseParam, head: headParam, metric: m },
+			{ signal: ac.signal, fresh }
+		).then(
 			(data) => (loaded = { key: k, data }),
 			(error) => {
 				if (ac.signal.aborted) return;
@@ -155,6 +181,11 @@
 	const baseRef = $derived(current && data ? data.base.ref : baseParam);
 	const headRef = $derived(current && data ? data.head.ref : headParam);
 	const sameRun = $derived(data !== null && data.base.id === data.head.id);
+
+	// A link without repo in a store of several repositories gets the one of its runs.
+	$effect(() => {
+		if (several && !repo && current && data) setParams({ repo: data.head.repo }, { replace: true });
+	});
 
 	// --- metric tabs ---------------------------------------------------------------
 
@@ -201,7 +232,7 @@
 			if (navigations === at) pickError = { side, message };
 		};
 		try {
-			const detail = await getRun(ref);
+			const detail = await getRun({ ref, repo });
 			if (detail.run.benchmarks === 0 || !['ok', 'partial'].includes(detail.run.status)) {
 				fail(`${detail.run.label} has no results (${detail.run.status})`);
 				return;
@@ -230,7 +261,7 @@
 	const benchstatTexts = new Map<string, Promise<string>>();
 
 	function benchstatText(): Promise<string> {
-		const url = benchstatUrl(baseRef, headRef);
+		const url = benchstatUrl({ repo, base: baseRef, head: headRef });
 		let text = benchstatTexts.get(url);
 		if (!text) {
 			text = track(
@@ -318,7 +349,7 @@
 			<div class="top">
 				<a
 					class="m tname"
-					href={benchmarkUrl(d.head.ref, t.pkg, t.row.name)}
+					href={benchmarkUrl(d.head, t.pkg, t.row.name)}
 					title="{t.pkg} {t.row.name}"
 				>
 					{t.row.name.replace(/^Benchmark/, '')}
@@ -355,6 +386,20 @@
 <Tabs label="Metric" param="metric" active={metric} tabs={metricTabs} />
 
 <div class="toolbar">
+	{#if several}
+		<span class="lbl">Repository</span>
+		<Select
+			items={page.data.repositories}
+			key={(r) => r.slug}
+			value={repo}
+			onselect={(r) => setParams({ repo: r.slug, base: null, head: null })}
+			label="Repository"
+			width={320}
+		>
+			{#snippet button()}<span class:m={repo}>{repo ?? 'Choose a repository'}</span>{/snippet}
+			{#snippet row(r)}<span class="m">{r.slug}</span>{/snippet}
+		</Select>
+	{/if}
 	<span class="lbl">Base</span>
 	<RunPicker
 		label="Base"
@@ -407,19 +452,25 @@
 	{#if data && !oldestLabel && !sameRun}
 		<span class="alpha">alpha {data.alpha} · Mann-Whitney U</span>
 		<CopyButton text={benchstatText}>Copy benchstat text</CopyButton>
-		<a class="btn" href={compareCsvUrl(baseRef, headRef, data.metric)} download>Download CSV</a>
+		<a
+			class="btn"
+			href={compareCsvUrl({ repo, base: baseRef, head: headRef, metric: data.metric })}
+			download
+		>
+			Download CSV
+		</a>
 	{/if}
 </div>
 
 {#if error}
 	<!-- An unknown run or one without results does not come back on Try again. -->
-	{#if error instanceof ApiError && error.status === 404}
+	{#if error instanceof ApiError && (error.status === 404 || error.status === 400)}
 		<ErrorState {error} what="this comparison" />
 		<p class="foot back">
 			{#if pickerRuns.some((r) => r.ref === headParam || r.id === headParam)}
 				<a href={withParams(page.url, { base: null })}>Compare with the previous run</a>
 			{:else}
-				<a href={compareUrl({})}>Compare the newest release with the one before it</a>
+				<a href={compareUrl({ repo })}>Compare the newest release with the one before it</a>
 			{/if}
 		</p>
 	{:else}
@@ -437,11 +488,16 @@
 	<ErrorState error={runsError} what="the list of runs" />
 {:else if defaultsError}
 	<ErrorState error={defaultsError} what="the run to compare with" />
-	<p class="foot back"><a href={releasesUrl()}>Pick runs from the list of releases</a></p>
+	<p class="foot back">
+		<a href={releasesUrl({ repo: repo ? [repo] : undefined })}>
+			Pick runs from the list of releases
+		</a>
+	</p>
 {:else if noRelease && !key}
-	<EmptyState title="No release has results yet">
-		Compare needs two runs with results. Pick any run from the
-		<a href={releasesUrl()}>list of runs</a>.
+	<EmptyState title={repo ? `No release of ${repo} has results yet` : 'No release has results yet'}>
+		Compare needs two runs with results.{#if several}{' '}Choose another repository above, or pick{:else}
+			Pick{/if} any run from the
+		<a href={releasesUrl({ repo: repo ? [repo] : undefined })}>list of runs</a>.
 	</EmptyState>
 {:else if oldestLabel}
 	<EmptyState title="{oldestLabel} is the oldest run">Choose a base to compare it with.</EmptyState>
@@ -451,7 +507,7 @@
 	{@const before = runs?.runs.find((r) => r.id === data.head.id)?.previous ?? null}
 	<EmptyState title="Comparing {data.head.label} with itself">
 		Base and head are the same run. Pick another run as base or head{#if before}, or
-			<a href={compareUrl({ base: before.ref, head: data.head.ref })}>
+			<a href={compareUrl({ repo: data.head.repo, base: before.ref, head: data.head.ref })}>
 				compare {data.head.label} with the run before it
 			</a>{/if}.
 	</EmptyState>
@@ -530,7 +586,7 @@
 							{@const [b, h] = scaledPair(row.base.median, row.head.median, d.metric)}
 							<tr>
 								<td class="l">
-									<a href={benchmarkUrl(d.head.ref, p.pkg, row.name)}>
+									<a href={benchmarkUrl(d.head, p.pkg, row.name)}>
 										{name.parent}<span class="muted">{name.sub}</span>
 									</a>
 								</td>
@@ -548,7 +604,7 @@
 									{#if row.test?.url}<a href={row.test.url}>
 											test
 										</a>{/if}{#if row.test?.url && row.profiles.length > 0}{' · '}{/if}{#if row.profiles.length > 0}<a
-											href={benchmarkUrl(d.head.ref, p.pkg, row.name, {
+											href={benchmarkUrl(d.head, p.pkg, row.name, {
 												tab: 'profile',
 												view: 'diff',
 												base: d.base.ref
@@ -598,7 +654,7 @@
 					{#each only.refs as entry (entry)}
 						{@const b = splitOnly(entry)}
 						<li>
-							<a class="m" href={benchmarkUrl(only.run.ref, b.pkg, b.name)}>
+							<a class="m" href={benchmarkUrl(only.run, b.pkg, b.name)}>
 								<span class="muted">{b.pkg}</span>
 								{b.name.replace(/^Benchmark/, '')}
 							</a>
