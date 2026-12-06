@@ -84,6 +84,8 @@ Give a person these site pages; they show what the API returns. Add `repo={slug}
 | Benchmark | `/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkFilter/probe?repo=lynxbase/lynxdb` | `tab` = overview, profile, output; `type`; `view` = flame, top, source, diff; `base` |
 | Compare | `/compare?repo=OrlovEvgeny/go-mcache&base=1.0.3&head=1.0.4` | `metric`; `show` = all, changed, faster, slower |
 | Search | `/search?q=cellmaycontain&repo=lynxbase/lynxdb` | `scope`, `in` |
+| Systems | `/systems/jsonbench` | `scale`, `machine`, `version` as for `/api/v1/suites/jsonbench` |
+| Query | `/systems/jsonbench/q2?scale=1000m&lang=lynxdb,clickhouse` | `scale`, `machine`; `lang` = the systems whose query texts show, two at most |
 
 The CPU profile of a benchmark as a flame graph: `/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkFilter/probe?repo=lynxbase/lynxdb&tab=profile`. A benchmark of the module's root package (`pkg` `.`) has no package segment: `/r/1.0.4/b/BenchmarkCacheSet?repo=OrlovEvgeny/go-mcache`.
 

@@ -119,6 +119,14 @@ func apiRequest(p string) (string, error) {
 		return Prefix + "/runs?" + u.RawQuery, nil
 	case u.Path == "/compare", u.Path == "/search":
 		return Prefix + u.Path + "?" + u.RawQuery, nil
+	case strings.HasPrefix(u.Path, "/systems/"):
+		// lang only picks the query texts the page shows.
+		q.Del("lang")
+		suite, query, isQuery := strings.Cut(strings.TrimPrefix(u.Path, "/systems/"), "/")
+		if isQuery {
+			return Prefix + "/suites/" + suite + "/queries/" + query + "?" + q.Encode(), nil
+		}
+		return Prefix + "/suites/" + suite + "?" + q.Encode(), nil
 	case strings.HasPrefix(u.Path, "/r/"):
 		ref, rest, isBenchmark := strings.Cut(strings.TrimPrefix(u.Path, "/r/"), "/b/")
 		if !isBenchmark {
