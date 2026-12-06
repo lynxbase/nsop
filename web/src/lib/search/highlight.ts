@@ -39,8 +39,8 @@ export function segments(text: string, ranges: readonly MatchRange[]): Segment[]
 /**
  * The ranges of text that a query's words and re: filters match, as the
  * systems search matches them: every occurrence of a word, ignoring case, and
- * the first match of each regular expression. An invalid expression matches
- * nothing.
+ * the first match of each regular expression, which minds case. An invalid
+ * expression matches nothing.
  */
 export function wordRanges(
 	text: string,
@@ -59,7 +59,7 @@ export function wordRanges(
 		if (f.key !== 're') continue;
 		let re: RegExp;
 		try {
-			re = new RegExp(f.value, 'i');
+			re = new RegExp(f.value);
 		} catch {
 			continue;
 		}
