@@ -2,6 +2,33 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.2.0 (2026-12-06)
+
+### Backward Incompatible Change
+
+- Record the branch that --ref names as the branch of a run ([a395f43](https://github.com/lynxbase/nsop/commit/a395f4301d4c31a37b723e514ecf1e762a2e61f7))
+
+### New Feature
+
+- Serve the download paths of nsop.lynxdb.org with a worker ([bce6684](https://github.com/lynxbase/nsop/commit/bce668415d82321a930a66c4c85ebf0ddedb7639))
+
+### Performance Improvement
+
+- Read the stored suite results once per import ([02866c5](https://github.com/lynxbase/nsop/commit/02866c55898005f1e9de80d5d502a506658dea40))
+
+### Bug Fix
+
+- Say no version in the slot-taken message of a result without one ([9abd224](https://github.com/lynxbase/nsop/commit/9abd224b797cbe706b91d5be949f41164a8ddfd2))
+- Show the declared language and source of a system without results ([51ac652](https://github.com/lynxbase/nsop/commit/51ac652e53a9bcad73ab64899900c4374da57249))
+- Link own query texts to where the suite's scripts are ([67cdcc2](https://github.com/lynxbase/nsop/commit/67cdcc21167f713ca34402c6763cb121482aeeb1))
+- Import another repository's result as one of the given revision ([977f558](https://github.com/lynxbase/nsop/commit/977f5586c4d39ac88b7564c0ee0e94ed40252080))
+
+### Documentation
+
+- Record the 0.1.0 changelog ([8763340](https://github.com/lynxbase/nsop/commit/876334036b8b45881f656d151f33b75fb2aa04b8))
+- Describe the worker of the download site ([23ab324](https://github.com/lynxbase/nsop/commit/23ab324e355a3136d715c60fd2a7cd106fa08112))
+- Describe running a suite kept in another repository ([213ae50](https://github.com/lynxbase/nsop/commit/213ae50271ae18402b7bb846b3e59c0f1a1aea4a))
+
 ## 0.1.0 (2026-12-06)
 
 ### New Feature
