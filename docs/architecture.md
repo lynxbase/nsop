@@ -337,8 +337,8 @@ URL.
 | `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
 | `/compare` | Compare | `repo`, `base`, `head`, `metric`, `show` = all, changed, faster, slower |
 | `/systems` | Systems of the first repository with suite results, its first suite | `repo` |
-| `/systems/{suite}` | Systems | `repo` when more than one repository has suite results; `scale`, `machine` (a machine key), `systems`, `types`, `version`, `second` as for `GET /api/v1/suites/{suite}`; `metric` = combined, cold, hot, load, storage |
-| `/systems/{suite}/{query}` | Query | `repo` as for Systems; `scale`, `machine`; `lang` = the systems whose query texts show, two at most |
+| `/systems/{suite}` | Systems | `repo`; `scale`, `machine` (a machine key), `systems`, `types`, `version`, `second` as for `GET /api/v1/suites/{suite}`; `metric` = combined, cold, hot, load, storage |
+| `/systems/{suite}/{query}` | Query | `repo`; `scale`, `machine`; `lang` = the systems whose query texts show, two at most |
 | `/search` | Full search results | `q`, `scope`, `in`, `repo` |
 
 In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
@@ -347,7 +347,7 @@ path segment that begins with `Benchmark`:
 is percent-encoded. A benchmark of the module's root package `.` has no package
 segment: `/r/1.0.4/b/BenchmarkCacheGet`.
 
-A link to a run-scoped page carries `repo=<slug>` only when the store holds
+A link to a run-scoped or suite page carries `repo=<slug>` only when the store holds
 more than one repository, so the URLs of a store with one repository have no
 `repo`. The Releases page carries `repo=a,b` only when the reader chose
 repositories; without it the page shows what `GET /runs` returns by default.

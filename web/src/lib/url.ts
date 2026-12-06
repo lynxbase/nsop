@@ -192,13 +192,6 @@ export function compareUrl(p: {
 	return withQuery('/compare', { repo: repoParam(repo), ...rest });
 }
 
-let severalSuiteRepositories = false;
-
-/** Sets how many repositories have suite results: the Systems and Query URLs carry repo only with more than one. */
-export function setSuiteRepositoryCount(n: number) {
-	severalSuiteRepositories = n > 1;
-}
-
 /**
  * Systems: one suite, or the default suite without one. Parameters: repo,
  * scale, machine, systems, types, metric, version, second.
@@ -212,8 +205,8 @@ export function queryUrl(suite: string, query: string, p: ParamUpdates = {}): st
 	return withQuery(`/systems/${encodeSegment(suite)}/${encodeSegment(query)}`, suiteParams(p));
 }
 
-function suiteParams(p: ParamUpdates): ParamUpdates {
-	return { ...p, repo: severalSuiteRepositories ? p.repo : undefined };
+function suiteParams({ repo, ...rest }: ParamUpdates): ParamUpdates {
+	return { repo: repoParam(typeof repo === 'string' ? repo : undefined), ...rest };
 }
 
 /** Full search results. Parameters: q, scope, in, repo (one repository to search in). */

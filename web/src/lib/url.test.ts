@@ -10,7 +10,6 @@ import {
 	searchUrl,
 	sectionOf,
 	setRepositoryCount,
-	setSuiteRepositoryCount,
 	systemsUrl,
 	withParams
 } from './url';
@@ -93,14 +92,14 @@ describe('repository of a link', () => {
 });
 
 describe('Systems and Query routes', () => {
-	afterEach(() => {
-		setRepositoryCount(1);
-		setSuiteRepositoryCount(1);
-	});
+	afterEach(() => setRepositoryCount(1));
 
-	it('carry the API filter names, and repo only when several repositories have suites', () => {
+	it('carry the API filter names, and repo as every other page does', () => {
+		setRepositoryCount(1);
+		expect(
+			queryUrl('jsonbench', 'q2', { repo: 'lynxbase/lynxdb', lang: ['lynxdb', 'clickhouse'] })
+		).toBe('/systems/jsonbench/q2?lang=lynxdb%2Cclickhouse');
 		setRepositoryCount(3);
-		setSuiteRepositoryCount(1);
 		expect(
 			systemsUrl('jsonbench', {
 				repo: 'lynxbase/lynxdb',
@@ -109,13 +108,11 @@ describe('Systems and Query routes', () => {
 				systems: ['lynxdb', 'clickhouse'],
 				types: []
 			})
-		).toBe('/systems/jsonbench?version=26.12.2.9&machine=m6i.8xlarge&systems=lynxdb%2Cclickhouse');
-		expect(
-			queryUrl('jsonbench', 'q2', { repo: 'lynxbase/lynxdb', lang: ['lynxdb', 'clickhouse'] })
-		).toBe('/systems/jsonbench/q2?lang=lynxdb%2Cclickhouse');
-		setSuiteRepositoryCount(2);
-		expect(systemsUrl('jsonbench', { repo: 'lynxbase/lynxdb', scale: '1m' })).toBe(
-			'/systems/jsonbench?repo=lynxbase%2Flynxdb&scale=1m'
+		).toBe(
+			'/systems/jsonbench?repo=lynxbase%2Flynxdb&version=26.12.2.9&machine=m6i.8xlarge&systems=lynxdb%2Cclickhouse'
+		);
+		expect(queryUrl('jsonbench', 'q2', { repo: 'lynxbase/lynxdb', scale: '1m' })).toBe(
+			'/systems/jsonbench/q2?repo=lynxbase%2Flynxdb&scale=1m'
 		);
 		expect(systemsUrl()).toBe('/systems');
 	});
