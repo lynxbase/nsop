@@ -2,7 +2,7 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
-## Unreleased
+## 0.1.0 (2026-12-06)
 
 ### New Feature
 
@@ -127,10 +127,16 @@ Every release of nsop, newest first. RELEASING.md says what a version promises.
 - Offer the sample types of a query profile ([223d9dd](https://github.com/lynxbase/nsop/commit/223d9dd258f434ef9999c53e1ac9f69578c5a60d))
 - Open a query at the own version the Systems screen shows ([090f13b](https://github.com/lynxbase/nsop/commit/090f13bf10bb7ce28f27ae817d0a81191850ef1c))
 - Link the scripts of a result nsop ran to its suite directory ([fb86205](https://github.com/lynxbase/nsop/commit/fb86205a2843a6f07b01026d77bfd6c86c00f954))
+- Add an installer that verifies and installs a release archive ([3167717](https://github.com/lynxbase/nsop/commit/3167717625a9793ddf88148a71bc7932c8e68f2c))
+- Build the download site from the published releases ([a714e06](https://github.com/lynxbase/nsop/commit/a714e06cd1f13f07baebefbf8f1b40f56f76ec1c))
+- Upload the download site to the R2 bucket on a release ([28c3ffa](https://github.com/lynxbase/nsop/commit/28c3ffa6be8a00d3cf813ce9a64970a8dfcceaaa))
 
 ### Performance Improvement
 
 - Keep small files of an object store in memory ([a5833c5](https://github.com/lynxbase/nsop/commit/a5833c5da769cb8e158cacb2ea0e0ed2592fcdbe))
+- Serve only the newest 100 runs of the store ([fb244a2](https://github.com/lynxbase/nsop/commit/fb244a2ee9ead162ce415c31e7273a9d844da161))
+- Keep at most 256 comparisons of runs in memory ([fe20d92](https://github.com/lynxbase/nsop/commit/fe20d92f37c5e390e01902ec438211267656bb86))
+- Keep at most 16 search corpora in memory ([8d31140](https://github.com/lynxbase/nsop/commit/8d3114047b7a6c185746f21bf965aa2d5e06165d))
 
 ### Bug Fix
 
@@ -350,6 +356,12 @@ Every release of nsop, newest first. RELEASING.md says what a version promises.
 - List version and type of the Query page in llms.txt ([673d31e](https://github.com/lynxbase/nsop/commit/673d31e2a949ec2e70a30000779f7a1a3a7e542c))
 - Describe suites as they are without the order of the work ([f775c17](https://github.com/lynxbase/nsop/commit/f775c1723302eced6f992ed5eb9f7613f2d09349))
 - Name the processes a stopped harness can leave running ([c4d6b8a](https://github.com/lynxbase/nsop/commit/c4d6b8a1d01c882d0316157bd311cc7bcedaeb75))
+- Regenerate the changelog ([2261c7a](https://github.com/lynxbase/nsop/commit/2261c7acd756eac4e6590e6c1bf273cfb72584aa))
+- Describe the installer and the download site ([0272b4d](https://github.com/lynxbase/nsop/commit/0272b4d465c67ff570a79c08c353e2e29a78aeed))
+- Cut the README to a quick start and move the guides to docs ([7fd3f42](https://github.com/lynxbase/nsop/commit/7fd3f4284ef1bbc62601be7374bdcf7506f46feb))
+- Tell agents in llms.txt how to install the nsop command ([1a4ab4f](https://github.com/lynxbase/nsop/commit/1a4ab4f75e995e8e28acae8644cc28f055055dbb))
+- Say that the download site workflow starts from a tag ([5bb543e](https://github.com/lynxbase/nsop/commit/5bb543e013dd79085c221161f9678fe594901d5f))
+- Describe the newest 100 runs the server serves and its memory ([9c011e9](https://github.com/lynxbase/nsop/commit/9c011e93e4f4ee7a22c35978b769c51aa5e98b6e))
 
 ### Testing
 
@@ -364,6 +376,7 @@ Every release of nsop, newest first. RELEASING.md says what a version promises.
 - Check the openapi.yaml path that llms.txt names ([cf0fe86](https://github.com/lynxbase/nsop/commit/cf0fe868c73adb577fa530dab099e7535713b1e4))
 - Read the nine-system suite results from testdata ([fbfd972](https://github.com/lynxbase/nsop/commit/fbfd9724f45624fb2384b7d82e638d45bfb093d7))
 - Serve suite result files and query profiles from a bucket ([da64bec](https://github.com/lynxbase/nsop/commit/da64bec06fd6fa8dfb1927766823f071f5f9c720))
+- Run the installer against a download site on the disk ([b1a8acf](https://github.com/lynxbase/nsop/commit/b1a8acfcbbf7638006e2c1e3847759b9431631e3))
 
 ### Build and Tooling
 
