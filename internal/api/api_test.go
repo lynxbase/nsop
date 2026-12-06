@@ -17,6 +17,7 @@ import (
 
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/importer"
+	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/store"
 )
 
@@ -58,6 +59,13 @@ const manifest = `{"schema":1,"benchmarks":[{"package":"pkg/a","name":"Benchmark
 // benchmark, a failed commit run, and the bundles of extra.
 func testServer(t *testing.T, extra ...map[string]string) *httptest.Server {
 	t.Helper()
+	return newTestServer(t, "", extra...)
+}
+
+// newTestServer is testServer with uploads that take uploadToken, off when
+// it is empty.
+func newTestServer(t *testing.T, uploadToken string, extra ...map[string]string) *httptest.Server {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +87,7 @@ func testServer(t *testing.T, extra ...map[string]string) *httptest.Server {
 	}, {
 		"run.json": runJSON("f1", "commit", "", strings.Repeat("3", 40), "", 3, "failed"),
 	}}
-	im := &importer.Importer{Store: st}
+	im := &importer.Importer{Store: st, Functions: profile.IndexFunctions}
 	for _, files := range append(bundles, extra...) {
 		dir := t.TempDir()
 		for name, content := range files {
@@ -100,7 +108,7 @@ func testServer(t *testing.T, extra ...map[string]string) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(cat, st, log, ""))
+	srv := httptest.NewServer(New(cat, st, log, uploadToken))
 	t.Cleanup(srv.Close)
 	return srv
 }
