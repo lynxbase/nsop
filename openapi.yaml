@@ -2968,7 +2968,8 @@ components:
       description: |
         Sample type to show. `cpu` reads the CPU profile; `alloc_space`,
         `alloc_objects` and `inuse_space` the heap profile; `mutex` the mutex
-        profile. `profiles` of a benchmark lists the types it has.
+        profile. `profiles` of a benchmark and `profileTypes` of a query's
+        insight list the types there are.
       schema:
         $ref: '#/components/schemas/ProfileType'
         default: cpu
@@ -5682,7 +5683,7 @@ components:
             type: number
     QueryInsight:
       type: object
-      required: [result, stages, explain, profile, pprof]
+      required: [result, stages, explain, profile, profileTypes, pprof]
       properties:
         result:
           type: string
@@ -5704,6 +5705,15 @@ components:
         profile:
           type: [string, 'null']
           description: Path of the profile view of the query (`getQueryProfile`), starting with /api/v1; null without a profile.
+        profileTypes:
+          type: array
+          description: |
+            The sample types the pprof file holds, the values `type` of
+            `profile` takes, in the order of `ProfileType`: `cpu`, the default,
+            first when the file has it. Empty without a profile and when the
+            file cannot be read; `profile` then says why.
+          items:
+            $ref: '#/components/schemas/ProfileType'
         pprof:
           type: [string, 'null']
           description: Path of the pprof file, starting with /api/v1; null without one.

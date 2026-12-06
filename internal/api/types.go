@@ -777,7 +777,10 @@ type QueryInsight struct {
 	Stages  []SuiteStage `json:"stages"`
 	Explain *string      `json:"explain"`
 	Profile *string      `json:"profile"`
-	Pprof   *string      `json:"pprof"`
+	// ProfileTypes are the sample types of the pprof file, as the type
+	// parameter of Profile names them.
+	ProfileTypes []string `json:"profileTypes"`
+	Pprof        *string  `json:"pprof"`
 }
 
 type SuiteStage struct {

@@ -328,10 +328,14 @@ func TestSearchQueries(t *testing.T) {
 
 func TestQueryProfile(t *testing.T) {
 	srv := suitesServer(t)
-	if p := at(t, getJSON(t, srv, "/suites/jsonbench/queries/q2"), "insight.profile"); p != nil {
-		t.Errorf("26.12.2.9 has a profile of q2: %v", p)
+	in := getJSON(t, srv, "/suites/jsonbench/queries/q2")
+	if p, types := at(t, in, "insight.profile"), at(t, in, "insight.profileTypes"); p != nil || fmt.Sprint(types) != "[]" {
+		t.Errorf("26.12.2.9 has a profile of q2: %v %v", p, types)
 	}
 	q := getJSON(t, srv, "/suites/jsonbench/queries/q2?version=26.12.1.106")
+	if types := at(t, q, "insight.profileTypes"); fmt.Sprint(types) != "[cpu]" {
+		t.Errorf("sample types of the q2 profile of 26.12.1.106: %v, want [cpu]", types)
+	}
 	p := strings.TrimPrefix(at(t, q, "insight.profile").(string), Prefix)
 	v := getJSON(t, srv, p)
 	if v["type"] != "cpu" || v["total"] != float64(40_000_000) || at(t, v, "functions.0.name") != "example.com/m/pkg/a.match" {

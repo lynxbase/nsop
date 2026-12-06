@@ -189,6 +189,9 @@ func (s *Server) suiteQuery(w http.ResponseWriter, r *http.Request) error {
 		resp.FastestCold = &SystemValue{System: row.Result.System.Key, Value: *row.Cold}
 	}
 	resp.Insight = insight(v.Shown, key)
+	if in := resp.Insight; in != nil && in.Profile != nil {
+		in.ProfileTypes = s.resultProfileTypes(v.Shown, key)
+	}
 	return writeJSON(w, r, resp)
 }
 
@@ -206,7 +209,7 @@ func insight(r *catalog.SuiteResult, key string) *QueryInsight {
 	if len(q.Stages) == 0 && q.Files == nil {
 		return nil
 	}
-	out := &QueryInsight{Result: r.ID, Stages: []SuiteStage{}}
+	out := &QueryInsight{Result: r.ID, Stages: []SuiteStage{}, ProfileTypes: []string{}}
 	for _, st := range q.Stages {
 		out.Stages = append(out.Stages, SuiteStage{Label: st.Label, Seconds: st.Seconds})
 	}
@@ -220,6 +223,33 @@ func insight(r *catalog.SuiteResult, key string) *QueryInsight {
 		}
 	}
 	return out
+}
+
+// resultProfileTypes lists the sample types of the pprof file of query key
+// of r in the order of profile.SampleTypes, so cpu, the default of the
+// type parameter, comes first when the file has it. A file that cannot be
+// read or parsed has none; the profile route reports why.
+func (s *Server) resultProfileTypes(r *catalog.SuiteResult, key string) []string {
+	types := []string{}
+	i := slices.IndexFunc(r.Queries, func(q suite.QueryResult) bool { return q.Key == key })
+	file := r.Queries[i].Files.Profile
+	p, err := s.cat.ResultProfile(r, file, resultModule(r))
+	if err != nil {
+		s.log.Warn("read profile", "result", r.ID, "file", file, "err", err)
+		return types
+	}
+	for _, t := range p.Types() {
+		types = append(types, string(t))
+	}
+	return types
+}
+
+// resultModule is the main module of r's repository, "" when unknown.
+func resultModule(r *catalog.SuiteResult) string {
+	if r.Run != nil {
+		return r.Run.Repo.Module
+	}
+	return ""
 }
 
 func (s *Server) suiteResultFile(w http.ResponseWriter, r *http.Request) error {
@@ -492,10 +522,7 @@ func (s *Server) queryProfile(w http.ResponseWriter, r *http.Request) error {
 	if files == nil || files.Profile == "" {
 		return notFound("query %s of result %s has no profile", key, id)
 	}
-	var module string
-	if res.Run != nil {
-		module = res.Run.Repo.Module
-	}
+	module := resultModule(res)
 	p, err := s.cat.ResultProfile(res, files.Profile, module)
 	if errors.Is(err, fs.ErrNotExist) {
 		return notFound("profile %s of result %s is missing", files.Profile, id)

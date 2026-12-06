@@ -1089,6 +1089,8 @@ export interface QueryInsight {
 	explain: string | null;
 	/** Path of the profile view of the query, starting with /api/v1; null without a profile. */
 	profile: string | null;
+	/** The sample types of the pprof file, the type values of profile; cpu, the default, first when there. Empty without a profile. */
+	profileTypes: ProfileType[];
 	/** Path of the pprof file, starting with /api/v1; null without one. */
 	pprof: string | null;
 }
