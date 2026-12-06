@@ -42,7 +42,15 @@
 	const current = $derived(runs.find((r) => r.ref === value) ?? null);
 	let typed = $state('');
 
+	/** Whether the runs are of several machines, which each row then names. */
+	const machines = $derived(new Set(runs.map((r) => r.machineKey)).size > 1);
+
 	function rowNote(run: RunRef | RunSummary): string {
+		const machine = machines ? run.machineKey : '';
+		return [statusNote(run), machine].filter((s) => s !== '').join(' · ');
+	}
+
+	function statusNote(run: RunRef | RunSummary): string {
 		if (run.status === 'partial' && 'benchmarksExpected' in run) {
 			return `partial: ${run.benchmarks} of ${run.benchmarksExpected}`;
 		}

@@ -47,6 +47,8 @@
 	const several = $derived(page.data.repositories.length > 1);
 	const baseParam = $derived(param.string(page.url, 'base'));
 	const headParam = $derived(param.string(page.url, 'head'));
+	/** The machine both refs resolve on; without it, the default machine first. */
+	const machine = $derived(param.string(page.url, 'machine') || null);
 	const metric = $derived(param.string(page.url, 'metric', 'sec/op'));
 	const show = $derived(param.oneOf(page.url, 'show', shows, 'changed'));
 
@@ -106,7 +108,7 @@
 			}
 			let base = pair.base;
 			if (!base) {
-				const detail = await getRun({ ref: pair.head, repo });
+				const detail = await getRun({ ref: pair.head, repo, onMachine: machine });
 				if (cancelled) return;
 				if (!detail.previous) {
 					oldest = { head: pair.head, label: detail.run.label };
@@ -127,7 +129,9 @@
 	// --- the comparison ----------------------------------------------------------
 
 	const key = $derived(
-		baseParam && headParam ? `${repo ?? ''}\n${baseParam}\n${headParam}\n${metric}` : null
+		baseParam && headParam
+			? `${repo ?? ''}\n${baseParam}\n${headParam}\n${metric}\n${machine ?? ''}`
+			: null
 	);
 	let loaded = $state<{ key: string; data: CompareResponse } | null>(null);
 	let failure = $state<{ key: string; error: unknown } | null>(null);
@@ -144,7 +148,7 @@
 		const ac = new AbortController();
 		const m = metric;
 		getCompare(
-			{ repo, base: baseParam, head: headParam, metric: m },
+			{ repo, base: baseParam, head: headParam, metric: m, machine },
 			{ signal: ac.signal, fresh }
 		).then(
 			(data) => (loaded = { key: k, data }),
@@ -180,6 +184,13 @@
 	const baseRef = $derived(current && data ? data.base.ref : baseParam);
 	const headRef = $derived(current && data ? data.head.ref : headParam);
 	const sameRun = $derived(data !== null && data.base.id === data.head.id);
+	/**
+	 * Base and head ran on two machines: their differences are the machines',
+	 * so no change is coloured as better or worse.
+	 */
+	const twoMachines = $derived(data !== null && data.base.machineKey !== data.head.machineKey);
+	/** A run's name in the title, with its machine when the two differ. */
+	const named = (r: RunRef) => (twoMachines ? `${r.label} on ${r.machineKey}` : r.label);
 
 	// A link without repo in a store of several repositories gets the one of its runs.
 	$effect(() => {
@@ -325,7 +336,7 @@
 	const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 	function geomeanTone(pct: number, higherIsBetter: boolean): 'good' | 'bad' | 'neutral' {
-		if (Math.abs(pct) < 0.05) return 'neutral';
+		if (twoMachines || Math.abs(pct) < 0.05) return 'neutral';
 		return pct > 0 === higherIsBetter ? 'good' : 'bad';
 	}
 
@@ -359,7 +370,7 @@
 					{t.row.name.replace(/^Benchmark/, '')}
 				</a>
 				<span class="m muted">{b} → {h}</span>
-				<DeltaChip delta={t.row.delta} higherIsBetter={d.higherIsBetter} />
+				<DeltaChip delta={t.row.delta} higherIsBetter={d.higherIsBetter} neutral={twoMachines} />
 			</div>
 		{:else}
 			<div class="top muted">None</div>
@@ -370,7 +381,7 @@
 <TitleRow
 	kind="Compare"
 	subject={current && data
-		? `${data.base.label} → ${data.head.label}`
+		? `${named(data.base)} → ${named(data.head)}`
 		: baseParam && headParam
 			? `${baseParam} → ${headParam}`
 			: undefined}
@@ -522,6 +533,12 @@
 	</EmptyState>
 {:else}
 	{@const d = data}
+	{#if twoMachines}
+		<p class="foot">
+			Base ran on {d.base.machineKey} and head on {d.head.machineKey}: the differences are those of
+			the two machines, not of the code, so none is coloured as better or worse.
+		</p>
+	{/if}
 	<div class="summary">
 		<GeomeanBars
 			metric={d.metric}
@@ -530,7 +547,7 @@
 			packages={view.packages.map((p) => ({
 				pkg: p.pkg,
 				geomeanPct: p.geomeanPct,
-				changed: p.better + p.worse > 0
+				changed: !twoMachines && p.better + p.worse > 0
 			}))}
 			onpick={(pkg) => goToPackage(view.packages.find((p) => p.pkg === pkg)!)}
 		/>
@@ -559,9 +576,9 @@
 			<thead>
 				<tr>
 					<th class="l" style="width: 30%">Benchmark</th>
-					<th>{d.base.label}<br /><span class="unit">{d.metric}</span></th>
+					<th>{named(d.base)}<br /><span class="unit">{d.metric}</span></th>
 					<th>±</th>
-					<th>{d.head.label}<br /><span class="unit">{d.metric}</span></th>
+					<th>{named(d.head)}<br /><span class="unit">{d.metric}</span></th>
 					<th>±</th>
 					<th>vs base</th>
 					<th>p</th>
@@ -602,11 +619,20 @@
 								</td>
 								<td>{b}</td>
 								{@render ci(row.base)}
-								<td class:better={r.verdict === 'better'} class:worse={r.verdict === 'worse'}>
+								<td
+									class:better={!twoMachines && r.verdict === 'better'}
+									class:worse={!twoMachines && r.verdict === 'worse'}
+								>
 									{h}
 								</td>
 								{@render ci(row.head)}
-								<td><DeltaChip delta={row.delta} higherIsBetter={d.higherIsBetter} /></td>
+								<td>
+									<DeltaChip
+										delta={row.delta}
+										higherIsBetter={d.higherIsBetter}
+										neutral={twoMachines}
+									/>
+								</td>
 								<td class="muted">{row.p.toFixed(3)}</td>
 								<td class="muted">{sampleCount(row)}</td>
 								<td class="l"><SampleStrip base={row.base.values} head={row.head.values} /></td>
@@ -647,8 +673,12 @@
 		</table>
 	</div>
 	<div class="foot">
-		~ means no significant difference at p &lt; {d.alpha}. Highlighted cells: red, {words.worse} than
-		base; green, {words.better} than base.
+		{#if twoMachines}
+			~ means no significant difference at p &lt; {d.alpha}.
+		{:else}
+			~ means no significant difference at p &lt; {d.alpha}. Highlighted cells: red, {words.worse} than
+			base; green, {words.better} than base.
+		{/if}
 	</div>
 {/if}
 
