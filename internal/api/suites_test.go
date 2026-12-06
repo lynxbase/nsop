@@ -217,7 +217,7 @@ func TestRunSuiteFigures(t *testing.T) {
 	srv := suitesServer(t)
 	figure := func(v any) string {
 		f := v.(map[string]any)
-		out := fmt.Sprintf("%v %v", f["scale"], f["state"])
+		out := fmt.Sprintf("%v %v %v", f["title"], f["scale"], f["state"])
 		if f["score"] != nil {
 			out += fmt.Sprintf(" ×%.2f %v of %v", f["score"], f["place"], f["of"])
 		}
@@ -235,10 +235,10 @@ func TestRunSuiteFigures(t *testing.T) {
 		got[r.(map[string]any)["id"].(string)] = figure(at(t, r, "suites.0"))
 	}
 	want := map[string]string{
-		"l3": "1000m ok ×1.80 2 of 3 on m6i.8xlarge",
-		"c1": "1000m other-environment on m6i.8xlarge",
-		"l2": "1000m ok ×1.80 2 of 3 on m6i.8xlarge",
-		"l1": "1000m not-run",
+		"l3": "JSONBench 1000m ok ×1.80 2 of 3 on m6i.8xlarge",
+		"c1": "JSONBench 1000m other-environment on m6i.8xlarge",
+		"l2": "JSONBench 1000m ok ×1.80 2 of 3 on m6i.8xlarge",
+		"l1": "JSONBench 1000m not-run",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("figures %v, want %v", got, want)

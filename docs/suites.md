@@ -1149,6 +1149,8 @@ export interface RunDetail {
 
 export interface SuiteFigure {
 	suite: string;
+	/** The suite's title: "JSONBench". */
+	title: string;
 	scale: string;
 	state: 'ok' | 'partial' | 'failed' | 'other-environment' | 'not-run';
 	/** Combined score, place and results compared of an ok or partial result; null otherwise. */

@@ -5162,10 +5162,14 @@ components:
         Of the results of the run's revision at the scale, the one that counts
         among those in the run's environment is shown; when none is, the one
         that counts among those in other environments.
-      required: [suite, scale, state, score, place, of, result, machine, failure]
+      required: [suite, title, scale, state, score, place, of, result, machine, failure]
       properties:
         suite:
           type: string
+        title:
+          type: string
+          description: The suite's title, as `SuiteInfo` gives it.
+          examples: [JSONBench]
         scale:
           type: string
         state:

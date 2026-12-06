@@ -455,7 +455,7 @@ func queryText(st *catalog.Suite, r *catalog.SuiteResult, t suite.Text) QueryTex
 func suiteFigures(rss []catalog.RunSuite) []SuiteFigure {
 	var out []SuiteFigure
 	for _, rs := range rss {
-		f := SuiteFigure{Suite: rs.Suite.Key, Scale: rs.Scale, State: rs.State()}
+		f := SuiteFigure{Suite: rs.Suite.Key, Title: rs.Suite.Title, Scale: rs.Scale, State: rs.State()}
 		if r := rs.Result; r != nil {
 			f.Result = &r.ID
 			m := suiteMachine(r.Machine)

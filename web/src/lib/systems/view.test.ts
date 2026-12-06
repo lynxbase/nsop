@@ -8,6 +8,7 @@ const column = { repo: 'lynxbase/lynxdb', suite: 'jsonbench', scale: '1000m' };
 function figure(f: Partial<SuiteFigure>): SuiteFigure {
 	return {
 		suite: 'jsonbench',
+		title: 'JSONBench',
 		scale: '1000m',
 		state: 'not-run',
 		score: null,

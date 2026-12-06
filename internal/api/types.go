@@ -76,6 +76,7 @@ type SuiteColumn struct {
 // (docs/suites.md, "Releases").
 type SuiteFigure struct {
 	Suite string `json:"suite"`
+	Title string `json:"title"`
 	Scale string `json:"scale"`
 	// State is ok, partial or failed for a result that matches the run,
 	// other-environment when only results of the run's revision in other
