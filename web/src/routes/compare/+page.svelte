@@ -28,7 +28,16 @@
 	import SampleStrip from '#lib/compare/SampleStrip.svelte';
 	import { formatDelta, formatInterval, pkgLabel } from '#lib/format.ts';
 	import { track } from '#lib/loading.svelte.ts';
-	import { benchmarkUrl, compareUrl, param, releasesUrl, setParams, withParams } from '#lib/url.ts';
+	import { environmentName } from '#lib/release/machine.ts';
+	import {
+		benchmarkUrl,
+		canonicalAddress,
+		compareUrl,
+		param,
+		releasesUrl,
+		setParams,
+		withParams
+	} from '#lib/url.ts';
 	import Chevron from '#lib/ui/Chevron.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -47,8 +56,6 @@
 	const several = $derived(page.data.repositories.length > 1);
 	const baseParam = $derived(param.string(page.url, 'base'));
 	const headParam = $derived(param.string(page.url, 'head'));
-	/** The machine both refs resolve on; without it, the default machine first. */
-	const machine = $derived(param.string(page.url, 'machine') || null);
 	const metric = $derived(param.string(page.url, 'metric', 'sec/op'));
 	const show = $derived(param.oneOf(page.url, 'show', shows, 'changed'));
 
@@ -108,7 +115,7 @@
 			}
 			let base = pair.base;
 			if (!base) {
-				const detail = await getRun({ ref: pair.head, repo, onMachine: machine });
+				const detail = await getRun({ ref: pair.head, repo });
 				if (cancelled) return;
 				if (!detail.previous) {
 					oldest = { head: pair.head, label: detail.run.label };
@@ -117,7 +124,7 @@
 					}
 					return;
 				}
-				base = detail.previous.ref;
+				base = detail.previous.address;
 			}
 			await goto(withParams(page.url, { base, head: pair.head }), { replace: true, reset: false });
 		})().catch((e) => {
@@ -129,9 +136,7 @@
 	// --- the comparison ----------------------------------------------------------
 
 	const key = $derived(
-		baseParam && headParam
-			? `${repo ?? ''}\n${baseParam}\n${headParam}\n${metric}\n${machine ?? ''}`
-			: null
+		baseParam && headParam ? `${repo ?? ''}\n${baseParam}\n${headParam}\n${metric}` : null
 	);
 	let loaded = $state<{ key: string; data: CompareResponse } | null>(null);
 	let failure = $state<{ key: string; error: unknown } | null>(null);
@@ -148,7 +153,7 @@
 		const ac = new AbortController();
 		const m = metric;
 		getCompare(
-			{ repo, base: baseParam, head: headParam, metric: m, machine },
+			{ repo, base: baseParam, head: headParam, metric: m },
 			{ signal: ac.signal, fresh }
 		).then(
 			(data) => (loaded = { key: k, data }),
@@ -181,20 +186,37 @@
 	const words = $derived(
 		data ? directionWords(data.metric, data.higherIsBetter) : { better: 'faster', worse: 'slower' }
 	);
-	const baseRef = $derived(current && data ? data.base.ref : baseParam);
-	const headRef = $derived(current && data ? data.head.ref : headParam);
+	const baseRef = $derived(current && data ? data.base.address : baseParam);
+	const headRef = $derived(current && data ? data.head.address : headParam);
 	const sameRun = $derived(data !== null && data.base.id === data.head.id);
 	/**
-	 * Base and head ran on two machines: their differences are the machines',
-	 * so no change is coloured as better or worse.
+	 * Base and head ran in two environments: their differences are the
+	 * machines', so no change is coloured as better or worse.
 	 */
-	const twoMachines = $derived(data !== null && data.base.machineKey !== data.head.machineKey);
+	const twoMachines = $derived(
+		data !== null && data.base.environmentId !== data.head.environmentId
+	);
 	/** A run's name in the title, with its machine when the two differ. */
-	const named = (r: RunRef) => (twoMachines ? `${r.label} on ${r.machineKey}` : r.label);
+	const named = (r: RunRef) =>
+		twoMachines
+			? `${r.label} on ${environmentName(page.data.repositories, r.environmentId)}`
+			: r.label;
 
-	// A link without repo in a store of several repositories gets the one of its runs.
+	// A link whose base or head lacks its run's environment gets it, and one
+	// without repo in a store of several repositories the one of its runs.
 	$effect(() => {
-		if (several && !repo && current && data) setParams({ repo: data.head.repo }, { replace: true });
+		if (!current || !data) return;
+		const base = canonicalAddress(baseParam, data.base);
+		const head = canonicalAddress(headParam, data.head);
+		if (!base && !head && (repo || !several)) return;
+		void setParams(
+			{
+				base: base ?? baseParam,
+				head: head ?? headParam,
+				repo: several && !repo ? data.head.repo : repo
+			},
+			{ replace: true }
+		);
 	});
 
 	// --- metric tabs ---------------------------------------------------------------
@@ -236,7 +258,7 @@
 
 	async function pick(side: 'base' | 'head', ref: string, run: RunRef | null) {
 		pickError = null;
-		if (run) return setParams({ [side]: run.ref });
+		if (run) return setParams({ [side]: run.address });
 		const at = navigations;
 		const fail = (message: string) => {
 			if (navigations === at) pickError = { side, message };
@@ -247,7 +269,7 @@
 				fail(`${detail.run.label} has no results (${detail.run.status})`);
 				return;
 			}
-			await setParams({ [side]: detail.run.ref });
+			await setParams({ [side]: detail.run.address });
 		} catch (e) {
 			fail(
 				e instanceof ApiError && e.status === 404
@@ -259,8 +281,8 @@
 		}
 	}
 
-	function partialNote(ref: string): string | null {
-		const r = pickerRuns.find((r) => r.ref === ref);
+	function partialNote(address: string): string | null {
+		const r = pickerRuns.find((r) => r.address === address);
 		return r && r.status === 'partial'
 			? `partial: ${r.benchmarks} of ${r.benchmarksExpected}`
 			: null;
@@ -421,7 +443,7 @@
 		runs={pickerRuns}
 		value={baseRef}
 		placeholder="Choose a run"
-		other={headRef ? { ref: headRef, label: 'head' } : null}
+		other={headRef ? { address: headRef, label: 'head' } : null}
 		anyCommit
 		onselect={(ref, run) => pick('base', ref, run)}
 	/>
@@ -434,7 +456,7 @@
 		runs={pickerRuns}
 		value={headRef}
 		placeholder="Choose a run"
-		other={baseRef ? { ref: baseRef, label: 'base' } : null}
+		other={baseRef ? { address: baseRef, label: 'base' } : null}
 		anyCommit
 		onselect={(ref, run) => pick('head', ref, run)}
 	/>
@@ -482,7 +504,7 @@
 	{#if error instanceof ApiError && (error.status === 404 || error.status === 400)}
 		<ErrorState {error} what="this comparison" />
 		<p class="foot back">
-			{#if pickerRuns.some((r) => r.ref === headParam || r.id === headParam)}
+			{#if pickerRuns.some((r) => r.address === headParam || r.ref === headParam || r.id === headParam)}
 				<a href={withParams(page.url, { base: null })}>Compare with the previous run</a>
 			{:else}
 				<a href={compareUrl({ repo })}>Compare the newest release with the one before it</a>
@@ -522,7 +544,7 @@
 	{@const before = runs?.runs.find((r) => r.id === data.head.id)?.previous ?? null}
 	<EmptyState title="Comparing {data.head.label} with itself">
 		Base and head are the same run. Pick another run as base or head{#if before}, or
-			<a href={compareUrl({ repo: data.head.repo, base: before.ref, head: data.head.ref })}>
+			<a href={compareUrl({ repo: data.head.repo, base: before.address, head: data.head.address })}>
 				compare {data.head.label} with the run before it
 			</a>{/if}.
 	</EmptyState>
@@ -640,7 +662,7 @@
 											href={benchmarkUrl(d.head, p.pkg, row.name, {
 												tab: 'profile',
 												view: 'diff',
-												base: d.base.ref
+												base: d.base.address
 											})}
 										>
 											profile diff
@@ -703,7 +725,9 @@
 	{/each}
 
 	<div id="commits" class="chead">
-		<h2>Commits in {d.base.ref}..{d.head.ref}</h2>
+		<h2>
+			Commits in {d.base.version ?? d.base.shortCommit}..{d.head.version ?? d.head.shortCommit}
+		</h2>
 		{#if d.rangeUrl}<a href={d.rangeUrl}>Compare on GitHub</a>{/if}
 	</div>
 	{#if d.commits === null}

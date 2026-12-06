@@ -92,8 +92,9 @@ export function setParams(updates: ParamUpdates, opts: { replace?: boolean } = {
 	return goto(withParams(page.url, updates), { replace: opts.replace ?? false, reset: false });
 }
 
+// An @ stays as it is, so that base=26.12.1.106@dc4942fac865 reads as written.
 function query(search: URLSearchParams): string {
-	const s = search.toString();
+	const s = search.toString().replace(/%40/g, '@');
 	return s ? '?' + s : '';
 }
 
@@ -115,10 +116,19 @@ export function setRepositoryCount(n: number) {
 	severalRepositories = n > 1;
 }
 
-/** A run as a link names it: its ref, and the slug of its repository when known. */
+/**
+ * A run as a link names it: its address ("26.12.2.9@dc4942fac865") when
+ * known, else a ref, and the slug of its repository when known.
+ */
 export interface RunLink {
 	ref: string;
+	address?: string;
 	repo?: string | null;
+}
+
+/** The path segment of a run: its address, else its ref. */
+export function runSegment(run: RunLink): string {
+	return encodeSegment(run.address ?? run.ref);
 }
 
 function repoParam(repo: string | null | undefined): string | undefined {
@@ -142,16 +152,16 @@ function encodePath(path: string): string {
 	return path.split('/').map(encodeSegment).join('/');
 }
 
-/** Releases, the start page. Parameters: repo (the repositories the reader chose), machine, q, show, sel. */
+/** Releases, the start page. Parameters: repo (the repositories the reader chose), q, show, sel. */
 export function releasesUrl(
-	p: { repo?: string[]; machine?: string; q?: string; show?: string; sel?: string[] } = {}
+	p: { repo?: string[]; q?: string; show?: string; sel?: string[] } = {}
 ): string {
 	return withQuery('/', { ...p, repo: severalRepositories ? p.repo : undefined });
 }
 
 /** Release: one run's micro benchmarks. Parameters: repo, tab, pkg, q, cols, closed. */
 export function releaseUrl(run: RunLink, p?: ParamUpdates): string {
-	return withQuery(`/r/${encodeSegment(run.ref)}`, { repo: repoParam(run.repo), ...p });
+	return withQuery(`/r/${runSegment(run)}`, { repo: repoParam(run.repo), ...p });
 }
 
 /**
@@ -161,7 +171,7 @@ export function releaseUrl(run: RunLink, p?: ParamUpdates): string {
  */
 export function benchmarkUrl(run: RunLink, pkg: string, name: string, p?: ParamUpdates): string {
 	const dir = pkg === '.' ? '' : `${encodePath(pkg)}/`;
-	return withQuery(`/r/${encodeSegment(run.ref)}/b/${dir}${encodePath(name)}`, {
+	return withQuery(`/r/${runSegment(run)}/b/${dir}${encodePath(name)}`, {
 		repo: repoParam(run.repo),
 		...p
 	});
@@ -180,7 +190,45 @@ export function parseBenchmarkPath(rest: string): { pkg: string; name: string } 
 	return { pkg: i === 0 ? '.' : segs.slice(0, i).join('/'), name: segs.slice(i).join('/') };
 }
 
-/** Compare: two runs of one repository. Parameters: repo, base, head, metric, show. */
+/**
+ * The address a link should have named a run by, or null when given does:
+ * the ref given with the run's environment, so that a ref without one, or
+ * with a prefix of one, becomes an address that keeps naming a run of that
+ * environment. A run id names its run as it is. The server redirects a
+ * page it serves by the same rule.
+ */
+export function canonicalAddress(
+	given: string,
+	run: { id: string; environmentId: string }
+): string | null {
+	if (given === run.id) return null;
+	const at = given.lastIndexOf('@');
+	const env = given.slice(at + 1).toLowerCase();
+	const ref =
+		at >= 0 && env.length >= 6 && run.environmentId.startsWith(env) ? given.slice(0, at) : given;
+	const address = `${ref}@${run.environmentId}`;
+	return address === given ? null : address;
+}
+
+/**
+ * The path and query of a run page (/r/{ref}...) with the run's segment
+ * replaced by its canonical address, or null when it has it.
+ */
+export function canonicalRunPath(
+	url: { readonly pathname: string; readonly search: string; readonly hash: string },
+	run: { id: string; environmentId: string }
+): string | null {
+	const segs = url.pathname.split('/');
+	const address = canonicalAddress(decodeURIComponent(segs[2] ?? ''), run);
+	if (address === null) return null;
+	segs[2] = encodeSegment(address);
+	return segs.join('/') + url.search + url.hash;
+}
+
+/**
+ * Compare: two runs of one repository, each named by its address. Parameters:
+ * repo, base, head, metric, show.
+ */
 export function compareUrl(p: {
 	repo?: string | null;
 	base?: string;

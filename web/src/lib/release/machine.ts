@@ -1,7 +1,18 @@
 // How the site describes the machine a run measured on.
 
-import type { EnvironmentInfo } from '#lib/api/types.ts';
+import type { EnvironmentInfo, Repository } from '#lib/api/types.ts';
 import { formatBytes } from '#lib/format.ts';
+
+/** The environment of the newest run of each environment of the repositories, by ID. */
+export function environmentsOf(repos: readonly Repository[]): Map<string, EnvironmentInfo> {
+	return new Map(repos.flatMap((r) => r.environments.map((e) => [e.id, e.environment] as const)));
+}
+
+/** The machine of an environment as the Machine column names it; the ID when unknown. */
+export function environmentName(repos: readonly Repository[], id: string): string {
+	const env = environmentsOf(repos).get(id);
+	return env ? machineName(env) : id;
+}
 
 /** The facts the environment ID is made of, and the others, one per line, for a title. */
 export function environmentFacts(env: EnvironmentInfo): string {

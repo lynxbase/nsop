@@ -59,22 +59,20 @@ export function apiUrl(path: string, query: Query = {}): string {
 }
 
 /**
- * A run as the API names it: a ref, and the slug of its repository. Without
- * repo the server looks the ref up in every repository and the newest match
- * wins.
+ * A run as the API names it: its address when known, else a ref, and the
+ * slug of its repository. Without repo the server looks the ref up in every
+ * repository.
  */
 export interface RunAt {
 	ref: string;
+	address?: string;
 	repo?: string | null;
-	/** Key of the machine to resolve ref on; without it, the repository's default machine first. */
-	onMachine?: string | null;
 }
 
 /** The path and query of a run-scoped endpoint. */
 function runUrl(run: RunAt, path = '', query: Query = {}): string {
-	return apiUrl('/runs/' + encodeURIComponent(run.ref) + path, {
+	return apiUrl('/runs/' + encodeURIComponent(run.address ?? run.ref) + path, {
 		repo: run.repo,
-		machine: run.onMachine,
 		...query
 	});
 }
@@ -140,7 +138,6 @@ export function getCompare(
 		base: string;
 		head: string;
 		metric?: string | null;
-		machine?: string | null;
 	},
 	opts?: RequestOptions
 ): Promise<CompareResponse> {

@@ -169,7 +169,7 @@ export function searchGroups(
 				if (release && before) {
 					return {
 						...row,
-						href: compareUrl({ repo: release.repo, base: before.ref, head: release.ref }),
+						href: compareUrl({ repo: release.repo, base: before.address, head: release.address }),
 						external: false,
 						detail:
 							of(repo) +

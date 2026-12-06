@@ -21,7 +21,9 @@ function run(
 		date,
 		status: 'ok',
 		repo: 'lynxbase/lynxdb',
-		machineKey: 'm6i.8xlarge',
+		environmentId: 'dc4942fac865',
+		// The kit's pickers name runs by ref.
+		address: ref,
 		benchmarks: 142,
 		benchmarksExpected: 142,
 		previous: null,

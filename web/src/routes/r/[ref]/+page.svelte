@@ -14,7 +14,6 @@
 	import type { Attachment } from 'svelte/attachments';
 	import BenchTable from '#lib/release/BenchTable.svelte';
 	import ColumnsMenu from '#lib/release/ColumnsMenu.svelte';
-	import MachineRow from '#lib/release/MachineRow.svelte';
 	import RunLog from '#lib/release/RunLog.svelte';
 	import RunMeta from '#lib/release/RunMeta.svelte';
 	import { hasResults, shortCommand, splitFlags } from '#lib/release/runs.ts';
@@ -31,7 +30,15 @@
 		type SortKey
 	} from '#lib/release/table.ts';
 	import { pkgLabel } from '#lib/format.ts';
-	import { compareUrl, param, releasesUrl, releaseUrl, setParams, withParams } from '#lib/url.ts';
+	import {
+		canonicalRunPath,
+		compareUrl,
+		param,
+		releasesUrl,
+		releaseUrl,
+		setParams,
+		withParams
+	} from '#lib/url.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import FilterInput from '#lib/ui/FilterInput.svelte';
@@ -45,9 +52,7 @@
 	const logTail = 5;
 
 	const ref = $derived(page.params.ref ?? '');
-	/** The machine the URL names; without it the ref names a run on the default machine first. */
-	const onMachine = $derived(param.string(page.url, 'machine') || null);
-	const key = $derived(`${ref} ${onMachine ?? ''}`);
+	const key = $derived(ref);
 	/** The repository the URL names; without it the server looks in every repository. */
 	const repo = $derived(param.string(page.url, 'repo') || null);
 	const several = $derived(page.data.repositories.length > 1);
@@ -59,7 +64,7 @@
 
 	$effect(() => {
 		const k = key;
-		const at = { ref, repo, onMachine };
+		const at = { ref, repo };
 		void attempt;
 		const ac = new AbortController();
 		getRun(at, { signal: ac.signal }).then(
@@ -88,19 +93,28 @@
 		return () => ac.abort();
 	});
 
-	// A link without repo in a store of several repositories gets the one the
-	// run belongs to, so that the header, search and links name it.
+	// A link without the run's environment gets it, and one without repo in
+	// a store of several repositories the one the run belongs to, so that
+	// the address bar, the header, search and links name the run.
 	$effect(() => {
-		if (several && !repo && detail) {
-			setParams({ repo: detail.run.repo }, { replace: true });
-		}
+		if (!detail) return;
+		const path = canonicalRunPath(page.url, detail.run);
+		const url = new URL(path ?? page.url.href, page.url.href);
+		if (several && !repo) url.searchParams.set('repo', detail.run.repo);
+		if (url.href === page.url.href) return;
+		if (path) loaded = { key: decodeURIComponent(url.pathname.split('/')[2]), detail };
+		goto(url.pathname + url.search + url.hash, { replace: true, reset: false });
 	});
 
 	const error = $derived(failed?.key === key ? failed.error : null);
 	const run = $derived(detail?.run ?? null);
-	/** The picker offers the runs of the run's machine, which it is compared with. */
-	const pickerRuns = $derived(run ? runs.filter((r) => r.machineKey === run.machineKey) : runs);
-	const kind = $derived(run?.kind ?? runs.find((r) => r.ref === ref)?.kind ?? 'release');
+	/** The picker offers the runs of the run's environment, which it is compared with. */
+	const pickerRuns = $derived(
+		run ? runs.filter((r) => r.environmentId === run.environmentId) : runs
+	);
+	const kind = $derived(
+		run?.kind ?? runs.find((r) => r.address === ref || r.ref === ref)?.kind ?? 'release'
+	);
 	const kindLabel = $derived({ release: 'Release', nightly: 'Nightly', commit: 'Commit' }[kind]);
 	const withResults = $derived(run !== null && hasResults(run));
 
@@ -139,14 +153,9 @@
 
 	const previous = $derived(detail?.previous ?? null);
 	const compareHref = $derived(
-		compareUrl({ repo: run?.repo ?? repo, base: previous?.ref, head: run?.ref ?? ref })
+		compareUrl({ repo: run?.repo ?? repo, base: previous?.address, head: run?.address ?? ref })
 	);
-	const releasesHref = $derived(
-		releasesUrl({
-			repo: several && run ? [run.repo] : undefined,
-			machine: detail && detail.repo.machines.length > 1 ? detail.run.machineKey : undefined
-		})
-	);
+	const releasesHref = $derived(releasesUrl({ repo: several && run ? [run.repo] : undefined }));
 
 	function toggle(p: string) {
 		const next = new Set(closed);
@@ -159,8 +168,8 @@
 		setParams({ sort: sortParam(nextSort(sort, key)) });
 	}
 
-	function pickRun(r: string) {
-		goto(releaseUrl({ ref: r }) + page.url.search);
+	function pickRun(address: string) {
+		goto(releaseUrl({ ref: address }) + page.url.search);
 	}
 
 	/** Ties the filter field inside the wrapper to the element with the given id. */
@@ -211,7 +220,7 @@
 		<RunPicker
 			size="title"
 			runs={pickerRuns}
-			value={run?.ref ?? ref}
+			value={run?.address ?? ref}
 			onselect={(r) => pickRun(r)}
 		/>
 	{/snippet}
@@ -253,7 +262,6 @@
 {:else if !detail || !run}
 	<div class="blocks pending"></div>
 {:else}
-	<MachineRow {detail} />
 	<RunMeta {detail} />
 	{#if !withResults}
 		{@render logSection(true)}

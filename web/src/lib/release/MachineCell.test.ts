@@ -23,7 +23,7 @@ const live: EnvironmentInfo = {
 const text = (html: string) => html.replace(/<!--[^]*?-->/g, '');
 
 test('the cell names the machine with its CPUs and memory, the rest in its title and for screen readers', () => {
-	const { body } = render(MachineCell, { props: { env: live, machineKey: '32vcpu-128gb' } });
+	const { body } = render(MachineCell, { props: { env: live, environmentId: live.id } });
 	const html = text(body);
 	expect(html).toContain('<span class="name');
 	expect(html).toMatch(/>AWS m6i\.8xlarge, eu-north-1<\/span>/);
@@ -34,7 +34,9 @@ test('the cell names the machine with its CPUs and memory, the rest in its title
 	expect(html).toMatch(/<dt>Disk<\/dt>\s*<dd>gp3 1000 GB, 16000 IOPS, 1000 MB\/s<\/dd>/);
 });
 
-test('a machine whose environment is not known yet shows its key', () => {
-	const { body } = render(MachineCell, { props: { env: undefined, machineKey: 'c8g.4xlarge' } });
-	expect(text(body)).toMatch(/>c8g\.4xlarge<\/td>/);
+test('a machine whose environment is not known yet shows its ID', () => {
+	const { body } = render(MachineCell, {
+		props: { env: undefined, environmentId: 'dc4942fac865' }
+	});
+	expect(text(body)).toMatch(/>dc4942fac865<\/td>/);
 });

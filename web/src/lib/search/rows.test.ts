@@ -14,7 +14,8 @@ const run: RunRef = {
 	date: '2026-10-06T11:19:28Z',
 	status: 'ok',
 	repo: 'OrlovEvgeny/go-mcache',
-	machineKey: 'm6i.8xlarge'
+	environmentId: '6ccec965df30',
+	address: '1.0.4@6ccec965df30'
 };
 
 function response(pkgs: string[]): SearchResponse {

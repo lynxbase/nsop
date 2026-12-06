@@ -629,7 +629,7 @@
 			{/if}
 		</td>
 		<td class="l">
-			{#if r.revision?.run}<a href={releaseUrl({ ref: r.revision.run.ref, repo: repo.repo })}>
+			{#if r.revision?.run}<a href={releaseUrl(r.revision.run)}>
 					{r.version}
 				</a>{:else}{r.version}{/if}
 		</td>

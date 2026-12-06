@@ -86,14 +86,14 @@
 		return () => ac.abort();
 	});
 
-	const diffKey = $derived(previous ? `${previous.ref}\n${type}` : '');
+	const diffKey = $derived(previous ? `${previous.address}\n${type}` : '');
 
 	// The diff loads only in the diff view: the base may lack the benchmark.
 	$effect(() => {
 		if (!previous || types.length === 0 || viewParam !== 'diff') return;
 		const ac = new AbortController();
 		const key = diffKey;
-		const q = { pkg, name, type, base: previous.ref };
+		const q = { pkg, name, type, base: previous.address };
 		diffLoad = { key, state: 'loading', data: untrack(() => diffLoad?.data ?? null) };
 		getProfile(run, q, { signal: ac.signal }).then(
 			(data) => (diffLoad = { key, state: 'ok', data }),

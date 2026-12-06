@@ -1,7 +1,7 @@
 // The Releases screen: which runs show, how they group, and the two runs
 // ticked for Compare.
 
-import type { RepoMachine, Repository, RunRef, RunSummary } from '#lib/api/types.ts';
+import type { Repository, RunRef, RunSummary } from '#lib/api/types.ts';
 
 export const shows = ['all', 'releases', 'nightly', 'failed'] as const;
 export type Show = (typeof shows)[number];
@@ -9,47 +9,6 @@ export type Show = (typeof shows)[number];
 /** Runs that have rows to compare; queued, running and failed runs have none. */
 export function hasResults(run: { status: RunRef['status'] }): boolean {
 	return run.status === 'ok' || run.status === 'partial';
-}
-
-/** The machine the Releases page lists the runs of. */
-export interface MachineView {
-	/** The machines of the repositories shown, by key, with their runs; empty when there is one. */
-	machines: RepoMachine[];
-	/** Key of the machine listed; null when every run is on one machine. */
-	selected: string | null;
-	/** Key of the machine listed without the machine parameter. */
-	fallback: string | null;
-	/** Whether the page lists the run. */
-	shows: (run: RunSummary) => boolean;
-}
-
-/**
- * The machine of the machine parameter when a repository shown has runs on
- * it; else each repository's default machine, the machine of its newest run
- * with results, and the selector names that of the first repository with
- * several. Runs of two machines are never listed together.
- */
-export function machineView(repos: Repository[], param: string): MachineView {
-	const byKey = new Map<string, RepoMachine>();
-	for (const repo of repos) {
-		for (const m of repo.machines) {
-			const seen = byKey.get(m.key);
-			byKey.set(m.key, seen ? { ...seen, runs: seen.runs + m.runs } : { ...m });
-		}
-	}
-	if (byKey.size <= 1) return { machines: [], selected: null, fallback: null, shows: () => true };
-	const machines = [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
-	const fallback = (repos.find((r) => r.machines.length > 1) ?? repos[0]).defaultMachine;
-	if (byKey.has(param)) {
-		return { machines, selected: param, fallback, shows: (run) => run.machineKey === param };
-	}
-	const defaults = new Map(repos.map((r) => [r.slug, r.defaultMachine]));
-	return {
-		machines,
-		selected: fallback,
-		fallback,
-		shows: (run) => run.machineKey === defaults.get(run.repo)
-	};
 }
 
 /**
@@ -88,15 +47,25 @@ export interface RunGroup {
  * The table's groups after filtering: releases, nightly runs per branch,
  * then other commits, each newest first by its date (release date for
  * releases). Groups without rows are left out. Runs of several repositories
- * interleave by date.
+ * interleave by date. The runs of one revision (a version, else a commit)
+ * in several environments are adjacent, at the date of the newest, in the
+ * order the repository's environments first appeared.
  */
-export function groupRuns(runs: RunSummary[], q: string, show: Show, several = false): RunGroup[] {
+export function groupRuns(
+	runs: RunSummary[],
+	q: string,
+	show: Show,
+	several = false,
+	repos: readonly Repository[] = []
+): RunGroup[] {
 	const visible = runs.filter((r) => shown(r, show) && matchesRun(r, q));
-	const byDate = (a: RunSummary, b: RunSummary) => Date.parse(b.date) - Date.parse(a.date);
+	const envOrder = (r: RunSummary) =>
+		repos.find((p) => p.slug === r.repo)?.environments.findIndex((e) => e.id === r.environmentId) ??
+		0;
 
 	const groups: RunGroup[] = [];
 	const add = (key: string, title: string, note: string | null, rows: RunSummary[]) => {
-		if (rows.length > 0) groups.push({ key, title, note, runs: rows.toSorted(byDate) });
+		if (rows.length > 0) groups.push({ key, title, note, runs: byRevision(rows, envOrder) });
 	};
 
 	add(
@@ -126,13 +95,35 @@ export function groupRuns(runs: RunSummary[], q: string, show: Show, several = f
 	return groups;
 }
 
+/** Runs newest first by date, those of one revision together at the date of its newest. */
+function byRevision(rows: RunSummary[], envOrder: (r: RunSummary) => number): RunSummary[] {
+	const revision = (r: RunSummary) => `${r.repo}\n${r.version ?? r.commit}`;
+	const newest = new Map<string, number>();
+	const first = new Map<string, number>();
+	rows.forEach((r, i) => {
+		const k = revision(r);
+		newest.set(k, Math.max(newest.get(k) ?? -Infinity, Date.parse(r.date)));
+		if (!first.has(k)) first.set(k, i);
+	});
+	const at = (r: RunSummary) => newest.get(revision(r)) ?? 0;
+	const order = (r: RunSummary) => first.get(revision(r)) ?? 0;
+	return rows.toSorted(
+		(a, b) =>
+			at(b) - at(a) ||
+			order(a) - order(b) ||
+			envOrder(a) - envOrder(b) ||
+			Date.parse(b.date) - Date.parse(a.date)
+	);
+}
+
 /**
- * How the sel parameter names a ticked run: its ref, and in a store of
- * several repositories its repository too, "OrlovEvgeny/go-mcache@1.0.4",
- * since two repositories can tag the same version.
+ * How the sel parameter names a ticked run: its address, and in a store of
+ * several repositories its repository too,
+ * "OrlovEvgeny/go-mcache@1.0.4@6ccec965df30", since two repositories can tag
+ * the same version.
  */
 export function selectionKey(run: RunRef, several: boolean): string {
-	return several ? `${run.repo}@${run.ref}` : run.ref;
+	return several ? `${run.repo}@${run.address}` : run.address;
 }
 
 /**

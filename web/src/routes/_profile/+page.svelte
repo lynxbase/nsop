@@ -80,7 +80,10 @@
 		{#each run.packages as p (p.pkg)}
 			{#each p.benchmarks as b (b.name)}
 				<li>
-					<a class="m" href={withParams(page.url, { ref: run.run.ref, pkg: p.pkg, name: b.name })}>
+					<a
+						class="m"
+						href={withParams(page.url, { ref: run.run.address, pkg: p.pkg, name: b.name })}
+					>
 						{p.pkg}
 						{b.name}
 					</a>

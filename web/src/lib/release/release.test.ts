@@ -3,7 +3,6 @@ import type { BenchmarkRow, PackageGroup, Repository, RunSummary } from '#lib/ap
 import {
 	comparePair,
 	groupRuns,
-	machineView,
 	selectionKey,
 	shortCommand,
 	splitFlags,
@@ -30,7 +29,8 @@ function run(
 		date,
 		status,
 		repo,
-		machineKey: 'm6i.8xlarge',
+		environmentId: 'aaaaaaaaaaaa',
+		address: `${ref}@aaaaaaaaaaaa`,
 		benchmarks: 1,
 		benchmarksExpected: 1,
 		previous: null,
@@ -73,11 +73,11 @@ test('the older of two ticked runs is the base; runs without results do not coun
 		run('1.2', 'release', '2026-12-05T10:00:00Z'),
 		run('x', 'commit', '2026-12-07T02:00:00Z', 'failed')
 	];
-	expect(comparePair(runs, ['n2', '1.2'])).toMatchObject({
+	expect(comparePair(runs, ['n2@aaaaaaaaaaaa', '1.2@aaaaaaaaaaaa'])).toMatchObject({
 		base: { ref: '1.2' },
 		head: { ref: 'n2' }
 	});
-	expect(comparePair(runs, ['n2', 'x'])).toBeNull();
+	expect(comparePair(runs, ['n2@aaaaaaaaaaaa', 'x@aaaaaaaaaaaa'])).toBeNull();
 });
 
 test('a version two repositories tag names the run of the ticked row', () => {
@@ -87,8 +87,8 @@ test('a version two repositories tag names the run of the ticked row', () => {
 		run('1.0.3', 'release', '2026-07-06T14:00:00Z', 'ok', 'OrlovEvgeny/go-mcache')
 	];
 	const [uncloud, mcache, older] = runs;
-	expect(selectionKey(mcache, true)).toBe('OrlovEvgeny/go-mcache@1.0.4');
-	expect(selectionKey(mcache, false)).toBe('1.0.4');
+	expect(selectionKey(mcache, true)).toBe('OrlovEvgeny/go-mcache@1.0.4@aaaaaaaaaaaa');
+	expect(selectionKey(mcache, false)).toBe('1.0.4@aaaaaaaaaaaa');
 
 	const sel = [selectionKey(older, true), selectionKey(mcache, true)];
 	expect(comparePair(runs, sel, true)).toMatchObject({
@@ -221,28 +221,22 @@ test('flags keep their values', () => {
 	expect(splitFlags('go test -count 10 …')).toEqual(['go', 'test', '-count 10 …']);
 });
 
-function repository(
-	slug: string,
-	defaultMachine: string,
-	runs: Record<string, number>
-): Repository {
+function repository(slug: string, environments: string[]): Repository {
 	return {
 		slug,
 		module: 'example.com/' + slug,
 		github: slug,
 		url: null,
-		runs: Object.values(runs).reduce((a, b) => a + b, 0),
+		runs: 6,
 		lastRunAt: '2026-12-06T00:00:00Z',
-		machines: Object.entries(runs).map(([key, n]) => ({
-			key,
-			label: key,
-			spec: null,
-			runs: n,
+		environments: environments.map((id) => ({
+			id,
+			runs: 3,
 			environment: {
-				id: key,
-				machine: key,
+				id,
+				machine: id,
 				name: null,
-				machineType: key,
+				machineType: id,
 				cpu: null,
 				cores: null,
 				memoryBytes: null,
@@ -254,37 +248,45 @@ function repository(
 				disk: null,
 				note: null
 			}
-		})),
-		defaultMachine
+		}))
 	};
 }
 
-test("runs of two machines list one machine at a time, the newest run's by default", () => {
-	const repo = repository('acme/toy', 'c8g.4xlarge', { '32vcpu-128gb': 3, 'c8g.4xlarge': 3 });
-	const a = {
-		...run('1.1.0', 'release', '2026-11-15T10:00:00Z', 'ok', 'acme/toy'),
-		machineKey: '32vcpu-128gb'
-	};
-	const b = { ...a, id: 'b', machineKey: 'c8g.4xlarge' };
-
-	const byDefault = machineView([repo], '');
-	expect(byDefault.machines.map((m) => [m.key, m.runs])).toEqual([
-		['32vcpu-128gb', 3],
-		['c8g.4xlarge', 3]
+test('the runs of a revision in two environments are adjacent, in the order the environments appeared', () => {
+	const repo = repository('acme/toy', ['aaaaaaaaaaaa', 'bbbbbbbbbbbb']);
+	const on = (r: RunSummary, env: string, date = r.date) => ({
+		...r,
+		id: `${r.id}@${env}`,
+		date,
+		environmentId: env,
+		address: `${r.ref}@${env}`
+	});
+	const v1 = run('1.0.0', 'release', '2026-11-01T10:00:00Z', 'ok', 'acme/toy');
+	const v2 = run('1.1.0', 'release', '2026-11-15T10:00:00Z', 'ok', 'acme/toy');
+	const n = run('9f0c1d2', 'nightly', '2026-12-01T02:00:00Z', 'ok', 'acme/toy');
+	// Newest first by date, as the server lists them; the nightly of the
+	// second environment started a day later.
+	const runs = [
+		on(n, 'bbbbbbbbbbbb', '2026-12-02T02:00:00Z'),
+		on(v2, 'bbbbbbbbbbbb'),
+		on(n, 'aaaaaaaaaaaa'),
+		on(v2, 'aaaaaaaaaaaa'),
+		on(v1, 'bbbbbbbbbbbb'),
+		on(v1, 'aaaaaaaaaaaa')
+	];
+	const groups = groupRuns(runs, '', 'all', false, [repo]);
+	expect(groups.map((g) => [g.title, g.runs.map((r) => r.address)])).toEqual([
+		[
+			'Releases',
+			['1.1.0@aaaaaaaaaaaa', '1.1.0@bbbbbbbbbbbb', '1.0.0@aaaaaaaaaaaa', '1.0.0@bbbbbbbbbbbb']
+		],
+		['Nightly on main', ['9f0c1d2@aaaaaaaaaaaa', '9f0c1d2@bbbbbbbbbbbb']]
 	]);
-	expect([byDefault.selected, byDefault.fallback]).toEqual(['c8g.4xlarge', 'c8g.4xlarge']);
-	expect([a, b].filter(byDefault.shows)).toEqual([b]);
-
-	const chosen = machineView([repo], '32vcpu-128gb');
-	expect([chosen.selected, chosen.fallback]).toEqual(['32vcpu-128gb', 'c8g.4xlarge']);
-	expect([a, b].filter(chosen.shows)).toEqual([a]);
-	// A machine no run is on shows the default one.
-	expect(machineView([repo], 'm6i.8xlarge').selected).toBe('c8g.4xlarge');
-});
-
-test('runs of one machine show no machine selector and all runs', () => {
-	const view = machineView([repository('acme/toy', 'c8g.4xlarge', { 'c8g.4xlarge': 3 })], 'x');
-	expect(view.machines).toEqual([]);
-	expect(view.selected).toBeNull();
-	expect(view.shows(run('1.1.0', 'release', '2026-11-15T10:00:00Z'))).toBe(true);
+	// Two rows of one version tick apart.
+	const sel = [selectionKey(runs[3], false), selectionKey(runs[1], false)];
+	expect(sel).toEqual(['1.1.0@aaaaaaaaaaaa', '1.1.0@bbbbbbbbbbbb']);
+	expect(comparePair(runs, sel)).toMatchObject({
+		base: { environmentId: 'aaaaaaaaaaaa' },
+		head: { environmentId: 'bbbbbbbbbbbb' }
+	});
 });

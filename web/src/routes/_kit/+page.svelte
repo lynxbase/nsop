@@ -262,7 +262,7 @@
 			label="Base"
 			{runs}
 			value={base}
-			other={{ ref: head, label: 'head' }}
+			other={{ address: head, label: 'head' }}
 			anyCommit
 			onselect={(r) => (base = r)}
 		/>
@@ -272,7 +272,7 @@
 			label="Head"
 			{runs}
 			value={head}
-			other={{ ref: base, label: 'base' }}
+			other={{ address: base, label: 'base' }}
 			anyCommit
 			onselect={(r) => (head = r)}
 		/>

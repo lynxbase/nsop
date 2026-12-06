@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	benchmarkUrl,
+	canonicalRunPath,
 	compareUrl,
 	param,
 	parseBenchmarkPath,
@@ -44,6 +45,40 @@ describe('benchmark route', () => {
 			pkg: '.',
 			name: 'BenchmarkCacheGet/n=10'
 		});
+	});
+});
+
+describe('address of a run', () => {
+	const env = 'dc4942fac865';
+	const run = { id: '20261205T205714Z-e394d3a', ref: '26.12.2.9', environmentId: env };
+	const at = (path: string, search = '') => ({ pathname: path, search, hash: '' });
+
+	it('links a run by its address when it has one', () => {
+		expect(releaseUrl({ ...run, address: `26.12.2.9@${env}` })).toBe(`/r/26.12.2.9@${env}`);
+		expect(benchmarkUrl({ ...run, address: `26.12.2.9@${env}` }, '.', 'BenchmarkX')).toBe(
+			`/r/26.12.2.9@${env}/b/BenchmarkX`
+		);
+	});
+
+	it("gives a run page the given ref with the run's environment, keeping the rest", () => {
+		expect(canonicalRunPath(at('/r/26.12.2.9/b/pkg/q/BenchmarkX', '?tab=profile'), run)).toBe(
+			`/r/26.12.2.9@${env}/b/pkg/q/BenchmarkX?tab=profile`
+		);
+		expect(canonicalRunPath(at('/r/latest'), run)).toBe(`/r/latest@${env}`);
+		expect(canonicalRunPath(at('/r/26.12.2.9@DC4942'), run)).toBe(`/r/26.12.2.9@${env}`);
+		expect(canonicalRunPath(at('/r/perf%2Fin-subquery-value-set'), run)).toBe(
+			`/r/perf%2Fin-subquery-value-set@${env}`
+		);
+		// A branch with an @ of its own keeps it.
+		expect(canonicalRunPath(at('/r/fix@deadbeef'), run)).toBe(`/r/fix@deadbeef@${env}`);
+		expect(canonicalRunPath(at(`/r/26.12.2.9@${env}`), run)).toBeNull();
+		expect(canonicalRunPath(at(`/r/${run.id}`), run)).toBeNull();
+	});
+
+	it('keeps the @ of addresses in Compare parameters', () => {
+		expect(compareUrl({ base: `26.12.1.106@${env}`, head: `26.12.2.9@${env}` })).toBe(
+			`/compare?base=26.12.1.106@${env}&head=26.12.2.9@${env}`
+		);
 	});
 });
 

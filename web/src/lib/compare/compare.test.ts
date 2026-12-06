@@ -128,14 +128,16 @@ describe('scaledPair', () => {
 });
 
 describe('defaultPair', () => {
+	// Addresses equal to the refs keep the cases short.
 	const run = (ref: string, kind: RunSummary['kind'], previous: string | null) =>
 		({
 			ref,
+			address: ref,
 			id: 'id-' + ref,
 			kind,
 			status: 'ok',
 			benchmarks: 10,
-			previous: previous ? { ref: previous } : null
+			previous: previous ? { ref: previous, address: previous } : null
 		}) as RunSummary;
 	const runs = [
 		run('n2', 'nightly', 'n1'),

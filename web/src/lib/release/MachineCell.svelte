@@ -9,12 +9,12 @@
 	import { machineDetails, machineName, machineSize } from './machine.ts';
 
 	interface Props {
-		/** The environment of the machine's newest run; undefined while unknown. */
+		/** The environment of the newest run of the run's environment; undefined while unknown. */
 		env: EnvironmentInfo | undefined;
-		machineKey: string;
+		environmentId: string;
 	}
 
-	let { env, machineKey }: Props = $props();
+	let { env, environmentId }: Props = $props();
 
 	const details = $derived(env ? machineDetails(env) : []);
 	const size = $derived(env ? machineSize(env) : '');
@@ -32,7 +32,7 @@
 		</dl>
 	</td>
 {:else}
-	<td class="l machine muted">{machineKey}</td>
+	<td class="l machine muted">{environmentId}</td>
 {/if}
 
 <style>

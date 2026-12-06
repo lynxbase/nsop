@@ -184,7 +184,7 @@ export function hasResults(r: RunSummary): boolean {
 }
 
 /**
- * The refs to compare when the URL names one side or none: head is the
+ * The addresses to compare when the URL names one side or none: head is the
  * newest release with results, base the run before head. null where a side
  * cannot be chosen from the list (an unknown ref, a head without a run
  * before it, or no release yet).
@@ -195,10 +195,13 @@ export function defaultPair(
 	head: string
 ): { base: string | null; head: string | null } {
 	const listed = runs.filter(hasResults);
-	const headRef = head || (listed.find((r) => r.kind === 'release')?.ref ?? null);
+	const headRef = head || (listed.find((r) => r.kind === 'release')?.address ?? null);
 	if (base) return { base, head: headRef };
-	const h = listed.find((r) => r.ref === headRef || r.id === headRef);
+	const h = listed.find((r) => r.address === headRef || r.ref === headRef || r.id === headRef);
 	if (!h) return { base: null, head: headRef };
-	const before = h.previous?.ref ?? listed[listed.indexOf(h) + 1]?.ref ?? null;
+	const before =
+		h.previous?.address ??
+		listed.slice(listed.indexOf(h) + 1).find((r) => r.environmentId === h.environmentId)?.address ??
+		null;
 	return { base: before, head: headRef };
 }

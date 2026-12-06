@@ -58,8 +58,7 @@
 					url: null,
 					runs: 0,
 					lastRunAt: '',
-					machines: [],
-					defaultMachine: ''
+					environments: []
 				}
 		)
 	);

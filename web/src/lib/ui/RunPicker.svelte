@@ -4,18 +4,20 @@
 	the role of the run on the other side of a comparison).
 -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { RunRef, RunSummary } from '#lib/api/types.ts';
 	import { formatDay } from '#lib/format.ts';
+	import { environmentName } from '#lib/release/machine.ts';
 	import Select from './Select.svelte';
 
 	interface Props {
 		runs: (RunRef | RunSummary)[];
-		/** Ref of the chosen run; empty when none is chosen yet. */
+		/** Address of the chosen run; empty when none is chosen yet. */
 		value: string;
-		/** run is null for a ref typed into the "Any commit" field. */
-		onselect: (ref: string, run: RunRef | null) => void;
-		/** The run on the other side of a comparison, noted in its row: { ref, label: 'head' }. */
-		other?: { ref: string; label: string } | null;
+		/** The run's address; run is null for a ref typed into the "Any commit" field. */
+		onselect: (address: string, run: RunRef | null) => void;
+		/** The run on the other side of a comparison, noted in its row: { address, label: 'head' }. */
+		other?: { address: string; label: string } | null;
 		/** Shows a field for any commit, tag, version or branch under the runs. */
 		anyCommit?: boolean;
 		note?: string;
@@ -39,14 +41,14 @@
 	}: Props = $props();
 
 	const id = $props.id();
-	const current = $derived(runs.find((r) => r.ref === value) ?? null);
+	const current = $derived(runs.find((r) => r.address === value) ?? null);
 	let typed = $state('');
 
-	/** Whether the runs are of several machines, which each row then names. */
-	const machines = $derived(new Set(runs.map((r) => r.machineKey)).size > 1);
+	/** Whether the runs are of several environments, whose machine each row then names. */
+	const several = $derived(new Set(runs.map((r) => r.environmentId)).size > 1);
 
 	function rowNote(run: RunRef | RunSummary): string {
-		const machine = machines ? run.machineKey : '';
+		const machine = several ? environmentName(page.data.repositories, run.environmentId) : '';
 		return [statusNote(run), machine].filter((s) => s !== '').join(' · ');
 	}
 
@@ -55,7 +57,7 @@
 			return `partial: ${run.benchmarks} of ${run.benchmarksExpected}`;
 		}
 		if (run.status !== 'ok') return run.status;
-		if (other && run.ref === other.ref) return other.label;
+		if (other && run.address === other.address) return other.label;
 		if (run.kind !== 'release') return run.kind;
 		return '';
 	}
@@ -86,9 +88,9 @@
 
 <Select
 	items={runs}
-	key={(r) => r.ref}
+	key={(r) => r.address}
 	{value}
-	onselect={(r) => onselect(r.ref, r)}
+	onselect={(r) => onselect(r.address, r)}
 	{label}
 	{note}
 	{size}
@@ -100,7 +102,9 @@
 				{placeholder}
 			</span>{/if}{/snippet}
 	{#snippet row(run, { selected })}
-		<span class="m label" class:selected class:other={other?.ref === run.ref}>{run.label}</span>
+		<span class="m label" class:selected class:other={other?.address === run.address}>
+			{run.label}
+		</span>
 		<span class="muted">{formatDay(run.date)}</span>
 		<span class="m muted">{run.shortCommit}</span>
 		<span class="muted">{rowNote(run)}</span>

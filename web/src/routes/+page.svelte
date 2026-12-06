@@ -5,7 +5,7 @@
 	import type { RunsResponse, RunSummary } from '#lib/api/types.ts';
 	import { formatDate, formatDayTime } from '#lib/format.ts';
 	import MachineCell from '#lib/release/MachineCell.svelte';
-	import MachineChooser from '#lib/release/MachineChooser.svelte';
+	import { environmentsOf, machineName } from '#lib/release/machine.ts';
 	import RepoChooser from '#lib/release/RepoChooser.svelte';
 	import {
 		benchmarksText,
@@ -13,7 +13,6 @@
 		geomeanCell,
 		groupRuns,
 		hasResults,
-		machineView,
 		selectionKey,
 		shows,
 		toggleSelection
@@ -68,29 +67,28 @@
 	const suiteColumns = $derived(data?.suites ?? []);
 	const columns = $derived(10 + suiteColumns.length);
 
-	const machine = $derived(
-		machineView(
-			data?.repositories.filter((r) => data?.shown.includes(r.slug)) ?? [],
-			param.string(page.url, 'machine')
-		)
-	);
-	const runs = $derived((data?.runs ?? []).filter(machine.shows));
-	const groups = $derived(groupRuns(runs, q, show, several));
+	const runs = $derived(data?.runs ?? []);
+	const groups = $derived(groupRuns(runs, q, show, several, data?.repositories));
 	const keyOf = (run: RunSummary) => selectionKey(run, several);
 	const pair = $derived(comparePair(runs, sel, several));
 	const acrossRepositories = $derived(pair !== null && pair.base.repo !== pair.head.repo);
 	const selected = $derived(sel.filter((key) => runs.some((r) => keyOf(r) === key)).length);
 	const repoUrl = (run: RunSummary) => findRepository(repositories, run.repo)?.url ?? '';
-	/** The environment of each machine of the repositories, by repository and machine key. */
-	const environments = $derived(
-		new Map(
-			(data?.repositories ?? []).flatMap((r) =>
-				r.machines.map((m) => [`${r.slug}\n${m.key}`, m.environment] as const)
-			)
-		)
+	/** The environment of the newest run of each environment, by ID. */
+	const environments = $derived(environmentsOf(data?.repositories ?? []));
+	/** Repositories whose runs measured in several environments. */
+	const severalEnvironments = $derived(
+		new Set((data?.repositories ?? []).filter((r) => r.environments.length > 1).map((r) => r.slug))
 	);
-	/** The name of a run in its checkbox: the label, and the repository and id where needed. */
-	const nameOf = (run: RunSummary) => (several ? `${run.label} of ${run.repo}` : run.label);
+	/**
+	 * The name of a run in its checkbox: the label, and the machine,
+	 * repository and id where needed.
+	 */
+	const nameOf = (run: RunSummary) => {
+		const env = environments.get(run.environmentId);
+		const on = severalEnvironments.has(run.repo) && env ? ` on ${machineName(env)}` : '';
+		return run.label + on + (several ? ` of ${run.repo}` : '');
+	};
 	/** Names that several runs share, such as a nightly and a rerun of its commit. */
 	const repeated = $derived.by(() => {
 		const seen = new Set<string>();
@@ -201,10 +199,7 @@
 				<a class="sans" href={releaseUrl(run, { tab: 'log' })}>log</a>
 			{/if}
 		</td>
-		<MachineCell
-			env={environments.get(`${run.repo}\n${run.machineKey}`)}
-			machineKey={run.machineKey}
-		/>
+		<MachineCell env={environments.get(run.environmentId)} environmentId={run.environmentId} />
 	</tr>
 {/snippet}
 
@@ -222,7 +217,11 @@
 		{#if pair && !acrossRepositories}
 			<a
 				class="cta"
-				href={compareUrl({ repo: pair.head.repo, base: pair.base.ref, head: pair.head.ref })}
+				href={compareUrl({
+					repo: pair.head.repo,
+					base: pair.base.address,
+					head: pair.head.address
+				})}
 			>
 				Compare selected releases
 			</a>
@@ -252,7 +251,6 @@
 			setParams({ q: v }, { replace: true });
 		}}
 	/>
-	<MachineChooser view={machine} />
 	<ToggleGroup
 		label="Show"
 		param="show"

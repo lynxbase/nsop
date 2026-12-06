@@ -10,7 +10,15 @@
 	import SiblingTable from '#lib/benchmark/SiblingTable.svelte';
 	import ProfilePanel from '#lib/profile/ProfilePanel.svelte';
 	import { pkgLabel } from '#lib/format.ts';
-	import { benchmarkUrl, compareUrl, param, releasesUrl, releaseUrl, setParams } from '#lib/url.ts';
+	import { environmentName } from '#lib/release/machine.ts';
+	import {
+		benchmarkUrl,
+		canonicalRunPath,
+		compareUrl,
+		param,
+		releasesUrl,
+		releaseUrl
+	} from '#lib/url.ts';
 	import Breadcrumbs from '#lib/ui/Breadcrumbs.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -34,12 +42,9 @@
 	const repo = $derived(param.string(page.url, 'repo') || null);
 	const several = $derived(page.data.repositories.length > 1);
 
-	/** The machine the URL names; without it the ref names a run on the default machine first. */
-	const onMachine = $derived(param.string(page.url, 'machine') || null);
-
-	const keyOf = (repo: string, ref: string, pkg: string, name: string, machine: string) =>
-		`${repo}\n${ref}\n${pkg}\n${name}\n${machine}`;
-	const key = $derived(keyOf(repo ?? '', data.ref, data.pkg, data.name, onMachine ?? ''));
+	const keyOf = (repo: string, ref: string, pkg: string, name: string) =>
+		`${repo}\n${ref}\n${pkg}\n${name}`;
+	const key = $derived(keyOf(repo ?? '', data.ref, data.pkg, data.name));
 
 	interface Loaded {
 		key: string;
@@ -54,8 +59,8 @@
 	$effect(() => {
 		const k = key;
 		const fresh = attempt > 0;
-		const [slug, ref, pkg, name, machine] = k.split('\n');
-		const at = { ref, repo: slug || null, onMachine: machine || null };
+		const [slug, ref, pkg, name] = k.split('\n');
+		const at = { ref, repo: slug || null };
 		const controller = new AbortController();
 		getBenchmark(at, pkg, name, { signal: controller.signal, fresh }).then(
 			(detail) => (loaded = { key: k, detail, error: null }),
@@ -119,11 +124,16 @@
 		return /[.!?]$/.test(s) ? s : s + '.';
 	}
 
-	// A link without repo in a store of several repositories gets the one the
-	// run belongs to, so that the header, search and links name it.
+	// A link without the run's environment gets it, and one without repo in
+	// a store of several repositories the one the run belongs to, so that
+	// the address bar, the header, search and links name the run. The
+	// benchmark on screen stays while the same one loads under its address.
 	$effect(() => {
-		if (several && !repo && detail) {
-			setParams({ repo: detail.run.repo }, { replace: true });
+		if (!detail) return;
+		const url = new URL(canonicalRunPath(page.url, detail.run) ?? page.url.href, page.url.href);
+		if (several && !repo) url.searchParams.set('repo', detail.run.repo);
+		if (url.href !== page.url.href) {
+			goto(url.pathname + url.search + url.hash, { replace: true, reset: false });
 		}
 	});
 
@@ -135,6 +145,7 @@
 		return (
 			runs.find(
 				(r) =>
+					r.address === ref ||
 					r.ref === ref ||
 					r.id === ref ||
 					r.version === ref ||
@@ -174,13 +185,13 @@
 
 	// --- links ---
 
-	/** A benchmark's page with the tab, metric, base and profile parameters of this one. */
-	function benchHref(ref: string, name: string): string {
-		return benchmarkUrl({ ref }, data.pkg, name) + page.url.search;
+	/** A benchmark's page, of the run with this address, with the tab, metric, base and profile parameters of this one. */
+	function benchHref(address: string, name: string): string {
+		return benchmarkUrl({ ref: address }, data.pkg, name) + page.url.search;
 	}
 
-	function pickRun(ref: string) {
-		goto(benchHref(ref, data.name), { reset: false });
+	function pickRun(address: string) {
+		goto(benchHref(address, data.name), { reset: false });
 	}
 
 	/**
@@ -189,7 +200,7 @@
 	 */
 	const crumbs = $derived.by(() => {
 		const run = detail?.run ?? { ref: data.ref, repo };
-		const ref = run.ref;
+		const address = detail?.run.address ?? data.ref;
 		const pkg = detail?.pkg ?? data.pkg;
 		const name = detail?.name ?? data.name;
 		const cut = name.indexOf('/');
@@ -200,7 +211,7 @@
 			{ label: 'Releases', href: releasesUrl({ repo: run.repo ? [run.repo] : undefined }) },
 			{ label: detail?.run.label ?? data.ref, href: releaseUrl(run) },
 			{ label: pkgLabel(pkg), href: releaseUrl(run, { pkg }), mono: true },
-			{ label: parent, href: sub ? benchHref(ref, first) : undefined, mono: true },
+			{ label: parent, href: sub ? benchHref(address, first) : undefined, mono: true },
 			...(sub ? [{ label: sub, mono: true }] : [])
 		];
 	});
@@ -319,13 +330,15 @@
 	title={detail?.name ?? data.name}
 	mono
 	suffix={pkgLabel(detail?.pkg ?? data.pkg) +
-		(detail && detail.repo.machines.length > 1 ? ` · on ${detail.run.machineKey}` : '')}
+		(detail && detail.repo.environments.length > 1
+			? ` · on ${environmentName(page.data.repositories, detail.run.environmentId)}`
+			: '')}
 >
 	{#snippet picker()}
 		<RunPicker
 			size="title"
-			runs={detail ? runs.filter((r) => r.machineKey === detail.run.machineKey) : runs}
-			value={runSummary?.ref ?? data.ref}
+			runs={detail ? runs.filter((r) => r.environmentId === detail.run.environmentId) : runs}
+			value={runSummary?.address ?? data.ref}
 			onselect={pickRun}
 		/>
 		{#if runSummary && runSummary.status !== 'ok'}
@@ -346,8 +359,8 @@
 				class="btn"
 				href={compareUrl({
 					repo: detail.run.repo,
-					base: detail.previous?.ref,
-					head: detail.run.ref
+					base: detail.previous?.address,
+					head: detail.run.address
 				})}
 			>
 				Compare versions
@@ -389,9 +402,9 @@
 				note={`${detail.siblings.length} of ${detail.parent}. ` +
 					'Click one to switch the history and profile below to it.'}
 			/>
-			<SiblingTable {detail} href={(name) => benchHref(run.ref, name)} />
+			<SiblingTable {detail} href={(name) => benchHref(run.address, name)} />
 		{/if}
-		<History {detail} {unit} href={(ref) => benchHref(ref, detail.name)} />
+		<History {detail} {unit} href={(address) => benchHref(address, detail.name)} />
 
 		<section class="anchor" bind:this={sections.profile}>
 			<ProfilePanel

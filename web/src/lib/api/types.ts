@@ -15,9 +15,10 @@ export interface RunRef {
 	/** Store id, "20261205T174702Z-e394d3a". */
 	id: string;
 	/**
-	 * What URLs carry: the version for a release ("26.12.2.9"), the short
-	 * commit for anything else ("3e1d0a2"). The server also accepts the id,
-	 * the tag, a full hash and "latest".
+	 * The version for a release ("26.12.2.9"), the short commit for anything
+	 * else ("3e1d0a2"), or the id when that names another run. The server
+	 * also accepts the tag, a full hash and "latest", each optionally with
+	 * "@" and an environment ID.
 	 */
 	ref: string;
 	kind: RunKind;
@@ -33,8 +34,10 @@ export interface RunRef {
 	status: RunStatus;
 	/** Slug of the run's repository: "lynxbase/lynxdb". */
 	repo: string;
-	/** Key of the machine the run measured on: "c8g.4xlarge". Runs compare only with runs on their machine. */
-	machineKey: string;
+	/** ID of the environment the run measured in. Runs compare only with runs of their environment. */
+	environmentId: string;
+	/** What URLs carry to name the run: "26.12.2.9@dc4942fac865", or the id. */
+	address: string;
 }
 
 /**
@@ -64,24 +67,17 @@ export interface Repository extends RepoInfo {
 	runs: number;
 	/** Start of its newest run. */
 	lastRunAt: string;
-	/** The machines its runs measured on, by key. */
-	machines: RepoMachine[];
-	/** Key of the machine of its newest run with results, the machine the Releases page shows. */
-	defaultMachine: string;
+	/** The environments its runs measured in, in the order they first appeared. */
+	environments: RepoEnvironment[];
 }
 
-/** A machine runs of a repository measured on. */
-export interface RepoMachine extends MachineInfo {
-	/** Runs of the repository on the machine. */
+/** An environment runs of a repository measured in. */
+export interface RepoEnvironment {
+	id: string;
+	/** Runs of the repository in the environment. */
 	runs: number;
-	/** The environment of the machine's newest run. */
+	/** The environment of its newest run. */
 	environment: EnvironmentInfo;
-}
-
-/** The run of a revision on one machine. */
-export interface MachineRun {
-	machine: MachineInfo;
-	run: RunRef;
 }
 
 /** A place in a source file at the run's commit. */
@@ -171,8 +167,6 @@ export interface RunDetail {
 	log: LogEntry[];
 	/** Every suite and scale with results of the run's revision, matched or not; absent without any. */
 	suites?: SuiteFigure[];
-	/** The run of the revision on each machine that measured it, this run included, by machine key. */
-	machines: MachineRun[];
 }
 
 /** Where a run or a suite result ran (docs/suites.md, "Environment"). */

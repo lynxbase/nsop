@@ -4,7 +4,7 @@
 	metric parameter.
 -->
 <script lang="ts">
-	import type { BenchmarkDetail, HistoryStep } from '#lib/api/types.ts';
+	import type { BenchmarkDetail, HistoryStep, RunRef } from '#lib/api/types.ts';
 	import { formatDelta } from '#lib/format.ts';
 	import { compareUrl } from '#lib/url.ts';
 	import SectionHeading from '#lib/ui/SectionHeading.svelte';
@@ -18,7 +18,7 @@
 		/** Unit from the metric parameter; sec/op when the benchmark lacks it. */
 		unit: string;
 		/** This benchmark's page in another run. */
-		href: (ref: string) => string;
+		href: (address: string) => string;
 	}
 
 	let { detail, unit, href }: Props = $props();
@@ -39,7 +39,7 @@
 		history.map((h) => ({
 			run: h.run,
 			value: h.metrics[metric.unit] ?? null,
-			href: href(h.run.ref)
+			href: href(h.run.address)
 		}))
 	);
 
@@ -50,7 +50,7 @@
 			: detail.steps.flatMap((s) => {
 					const at = history.findIndex((h) => h.run.ref === s.ref);
 					if (at < 1) return [];
-					return [{ at, pct: s.pct, ...stepLabel(s, history[at - 1].run.ref) }];
+					return [{ at, pct: s.pct, ...stepLabel(s, history[at - 1].run, history[at].run) }];
 				})
 	);
 
@@ -59,15 +59,21 @@
 	 * commit, linked to the commit on GitHub; "3 commits: −33.6%" linked to
 	 * Compare of the range otherwise, and without a GitHub name.
 	 */
-	function stepLabel(s: HistoryStep, base: string): { text: string; href: string; title: string } {
+	function stepLabel(
+		s: HistoryStep,
+		from: RunRef,
+		to: RunRef
+	): { text: string; href: string; title: string } {
 		const pct = formatDelta(s.pct, '−');
+		const base = from.ref;
+		const range = compareUrl({ repo: detail.run.repo, base: from.address, head: to.address });
 		if (s.commits.length === 1) {
 			const c = s.commits[0];
 			const pr = /\s*\(#(\d+)\)$/.exec(c.subject);
 			const text = pr ? `#${pr[1]} ${c.subject.slice(0, pr.index)}` : `${c.short} ${c.subject}`;
 			return {
 				text: `${text}: ${pct}`,
-				href: c.url ?? compareUrl({ repo: detail.run.repo, base, head: s.ref }),
+				href: c.url ?? range,
 				title: `${c.short} ${c.subject}: ${pct}`
 			};
 		}
@@ -78,7 +84,7 @@
 				: `${s.rangeSize} commits from ${base} to ${s.ref}`;
 		return {
 			text: `${n} commits: ${pct}`,
-			href: compareUrl({ repo: detail.run.repo, base, head: s.ref }),
+			href: range,
 			title
 		};
 	}
