@@ -25,9 +25,10 @@ func cmdServe(args []string) error {
 		fmt.Fprint(fs.Output(), `Usage:
   nsop serve [--data store] [--addr host:port] [--poll duration]
 
-Serve the site and its API from the results store. POST /api/v1/runs
-imports bundles and POST /api/v1/suites/results suite results when
-NSOP_UPLOAD_TOKEN is set; requests must send it as a bearer token.
+Serve the site and its API from the newest 100 runs of the results store,
+by start time. POST /api/v1/runs imports bundles and POST
+/api/v1/suites/results suite results when NSOP_UPLOAD_TOKEN is set; requests
+must send it as a bearer token.
 
 `)
 		fs.PrintDefaults()

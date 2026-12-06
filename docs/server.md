@@ -32,8 +32,24 @@ downloads.
 The server is one binary and one store. On a host or container platform with
 a persistent disk, mount the disk at the `--data` path. Without one, point
 `--data` at a bucket; the server then keeps no state of its own. One instance
-is enough: parsed runs, comparisons and profile trees are cached in memory.
-[install.md](install.md#container-image) describes the container image.
+is enough. [install.md](install.md#container-image) describes the container
+image.
+
+The server serves the newest 100 runs of the store by start time, across all
+repositories. Older runs stay in the store, but the server does not list them,
+resolve refs to them or search them, and a repository whose runs are all older
+is not shown. When a new run arrives, the oldest served run drops out.
+
+In memory the server keeps the parsed files of the served runs as pages read
+them, the comparisons of the 256 most recently used pairs of runs (the
+Releases page needs the comparison of every served run with its previous run),
+the search indexes of the 16 most recently searched runs and up to 64 parsed
+profiles and profile trees; over a bucket also up to 64 MiB of small files.
+With runs of 277 benchmarks and their profiles, on macOS, a server over a
+store of 500 runs used about 200 MB after start and 1.3 GB after every served
+run had been opened and searched and 2000 pairs of runs compared. Its live
+heap stayed near 600 MB through 8000 compares; the rest is memory the Go
+runtime had not returned to the system.
 
 The binary speaks plain HTTP. Put a reverse proxy or a load balancer in front
 for TLS. Hashed assets are served as `immutable` and API responses carry ETags,

@@ -51,10 +51,12 @@ is a store, and so is a bucket copied back to disk.
   suites/<result id>/ one suite result: result.json, written last, and the files next to it
 ```
 
-`internal/model` defines every JSON file. A run id is the UTC start time and the
-short commit, `20261205T174702Z-e394d3a`, so ids sort by time and a commit can be
-run again. Everything the importer writes can be rebuilt from what the runner
-wrote (`nsop import --reindex`).
+`internal/model` defines every JSON file. `nsop run` names a run by the UTC
+start time and the short commit, `20261205T174702Z-e394d3a`, so its ids sort by
+time and a commit can be run again. An imported bundle keeps the id in its
+`run.json`, which may be any name of letters, digits, `.`, `_` and `-`.
+Everything the importer writes can be rebuilt from what the runner wrote
+(`nsop import --reindex`).
 
 A store holds the runs of any number of repositories; each run records its
 repository in `run.json` (`repo`: module path, GitHub `owner/name`, and the
@@ -135,16 +137,27 @@ the run directories with a delimiter and the files of `suites/`, one request
 per thousand runs or files; that notices new and removed runs and results but
 not rewritten derived files.
 
-When the token changed, the server lists the top-level files of each run, one
-request per run, and reads again only the runs whose `run.json`,
-`benchmarks.json` or derived files changed. A run directory without
-`run.json` is checked again on every poll until it is complete, because tools
-that copy files in no particular order, such as `aws s3 sync`, can rewrite
-`changes.txt` before the run's `run.json` arrives.
+The server serves the newest 100 complete runs of the store by start time,
+across all repositories, and ignores the older ones: it does not list them,
+resolve refs to them or search them, and a repository whose runs are all older
+is absent. An id that begins with the start time, as the ids of `nsop run` do,
+gives that time, so the files of an older run with such an id are never read;
+a run with another id is read on every load to learn it. When the token
+changed, the server lists the top-level files of the runs from the newest
+down, one request per run, until it has 100 complete runs, and reads again
+only the runs whose `run.json`, `benchmarks.json` or derived files changed. A
+run directory without `run.json` among those is checked again on every poll
+until it is complete, because tools that copy files in no particular order,
+such as `aws s3 sync`, can rewrite `changes.txt` before the run's `run.json`
+arrives. A new run that pushes the oldest one out of the 100 takes its place
+at the next load, and the comparisons and search indexes kept for the old run
+are dropped.
 
 Objects are fetched lazily: a run's `results.json` when a page or the
 summary needs it, profiles and raw outputs when a page asks for them. Parsed
-runs, comparisons and profile trees stay in memory while the run is unchanged.
+runs stay in memory while the run is unchanged and among the newest 100.
+Comparisons of two runs, search indexes and profile trees are kept for the
+most recently used only ([server.md](server.md#deploy) gives the numbers).
 Over a bucket the server also keeps the small files it read (logs, raw
 outputs, profiles, source files) in memory, up to 64 MiB, so a second view of
 a page sends no request.
@@ -184,26 +197,27 @@ compared without regard to case; runs with equal slugs belong to one
 repository, which shows the slug of its newest run. Repositories are ordered
 by the start of their newest run, the most recently active first.
 
-Everything that relates runs to each other works within one repository: the
-previous run, the parent release, history columns, commit ranges, "first
-shipped in", `latest`, branch refs, and the rule that a run's ref falls back
-to its id. Two repositories can both have a `0.9.0` and a `main`.
+Everything that relates runs to each other works within one repository and
+among the runs the server serves: the previous run, the parent release,
+history columns, commit ranges, "first shipped in", `latest`, branch refs, and
+the rule that a run's ref falls back to its id. Two repositories can both
+have a `0.9.0` and a `main`.
 
 ### Runs, refs and "previous"
 
 - A **release** run has a version: the tag without `v` and `-stable`/`-lts`
   (`v26.12.2.9-stable` → `26.12.2.9`, `v0.2.5` → `0.2.5`). A **nightly** is a
   scheduled run on a branch. A **commit** run is anything else.
-- A **ref** in a URL or API call resolves to one run of a repository: a version
-  or tag, a full or short commit hash, a run id, or `latest` (the newest release
-  with results). When several runs match, the newest by start time with results
-  wins. A ref that is none of these is a branch (`main`): the run with results
-  of the newest commit on it, a nightly or commit run before a release; a run
-  that names no branch is on `main`. A run's `ref` is unique within its
-  repository; without the `repo` parameter, the runs each repository resolves a
-  ref to compete by date, as the lists order them: with results first, then
-  the later release date of a release or start of another run, then the later
-  start.
+- A **ref** in a URL or API call resolves to one run of a repository among the
+  runs the server serves: a version or tag, a full or short commit hash, a run
+  id, or `latest` (the newest release with results). When several runs match,
+  the newest by start time with results wins. A ref that is none of these is a
+  branch (`main`): the run with results of the newest commit on it, a nightly
+  or commit run before a release; a run that names no branch is on `main`. A
+  run's `ref` is unique within its repository; without the `repo` parameter,
+  the runs each repository resolves a ref to compete by date, as the lists
+  order them: with results first, then the later release date of a release or
+  start of another run, then the later start.
 - Releases are ordered by release date. The **previous** run of a release is the
   release before it; of a nightly, the nightly of the newest earlier commit on
   the same branch, or its parent release when there is none; of a commit run,

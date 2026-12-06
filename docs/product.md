@@ -62,11 +62,12 @@ search opens over any of them.
 
 ### Releases (start page)
 
-Shows every release and the nightly runs on `main` as one list, newest first:
-version, date, commit, number of micro benchmarks, geomean change against the
-previous run, counts of faster and slower benchmarks, a column per suite of the
-repositories shown with the score and place of that commit's suite result, and
-the run status (ok, partial, failed with its log, queued).
+Shows every release and the nightly runs on `main` among the newest 100 runs of
+the store as one list, newest first: version, date, commit, number of micro
+benchmarks, geomean change against the previous run, counts of faster and
+slower benchmarks, a column per suite of the repositories shown with the score
+and place of that commit's suite result, and the run status (ok, partial,
+failed with its log, queued).
 
 A suite cell shows the score of a result measured at the run's commit in the
 run's environment and its place in grey after it ("×1.95 2 of 4"), with a
