@@ -28,8 +28,20 @@ files; `nsop serve` reads that directory, so there is no database.
 
 ## Releases
 
-Each release on the [releases page](https://github.com/lynxbase/nsop/releases) has an
-archive of `nsop` for Linux and macOS on amd64 and arm64, and `SHA256SUMS`. The
+On Linux and macOS, on amd64 and arm64, this installs the newest release, and run
+again it updates to the newest one:
+
+```sh
+curl -fsSL https://nsop.lynxdb.org/install.sh | sh
+```
+
+The installer downloads the archive for the machine, checks it against the release's
+`SHA256SUMS` and puts `nsop` where one already is, else in `/usr/local/bin` or
+`~/.local/bin`. `sh -s -- --version 0.1.0` installs that version and `sh -s -- --help`
+lists the other options.
+
+Each release on the [releases page](https://github.com/lynxbase/nsop/releases) has the
+same archives of `nsop` for Linux and macOS on amd64 and arm64, and `SHA256SUMS`. The
 container image `ghcr.io/lynxbase/nsop` is tagged with each version, and `latest`
 names the newest release. It runs `nsop serve` as user 65532 on port 8080 and keeps
 the store in the volume `/data`:
@@ -202,6 +214,7 @@ nightly schedule, that runs `nsop run --out` and uploads the bundle with the tok
 ```sh
 mise run test          # Go tests
 mise run test:web      # tests of the web app
+mise run test:install  # the installer against a download site on the disk
 mise run lint          # Go, web app, shell scripts, workflows and commit subjects
 mise run dev           # builds bin/nsop and serves ./data on :8080
 mise run web:dev       # web app with hot reload, proxies /api to :8080
