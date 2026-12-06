@@ -65,10 +65,12 @@
 	const suites = $derived(page.data.suites);
 	const scopes = $derived(searchScopes(suites !== null));
 	const several = $derived(page.data.repositories.length > 1);
+	// The examples fit on one line of the panel: with several repositories
+	// they are shorter, and next to the suite: example func: gives way, as
+	// plain words find functions too.
 	const filterHints = $derived([
-		...(several ? ['repo:filetrace'] : []),
-		'pkg:tokenfilter',
-		'func:span',
+		...(several ? ['repo:lynxdb', 'pkg:vec'] : ['pkg:tokenfilter']),
+		...(several && suites ? [] : ['func:span']),
 		'is:slower',
 		'in:26.12.1.106',
 		...(suites ? ['suite:jsonbench'] : []),
