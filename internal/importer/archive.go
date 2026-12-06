@@ -119,8 +119,8 @@ func extractFile(root *os.Root, name string, r io.Reader, size int64) error {
 }
 
 // TopDir returns dir when it holds the file name, or its only entry when
-// that is a directory: an archive holds a directory's files at its top
-// level or inside one directory.
+// that is a directory holding it: an archive holds a directory's files at
+// its top level or inside one directory.
 func TopDir(dir, name string) (string, error) {
 	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 		return dir, nil
@@ -130,7 +130,10 @@ func TopDir(dir, name string) (string, error) {
 		return "", err
 	}
 	if len(entries) == 1 && entries[0].IsDir() {
-		return filepath.Join(dir, entries[0].Name()), nil
+		sub := filepath.Join(dir, entries[0].Name())
+		if _, err := os.Stat(filepath.Join(sub, name)); err == nil {
+			return sub, nil
+		}
 	}
 	return "", &InvalidBundleError{[]string{fmt.Sprintf("archive: no %s at the top level or in a single top-level directory", name)}}
 }

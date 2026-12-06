@@ -153,6 +153,7 @@ func TestUploadResult(t *testing.T) {
 	}{
 		{"in a directory", resultArchive(t, "lynxdb", nil), http.StatusCreated, `{"id":"20261205-jsonbench-lynxdb-1000m-fc37cc5e","stored":true}`},
 		{"no result.json", bundleArchive(t, map[string]string{"log.txt": "x"}), http.StatusBadRequest, "no result.json"},
+		{"no result.json in the directory", bundleArchive(t, map[string]string{"result/log.txt": "x"}), http.StatusBadRequest, "no result.json"},
 		{"invalid result", resultArchive(t, "", resultWith(t, `"status": "ok"`, `"status": "done"`)),
 			http.StatusBadRequest, `status: \"done\" is not ok, partial or failed`},
 		{"result.json not JSON", resultArchive(t, "", map[string]string{"result.json": "{"}), http.StatusBadRequest, "not valid JSON"},
