@@ -6,12 +6,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"github.com/lynxbase/nsop/internal/catalog"
@@ -124,8 +126,30 @@ of the same slot and date is refused unless --replace is given.
 	}
 	adder := suite.NewAdder(st)
 
-	// change applies the flags that override what a result says.
-	change := func(r *suite.Result) {
+	storeRuns := sync.OnceValues(func() ([]*model.Run, error) { return completeRuns(st) })
+
+	// change applies the flags that override what a result says to r, read
+	// from the result directory dir.
+	change := func(r *suite.Result, dir string) error {
+		// An own result of another repository, which nsop suite run wrote in
+		// the repository that holds the suite, becomes one of repo at the
+		// revision the flags give.
+		var moved *suite.Revision
+		if *repo != "" && (*commit != "" || *tag != "") && r.Revision != nil && !strings.EqualFold(r.Repository, *repo) {
+			moved = r.Revision
+			r.Revision = nil
+			if r.Source.Scripts == "" {
+				scripts, err := scriptsOf(r.Repository, moved.Commit, dir)
+				if err != nil {
+					return err
+				}
+				r.Source.Scripts = scripts
+			}
+			// nsop suite run's default, of the other repository's revision.
+			if r.System.Version == cmpOr(moved.Version, shortCommit(moved.Commit)) {
+				r.System.Version = ""
+			}
+		}
 		if *repo != "" {
 			r.Repository = *repo
 		}
@@ -151,6 +175,15 @@ of the same slot and date is refused unless --replace is given.
 			if *tag != "" {
 				r.Revision.Tag, r.Revision.Version = *tag, release.Version(*tag)
 			}
+			if moved != nil {
+				runs, err := storeRuns()
+				if err != nil {
+					return err
+				}
+				if run := runAt(runs, *repo, *commit, *tag); run != nil {
+					r.Revision.Branch, r.Revision.CommitDate = run.Branch, &run.CommitDate
+				}
+			}
 			// As nsop suite run records it: the revision's version, else
 			// its short commit.
 			if r.System.Version == "" {
@@ -160,6 +193,7 @@ of the same slot and date is refused unless --replace is given.
 		if env != nil {
 			r.Environment = *env
 		}
+		return nil
 	}
 	failed := 0
 	warner := &slugWarner{st: st}
@@ -178,6 +212,11 @@ of the same slot and date is refused unless --replace is given.
 		}
 		printAdded(a, st)
 		warner.check(a.Result.Repository)
+		if (*commit != "" || *tag != "") && *systemVersion == "" {
+			if w := versionWarning(a.Result); w != "" {
+				fmt.Fprintf(os.Stderr, "nsop: warning: %s: %s; --system-version overrides it\n", arg, w)
+			}
+		}
 	}
 	if failed > 0 {
 		return fmt.Errorf("suite import: %d of %d not imported", failed, fs.NArg())
@@ -187,7 +226,7 @@ of the same slot and date is refused unless --replace is given.
 
 // importOne stores one result directory or file. A file is copied into a
 // temporary result directory first, converted when it is not nsop's.
-func importOne(st *store.Store, adder *suite.Adder, arg, format string, change func(*suite.Result), opt suite.ImportOptions, replace bool) (*suite.Added, error) {
+func importOne(st *store.Store, adder *suite.Adder, arg, format string, change func(*suite.Result, string) error, opt suite.ImportOptions, replace bool) (*suite.Added, error) {
 	fi, err := os.Stat(arg)
 	if err != nil {
 		return nil, err
@@ -244,7 +283,9 @@ func importOne(st *store.Store, adder *suite.Adder, arg, format string, change f
 			original = b
 		}
 	}
-	change(r)
+	if err := change(r, tmp); err != nil {
+		return nil, err
+	}
 	if err := suite.WriteDir(tmp, r, original); err != nil {
 		return nil, err
 	}
@@ -263,6 +304,55 @@ func printAdded(a *suite.Added, st *store.Store) {
 		return
 	}
 	fmt.Printf("nsop: stored %s in %s\n", a.ID, st)
+}
+
+// scriptsOf is where the scripts of a result that nsop suite run wrote in
+// repository repo at commit are: the suite's directory, which the
+// suite.json in dir names, at that commit on GitHub, as the server links
+// the scripts of a result of its own repository. It is "" when repo is not
+// a GitHub owner/name or dir holds no suite.json.
+func scriptsOf(repo, commit, dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, suite.DefinitionFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var def suite.Definition
+	if err := json.Unmarshal(b, &def); err != nil {
+		return "", fmt.Errorf("%s: %w", suite.DefinitionFile, err)
+	}
+	if commit == "" || def.Dir == "" || release.GitHubRepo("https://github.com/"+repo) != repo {
+		return "", nil
+	}
+	return "https://github.com/" + repo + "/tree/" + commit + "/" + def.Dir, nil
+}
+
+// runAt returns the newest of runs, newest first, of repository repo at
+// commit, or at tag when commit is empty; nil when there is none.
+func runAt(runs []*model.Run, repo, commit, tag string) *model.Run {
+	for _, run := range runs {
+		if strings.EqualFold(catalog.Slug(run.Repo), repo) && (commit != "" && run.Commit == commit || commit == "" && run.Tag == tag) {
+			return run
+		}
+	}
+	return nil
+}
+
+// versionWarning says what is wrong with the system version of own result
+// r: it is not the version of the result's tag, or without a tag, it is
+// neither the short commit nor anything with a digit, as "dev", which a
+// build without a version reports; "" when nothing is.
+func versionWarning(r *suite.Result) string {
+	v, rev := r.System.Version, r.Revision
+	switch {
+	case rev.Tag != "" && v != rev.Version:
+		return fmt.Sprintf("system.version %q is not %s, the version of %s", v, rev.Version, rev.Tag)
+	case rev.Tag == "" && v != shortCommit(rev.Commit) && !strings.ContainsAny(v, "0123456789"):
+		return fmt.Sprintf("system.version %q is no version", v)
+	}
+	return ""
 }
 
 // slugWarner warns once per repository when a result's repository slug is
