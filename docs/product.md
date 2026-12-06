@@ -183,7 +183,9 @@ release page.
 
 ### Query: one query, all systems
 
-One query of a suite, with tabs for its sibling queries. Shows the query text in
+One query of a suite, with tabs for its sibling queries, at the scale, machine
+and LynxDB version the Systems screen showed (the newest LynxDB result without
+a version). Shows the query text in
 each system's language (PPL for LynxDB, SQL for ClickHouse, LogsQL, ES|QL and so
 on; two side by side, picked by toggles), the cold run and the hot attempts per
 system with the best, the ratio to the fastest, the answer check, LynxDB's time

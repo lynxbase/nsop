@@ -51,7 +51,14 @@
 
 	const scaleParam = $derived(param.string(page.url, 'scale') || null);
 	const machineParam = $derived(param.string(page.url, 'machine') || null);
-	const keep = $derived({ repo: repo.repo, scale: scaleParam, machine: machineParam });
+	/** The own system's version shown; null for its newest result. */
+	const versionParam = $derived(param.string(page.url, 'version') || null);
+	const keep = $derived({
+		repo: repo.repo,
+		scale: scaleParam,
+		machine: machineParam,
+		version: versionParam
+	});
 
 	// --- data ------------------------------------------------------------------------
 
@@ -65,7 +72,7 @@
 
 	$effect(() => {
 		const ac = new AbortController();
-		const q = { repo: repo.repo, scale: scaleParam, machine: machineParam };
+		const q = { repo: repo.repo, scale: scaleParam, machine: machineParam, version: versionParam };
 		const fresh = retries > 0;
 		load = { state: 'loading', view: untrack(() => load.view) };
 		getSuiteQuery(suite.key, query.key, q, { signal: ac.signal, fresh }).then(
@@ -292,7 +299,9 @@
 <TitleRow
 	kind="Query"
 	subject="{suite.title} {query.label}"
-	title={[queryName, scaleKey, machineLabel].filter((p) => p).join(' · ')}
+	title={[queryName, scaleKey, machineLabel, versionParam && `${ownName} ${versionParam}`]
+		.filter((p) => p)
+		.join(' · ')}
 >
 	{#snippet actions()}
 		<a class="btn" href={systemsUrl(suite.key, keep)}>All queries</a>
@@ -324,8 +333,13 @@
 			: ''}"
 	>
 		{load.error instanceof Error ? sentence(load.error.message) : ''}
+		{#if versionParam}
+			<a href={queryUrl(suite.key, query.key, { ...keep, version: null })}>
+				Show the newest {ownName} result
+			</a>, or
+		{/if}
 		<a href={queryUrl(suite.key, query.key, { repo: repo.repo })}>
-			Show the query at the suite's default scale
+			the query at the suite's default scale
 		</a>.
 	</EmptyState>
 {:else if load.state === 'error'}

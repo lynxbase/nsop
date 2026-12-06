@@ -171,7 +171,13 @@
 	const rowId = (r: RankedResult) => r.result.id + (r.second ? '#second' : '');
 
 	// Keeps the repository, scale and machine on the links to the Query screen.
-	const queryParams = $derived({ repo: repo.repo, scale: scaleParam, machine: machineParam });
+	/** A query opens at the scale, machine and own version shown; the second row stays here. */
+	const queryParams = $derived({
+		repo: repo.repo,
+		scale: scaleParam,
+		machine: machineParam,
+		version: versionParam
+	});
 
 	function rowName(r: RankedResult) {
 		const name = nameOf(r.result.system);

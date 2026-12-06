@@ -99,6 +99,15 @@ describe('Systems and Query routes', () => {
 		expect(
 			queryUrl('jsonbench', 'q2', { repo: 'lynxbase/lynxdb', lang: ['lynxdb', 'clickhouse'] })
 		).toBe('/systems/jsonbench/q2?lang=lynxdb%2Cclickhouse');
+		// The Systems screen hands its scale, machine and own version to a query; unset ones stay out.
+		expect(
+			queryUrl('jsonbench', 'q2', {
+				repo: 'lynxbase/lynxdb',
+				scale: null,
+				machine: 'm6i.8xlarge',
+				version: '26.12.1.106'
+			})
+		).toBe('/systems/jsonbench/q2?machine=m6i.8xlarge&version=26.12.1.106');
 		setRepositoryCount(3);
 		expect(
 			systemsUrl('jsonbench', {
