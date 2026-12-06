@@ -273,10 +273,8 @@
 		<div class="toolbar">
 			<span class="lbl">Machine</span>
 			<ToggleGroup wrap label="Machine" value={run.machineKey} options={machineOptions} />
-			<span class="note">
-				{#if otherMachine}
-					{run.label} ran on {detail.machines.length} machines; each is compared only with runs on its
-					own.
+			{#if otherMachine}
+				<span class="note">
 					<a
 						href={compareUrl({
 							repo: run.repo,
@@ -286,10 +284,8 @@
 					>
 						Compare with {otherMachine.machine.label}
 					</a>
-				{:else}
-					{run.label} ran only on this machine of the {detail.repo.machines.length} with runs.
-				{/if}
-			</span>
+				</span>
+			{/if}
 		</div>
 	{/if}
 	<RunMeta {detail} />
