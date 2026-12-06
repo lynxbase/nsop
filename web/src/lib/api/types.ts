@@ -207,7 +207,10 @@ export interface BenchmarkRow {
 	bytesPerOp: number | null;
 	allocsPerOp: number | null;
 	custom: { unit: string; value: number }[];
-	/** sec/op against previous; null when the benchmark is new. */
+	/**
+	 * sec/op against previous, the only metric the run compares (/compare with
+	 * metric gives the others); null when the benchmark is new.
+	 */
 	delta: Delta | null;
 	/** Median sec/op in each of RunDetail.historyRuns; null where the benchmark did not exist. */
 	history: (number | null)[];

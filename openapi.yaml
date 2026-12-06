@@ -512,6 +512,11 @@ paths:
         against the previous run, grouped by package, and the runner's log. A run
         without results (status `queued`, `running` or `failed`) has empty
         `packages` and a null `summary`.
+
+        Changes are in `sec/op` only, to keep the answer small. For another
+        metric, call `compareRuns` with `base` the `ref` of `previous`, `head`
+        this run's `ref` and `metric` (`B/op`, `allocs/op`, `B/s` or a custom
+        unit): its rows carry the same `delta` in that metric.
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Repo'
@@ -3485,7 +3490,7 @@ components:
           items:
             $ref: '#/components/schemas/CustomValue'
         delta:
-          description: '`sec/op` against the previous run; null when there is no previous run or it lacks the benchmark.'
+          description: '`sec/op` against the previous run, the only metric this answer compares (`compareRuns` with `metric` against `previous` gives the others); null when there is no previous run or it lacks the benchmark.'
           oneOf:
             - $ref: '#/components/schemas/Delta'
             - type: 'null'
