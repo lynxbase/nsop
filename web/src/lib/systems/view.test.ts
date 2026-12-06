@@ -4,6 +4,7 @@ import {
 	clearPlace,
 	figureCell,
 	figureText,
+	machineText,
 	profileTypeOf,
 	profileWords,
 	scaleLabel,
@@ -164,6 +165,23 @@ describe('systemsText', () => {
 		expect(systemsText(of('lynxdb'), [])).toBe('1 system');
 		expect(systemsText([], of('quickwit'))).toBe('1 failed');
 		expect(systemsText([], [])).toBeNull();
+	});
+});
+
+describe('machineText', () => {
+	it('adds the spec to the label once', () => {
+		const spec = '32 cores, 125 GiB, gp3 1.5 TB';
+		expect(machineText({ key: 'm6i.8xlarge', label: 'm6i.8xlarge', spec })).toBe(
+			`m6i.8xlarge (${spec})`
+		);
+		expect(
+			machineText({
+				key: '6ccec965df30',
+				label: 'Apple M4 Pro, 12 cores, 24 GiB',
+				spec: '12 cores, 24 GiB'
+			})
+		).toBe('Apple M4 Pro, 12 cores, 24 GiB');
+		expect(machineText({ key: 'm', label: 'm', spec: null })).toBe('m');
 	});
 });
 

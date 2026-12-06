@@ -100,9 +100,12 @@ export function systemsText(
 	return [systems, failures].filter((p) => p !== null).join(', ') || null;
 }
 
-/** "m6i.8xlarge (32 cores, 125 GiB, gp3 1.5 TB)", or the label alone without a spec. */
+/**
+ * "m6i.8xlarge (32 cores, 125 GiB, gp3 1.5 TB)", or the label alone when it
+ * has no spec or already names it, as that of a machine without a type does.
+ */
 export function machineText(m: MachineInfo): string {
-	return m.spec ? `${m.label} (${m.spec})` : m.label;
+	return m.spec && !m.label.includes(m.spec) ? `${m.label} (${m.spec})` : m.label;
 }
 
 const importFormats: Record<SuiteResult['source']['format'], string | null> = {
