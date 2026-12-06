@@ -34,9 +34,12 @@
 	const repo = $derived(param.string(page.url, 'repo') || null);
 	const several = $derived(page.data.repositories.length > 1);
 
-	const keyOf = (repo: string, ref: string, pkg: string, name: string) =>
-		`${repo}\n${ref}\n${pkg}\n${name}`;
-	const key = $derived(keyOf(repo ?? '', data.ref, data.pkg, data.name));
+	/** The machine the URL names; without it the ref names a run on the default machine first. */
+	const onMachine = $derived(param.string(page.url, 'machine') || null);
+
+	const keyOf = (repo: string, ref: string, pkg: string, name: string, machine: string) =>
+		`${repo}\n${ref}\n${pkg}\n${name}\n${machine}`;
+	const key = $derived(keyOf(repo ?? '', data.ref, data.pkg, data.name, onMachine ?? ''));
 
 	interface Loaded {
 		key: string;
@@ -51,8 +54,8 @@
 	$effect(() => {
 		const k = key;
 		const fresh = attempt > 0;
-		const [slug, ref, pkg, name] = k.split('\n');
-		const at = { ref, repo: slug || null };
+		const [slug, ref, pkg, name, machine] = k.split('\n');
+		const at = { ref, repo: slug || null, onMachine: machine || null };
 		const controller = new AbortController();
 		getBenchmark(at, pkg, name, { signal: controller.signal, fresh }).then(
 			(detail) => (loaded = { key: k, detail, error: null }),
@@ -315,10 +318,16 @@
 	kind="Benchmark"
 	title={detail?.name ?? data.name}
 	mono
-	suffix={pkgLabel(detail?.pkg ?? data.pkg)}
+	suffix={pkgLabel(detail?.pkg ?? data.pkg) +
+		(detail && detail.repo.machines.length > 1 ? ` · on ${detail.run.machineKey}` : '')}
 >
 	{#snippet picker()}
-		<RunPicker size="title" {runs} value={runSummary?.ref ?? data.ref} onselect={pickRun} />
+		<RunPicker
+			size="title"
+			runs={detail ? runs.filter((r) => r.machineKey === detail.run.machineKey) : runs}
+			value={runSummary?.ref ?? data.ref}
+			onselect={pickRun}
+		/>
 		{#if runSummary && runSummary.status !== 'ok'}
 			<Chip status={runSummary.status}>
 				{runSummary.status === 'partial'

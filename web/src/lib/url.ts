@@ -142,9 +142,9 @@ function encodePath(path: string): string {
 	return path.split('/').map(encodeSegment).join('/');
 }
 
-/** Releases, the start page. Parameters: repo (the repositories the reader chose), q, show, sel. */
+/** Releases, the start page. Parameters: repo (the repositories the reader chose), machine, q, show, sel. */
 export function releasesUrl(
-	p: { repo?: string[]; q?: string; show?: string; sel?: string[] } = {}
+	p: { repo?: string[]; machine?: string; q?: string; show?: string; sel?: string[] } = {}
 ): string {
 	return withQuery('/', { ...p, repo: severalRepositories ? p.repo : undefined });
 }

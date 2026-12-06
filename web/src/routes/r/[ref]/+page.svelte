@@ -39,38 +39,42 @@
 	import Select from '#lib/ui/Select.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TitleRow from '#lib/ui/TitleRow.svelte';
+	import ToggleGroup from '#lib/ui/ToggleGroup.svelte';
 
 	/** Log entries shown under the table; the Run log tab shows all. */
 	const logTail = 5;
 
 	const ref = $derived(page.params.ref ?? '');
+	/** The machine the URL names; without it the ref names a run on the default machine first. */
+	const onMachine = $derived(param.string(page.url, 'machine') || null);
+	const key = $derived(`${ref} ${onMachine ?? ''}`);
 	/** The repository the URL names; without it the server looks in every repository. */
 	const repo = $derived(param.string(page.url, 'repo') || null);
 	const several = $derived(page.data.repositories.length > 1);
 
-	let loaded = $state<{ ref: string; detail: RunDetail } | null>(null);
-	let failed = $state<{ ref: string; error: unknown } | null>(null);
+	let loaded = $state<{ key: string; detail: RunDetail } | null>(null);
+	let failed = $state<{ key: string; error: unknown } | null>(null);
 	let runs = $state<RunSummary[]>([]);
 	let attempt = $state(0);
 
 	$effect(() => {
-		const r = ref;
-		const at = { ref: r, repo };
+		const k = key;
+		const at = { ref, repo, onMachine };
 		void attempt;
 		const ac = new AbortController();
 		getRun(at, { signal: ac.signal }).then(
 			(detail) => {
-				loaded = { ref: r, detail };
+				loaded = { key: k, detail };
 				failed = null;
 			},
 			(error) => {
-				if (!ac.signal.aborted) failed = { ref: r, error };
+				if (!ac.signal.aborted) failed = { key: k, error };
 			}
 		);
 		return () => ac.abort();
 	});
 
-	const detail = $derived(loaded?.ref === ref ? loaded.detail : null);
+	const detail = $derived(loaded?.key === key ? loaded.detail : null);
 
 	// The picker offers the runs of the page's repository.
 	const pickerRepo = $derived(several ? (repo ?? detail?.run.repo ?? null) : null);
@@ -92,8 +96,26 @@
 		}
 	});
 
-	const error = $derived(failed?.ref === ref ? failed.error : null);
+	const error = $derived(failed?.key === key ? failed.error : null);
 	const run = $derived(detail?.run ?? null);
+	/** The picker offers the runs of the run's machine, which it is compared with. */
+	const pickerRuns = $derived(run ? runs.filter((r) => r.machineKey === run.machineKey) : runs);
+	/** The revision's run on each machine, shown when the repository's runs are on several. */
+	const machineOptions = $derived(
+		detail && run && detail.repo.machines.length > 1
+			? detail.machines.map((m) => ({
+					value: m.machine.key,
+					label: m.machine.label,
+					href: releaseUrl(
+						{ ref: run.version ?? run.shortCommit, repo: run.repo },
+						{ machine: m.machine.key }
+					)
+				}))
+			: []
+	);
+	const otherMachine = $derived(
+		detail?.machines.find((m) => m.machine.key !== run?.machineKey) ?? null
+	);
 	const kind = $derived(run?.kind ?? runs.find((r) => r.ref === ref)?.kind ?? 'release');
 	const kindLabel = $derived({ release: 'Release', nightly: 'Nightly', commit: 'Commit' }[kind]);
 	const withResults = $derived(run !== null && hasResults(run));
@@ -135,7 +157,12 @@
 	const compareHref = $derived(
 		compareUrl({ repo: run?.repo ?? repo, base: previous?.ref, head: run?.ref ?? ref })
 	);
-	const releasesHref = $derived(releasesUrl({ repo: several && run ? [run.repo] : undefined }));
+	const releasesHref = $derived(
+		releasesUrl({
+			repo: several && run ? [run.repo] : undefined,
+			machine: detail && detail.repo.machines.length > 1 ? detail.run.machineKey : undefined
+		})
+	);
 
 	function toggle(p: string) {
 		const next = new Set(closed);
@@ -197,7 +224,12 @@
 	suffixTitle={run?.command}
 >
 	{#snippet picker()}
-		<RunPicker size="title" {runs} value={run?.ref ?? ref} onselect={(r) => pickRun(r)} />
+		<RunPicker
+			size="title"
+			runs={pickerRuns}
+			value={run?.ref ?? ref}
+			onselect={(r) => pickRun(r)}
+		/>
 	{/snippet}
 	{#snippet actions()}
 		<a class="btn" href={releasesHref}>All releases</a>
@@ -237,6 +269,29 @@
 {:else if !detail || !run}
 	<div class="blocks pending"></div>
 {:else}
+	{#if machineOptions.length > 0}
+		<div class="toolbar">
+			<span class="lbl">Machine</span>
+			<ToggleGroup wrap label="Machine" value={run.machineKey} options={machineOptions} />
+			<span class="note">
+				{#if otherMachine}
+					{run.label} ran on {detail.machines.length} machines; each is compared only with runs on its
+					own.
+					<a
+						href={compareUrl({
+							repo: run.repo,
+							base: otherMachine.run.ref,
+							head: run.ref
+						})}
+					>
+						Compare with {otherMachine.machine.label}
+					</a>
+				{:else}
+					{run.label} ran only on this machine of the {detail.repo.machines.length} with runs.
+				{/if}
+			</span>
+		</div>
+	{/if}
 	<RunMeta {detail} />
 	{#if !withResults}
 		{@render logSection(true)}
@@ -374,6 +429,10 @@
 <div style="height: 32px"></div>
 
 <style>
+	.lbl {
+		font-size: 12px;
+		color: #5f6368;
+	}
 	.note {
 		font-size: 12px;
 		color: #5f6368;

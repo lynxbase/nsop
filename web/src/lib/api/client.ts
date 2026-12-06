@@ -66,11 +66,17 @@ export function apiUrl(path: string, query: Query = {}): string {
 export interface RunAt {
 	ref: string;
 	repo?: string | null;
+	/** Key of the machine to resolve ref on; without it, the repository's default machine first. */
+	onMachine?: string | null;
 }
 
 /** The path and query of a run-scoped endpoint. */
 function runUrl(run: RunAt, path = '', query: Query = {}): string {
-	return apiUrl('/runs/' + encodeURIComponent(run.ref) + path, { repo: run.repo, ...query });
+	return apiUrl('/runs/' + encodeURIComponent(run.ref) + path, {
+		repo: run.repo,
+		machine: run.onMachine,
+		...query
+	});
 }
 
 // --- JSON endpoints ------------------------------------------------------------
@@ -129,7 +135,13 @@ export function getSource(
 
 /** head against base, two runs of repo, in one metric (sec/op when left out). */
 export function getCompare(
-	q: { repo?: string | null; base: string; head: string; metric?: string | null },
+	q: {
+		repo?: string | null;
+		base: string;
+		head: string;
+		metric?: string | null;
+		machine?: string | null;
+	},
 	opts?: RequestOptions
 ): Promise<CompareResponse> {
 	return getJSON(apiUrl('/compare', q), opts, onceInCompare);
