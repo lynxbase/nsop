@@ -189,8 +189,10 @@ on; two side by side, picked by toggles), the cold run and the hot attempts per
 system with the best, the ratio to the fastest, the answer check, LynxDB's time
 and peak memory on this query by version with the fastest system as a reference
 line, and, when the harness wrote them for the result shown, where LynxDB spends
-the time by stage, its explain output and its CPU profile as a flame graph and a
-top table with the `.pprof` download.
+the time by stage, its explain output and its profile as a flame graph and a
+top table with the `.pprof` download. The profile shows CPU time when the pprof
+holds it; a toggle offers the other sample types the file holds, such as
+`alloc_space` and `inuse_space` of a heap profile.
 
 Use cases: see why LynxDB is slow or fast on one query; compare how each system
 writes it; track one query across LynxDB releases; open the profile behind a

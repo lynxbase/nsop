@@ -338,7 +338,7 @@ URL.
 | `/compare` | Compare | `repo`, `base`, `head`, `metric`, `show` = all, changed, faster, slower |
 | `/systems` | Systems of the first repository with suite results, its first suite | `repo` |
 | `/systems/{suite}` | Systems | `repo`; `scale`, `machine` (a machine key), `systems`, `types`, `version`, `second` as for `GET /api/v1/suites/{suite}`; `metric` = combined, cold, hot, load, storage |
-| `/systems/{suite}/{query}` | Query | `repo`; `scale`, `machine`; `lang` = the systems whose query texts show, two at most |
+| `/systems/{suite}/{query}` | Query | `repo`; `scale`, `machine`; `lang` = the systems whose query texts show, two at most; `type` = a sample type of `QueryInsight.profileTypes` (default: the first) |
 | `/search` | Full search results | `q`, `scope`, `in`, `repo` |
 
 In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
