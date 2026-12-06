@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/lynxbase/nsop/internal/catalog"
+	"github.com/lynxbase/nsop/internal/store"
 	"github.com/lynxbase/nsop/internal/suite"
 )
 
@@ -263,6 +264,9 @@ func (s *Server) suiteResultFile(w http.ResponseWriter, r *http.Request) error {
 		return notFound("result %s has no file %s", id, rel)
 	}
 	b, err := s.cat.ReadResultFile(res, rel)
+	if errors.Is(err, store.ErrOutside) {
+		s.log.Warn("result file is a link out of the store", "result", id, "file", rel)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return notFound("result %s has no file %s", id, rel)
 	}

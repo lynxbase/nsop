@@ -35,6 +35,9 @@ func (d *dirBackend) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	}
 	// OpenInRoot also refuses symbolic links that leave the directory.
 	f, err := os.OpenInRoot(d.dir, filepath.FromSlash(key))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		return nil, d.linkError(key, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +46,28 @@ func (d *dirBackend) Get(_ context.Context, key string) (io.ReadCloser, error) {
 		return nil, &fs.PathError{Op: "open", Path: key, Err: fs.ErrNotExist}
 	}
 	return f, nil
+}
+
+// ErrOutside is returned for a key whose path leads, through a symbolic
+// link, out of the store. It matches fs.ErrNotExist: the store holds no
+// such file.
+var ErrOutside = fmt.Errorf("a symbolic link leads out of the store: %w", fs.ErrNotExist)
+
+// linkError tells why OpenInRoot refused key with err: ErrOutside for a
+// link out of the directory, fs.ErrNotExist for a link to nothing, else err.
+func (d *dirBackend) linkError(key string, err error) error {
+	p, perr := filepath.EvalSymlinks(filepath.Join(d.dir, filepath.FromSlash(key)))
+	if errors.Is(perr, fs.ErrNotExist) {
+		return &fs.PathError{Op: "open", Path: key, Err: fs.ErrNotExist}
+	}
+	root, rerr := filepath.EvalSymlinks(d.dir)
+	if perr != nil || rerr != nil {
+		return err
+	}
+	if rel, rerr := filepath.Rel(root, p); rerr != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("open %s: %w", key, ErrOutside)
+	}
+	return err
 }
 
 func (d *dirBackend) Stat(_ context.Context, key string) (Info, error) {

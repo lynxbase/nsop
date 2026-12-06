@@ -771,7 +771,8 @@ The rules of runs apply:
 The server reads every `result.json` and the `suite.json` of own results when
 the store changes (a few kilobytes each) and keeps them in memory; it reads
 logs, originals and files when a page asks for them, through the cache of
-small files that runs use.
+small files that runs use. A file that is a symbolic link out of the store
+is answered as missing, with a line in the server's log.
 
 ### Commands
 

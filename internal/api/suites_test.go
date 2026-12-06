@@ -228,6 +228,29 @@ func TestConcurrentUploads(t *testing.T) {
 	}
 }
 
+// TestResultFileLinkOut asks for a file of a stored result that is a
+// symbolic link out of the store.
+func TestResultFileLinkOut(t *testing.T) {
+	st := suitesStore(t)
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(st.String(), "suites", exampleResultID, "files", "out.txt")); err != nil {
+		t.Fatal(err)
+	}
+	srv := storeServer(t, st, "")
+	resp, err := http.Get(srv.URL + Prefix + "/suites/jsonbench/results/" + exampleResultID + "/files/out.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || strings.Contains(string(b), "secret") {
+		t.Errorf("GET a link out of the store: %s %s, want 404", resp.Status, b)
+	}
+}
+
 // TestUnscorableResultLeftOut serves a store holding a result whose load
 // time no score can take, written there without the validation of nsop.
 func TestUnscorableResultLeftOut(t *testing.T) {
