@@ -4,6 +4,7 @@
 	import { ApiError, getRuns } from '#lib/api/client.ts';
 	import type { RunsResponse, RunSummary } from '#lib/api/types.ts';
 	import { formatDate, formatDayTime } from '#lib/format.ts';
+	import MachineCell from '#lib/release/MachineCell.svelte';
 	import RepoChooser from '#lib/release/RepoChooser.svelte';
 	import {
 		benchmarksText,
@@ -64,7 +65,7 @@
 
 	/** One column per suite of the repositories shown. */
 	const suiteColumns = $derived(data?.suites ?? []);
-	const columns = $derived(9 + suiteColumns.length);
+	const columns = $derived(10 + suiteColumns.length);
 
 	const machine = $derived(
 		machineView(
@@ -80,6 +81,14 @@
 	const acrossRepositories = $derived(pair !== null && pair.base.repo !== pair.head.repo);
 	const selected = $derived(sel.filter((key) => runs.some((r) => keyOf(r) === key)).length);
 	const repoUrl = (run: RunSummary) => findRepository(repositories, run.repo)?.url ?? '';
+	/** The environment of each machine of the repositories, by repository and machine key. */
+	const environments = $derived(
+		new Map(
+			(data?.repositories ?? []).flatMap((r) =>
+				r.machines.map((m) => [`${r.slug}\n${m.key}`, m.environment] as const)
+			)
+		)
+	);
 	/** The name of a run in its checkbox: the label, and the repository and id where needed. */
 	const nameOf = (run: RunSummary) => (several ? `${run.label} of ${run.repo}` : run.label);
 	/** Names that several runs share, such as a nightly and a rerun of its commit. */
@@ -192,6 +201,10 @@
 				<a class="sans" href={releaseUrl(run, { tab: 'log' })}>log</a>
 			{/if}
 		</td>
+		<MachineCell
+			env={environments.get(`${run.repo}\n${run.machineKey}`)}
+			machineKey={run.machineKey}
+		/>
 	</tr>
 {/snippet}
 
@@ -309,6 +322,7 @@
 						<th title={several ? col.repo : undefined}>{col.title} {col.scale}</th>
 					{/each}
 					<th class="l">Run</th>
+					<th class="l">Machine</th>
 				</tr>
 			</thead>
 			<tbody>

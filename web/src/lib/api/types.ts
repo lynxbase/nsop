@@ -74,6 +74,8 @@ export interface Repository extends RepoInfo {
 export interface RepoMachine extends MachineInfo {
 	/** Runs of the repository on the machine. */
 	runs: number;
+	/** The environment of the machine's newest run. */
+	environment: EnvironmentInfo;
 }
 
 /** The run of a revision on one machine. */

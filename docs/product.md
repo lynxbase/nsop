@@ -66,8 +66,12 @@ Shows every release and the nightly runs on `main` among the newest 100 runs of
 the store as one list, newest first: version, date, commit, number of micro
 benchmarks, geomean change against the previous run, counts of faster and
 slower benchmarks, a column per suite of the repositories shown with the score
-and place of that commit's suite result, and the run status (ok, partial,
-failed with its log, queued).
+and place of that commit's suite result, the run status (ok, partial,
+failed with its log, queued), and the machine on one line: the machine type,
+else the runner's note, else the environment name or ID, with its vCPUs or
+cores and memory ("AWS m6i.8xlarge, eu-north-1 · 32 vCPU · 124 GiB"). The
+note truncates when the table is narrow; the environment, CPU, platform, disk
+and note in full are in the cell's tooltip.
 
 A suite cell shows the score of a result measured at the run's commit in the
 run's environment and its place in grey after it ("×1.95 2 of 4"), with a

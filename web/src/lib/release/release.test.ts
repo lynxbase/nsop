@@ -233,7 +233,28 @@ function repository(
 		url: null,
 		runs: Object.values(runs).reduce((a, b) => a + b, 0),
 		lastRunAt: '2026-12-06T00:00:00Z',
-		machines: Object.entries(runs).map(([key, n]) => ({ key, label: key, spec: null, runs: n })),
+		machines: Object.entries(runs).map(([key, n]) => ({
+			key,
+			label: key,
+			spec: null,
+			runs: n,
+			environment: {
+				id: key,
+				machine: key,
+				name: null,
+				machineType: key,
+				cpu: null,
+				cores: null,
+				memoryBytes: null,
+				os: null,
+				arch: null,
+				nodes: 1,
+				osVersion: null,
+				kernel: null,
+				disk: null,
+				note: null
+			}
+		})),
 		defaultMachine
 	};
 }
