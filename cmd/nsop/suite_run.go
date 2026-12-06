@@ -46,7 +46,7 @@ directory and removed. It exits 0 when the result is ok.
 	fs.StringVar(&queries, "queries", "", "comma-separated query keys to run; only with --out and without --data (default all)")
 	fs.StringVar(&opts.Binary, "binary", "", "a built binary of the revision, passed to the harness as NSOP_BINARY")
 	fs.DurationVar(&opts.Timeout, "timeout", 0, "time the harness has (default the suite's timeout, else 6h)")
-	fs.StringVar(&opts.Branch, "branch", "main", "branch the revision belongs to")
+	fs.StringVar(&opts.Branch, "branch", "", "branch the revision belongs to (default the branch --ref names, else main)")
 	fs.StringVar(&opts.GitHub, "github", "", "GitHub owner/name (default parsed from the origin URL of --repo)")
 	fs.StringVar(&tag, "release-tag", release.DefaultTagPattern, "regexp of release tags")
 	fs.BoolVar(&replace, "replace", false, "store the result although its slot holds one of the same date, and delete that one")

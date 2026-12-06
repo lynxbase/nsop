@@ -44,7 +44,7 @@ without --out it is then written to a temporary directory and removed.
 	fs.StringVar(&opts.Out, "out", "", "bundle directory to write; must not exist or be empty")
 	fs.StringVar(&data, "data", "", "results store to import the bundle into: a directory or s3://bucket/prefix")
 	fs.StringVar(&kind, "kind", "", "release, nightly or commit (default release when a release tag points at the commit, else commit)")
-	fs.StringVar(&opts.Branch, "branch", "main", "branch the run belongs to")
+	fs.StringVar(&opts.Branch, "branch", "", "branch the run belongs to (default the branch --ref names, else main)")
 	fs.StringVar(&packages, "packages", "./...", "comma-separated package patterns")
 	fs.StringVar(&bench, "bench", "", "regexp of the top-level benchmark names to run (default all)")
 	fs.IntVar(&opts.Count, "count", 10, "samples per benchmark")

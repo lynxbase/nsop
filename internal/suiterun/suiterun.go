@@ -53,6 +53,8 @@ type Options struct {
 	Grace time.Duration
 	Env   runner.EnvOptions
 
+	// Branch is the branch the revision belongs to; empty means the branch
+	// Ref names, else main.
 	Branch, GitHub string
 	ReleaseTag     *regexp.Regexp
 	// Workdir holds the checkout and the harness's output directory and is
@@ -401,7 +403,7 @@ func (r *run) copyFiles() error {
 // base is the result with the facts nsop knows and no measurement.
 func (r *run) base() *suite.Result {
 	info := r.src.Info
-	rev := &suite.Revision{Commit: info.Commit, Tag: info.Tag, Branch: r.opts.Branch, CommitDate: &info.CommitDate}
+	rev := &suite.Revision{Commit: info.Commit, Tag: info.Tag, Branch: cmpOr(r.opts.Branch, info.Branch, "main"), CommitDate: &info.CommitDate}
 	if info.Tag != "" {
 		rev.Version = release.Version(info.Tag)
 	}

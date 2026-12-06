@@ -5,6 +5,7 @@ package runner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,7 +33,9 @@ type Options struct {
 
 	// Kind is release when a release tag points at the commit and commit
 	// otherwise, unless set.
-	Kind   model.RunKind
+	Kind model.RunKind
+	// Branch is the branch the run belongs to; empty means the branch Ref
+	// names, else main.
 	Branch string
 
 	Packages     []string       // go list patterns, "./..."
@@ -172,7 +175,7 @@ func (r *run) writeBundle(ctx context.Context, info *release.Info) error {
 		Kind:        r.opts.Kind,
 		Repo:        model.Repo{GitHub: r.opts.GitHub, Origin: r.origin},
 		Commit:      info.Commit,
-		Branch:      r.opts.Branch,
+		Branch:      cmp.Or(r.opts.Branch, info.Branch, "main"),
 		CommitDate:  info.CommitDate,
 		Parent:      info.Parent,
 		Commits:     info.Commits,

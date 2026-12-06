@@ -22,6 +22,7 @@ into the store. Useful flags:
 | `--benchtime` | `go test -benchtime` | `1s` |
 | `--timeout` | limit of one benchmark call | `10m` |
 | `--kind` | `release`, `nightly` or `commit` | from the tag |
+| `--branch` | branch the run belongs to | the branch `--ref` names, else `main` |
 | `--mutexprofile` | also write a mutex profile | off |
 | `--runner-name`, `--runner-note`, `--machine-type`, `--disk` | shown on the site next to the numbers | the host name, no note, no type, no disk |
 | `--env-name` | name of the environment, to tell apart machines whose other facts are equal | none |
@@ -31,8 +32,11 @@ into the store. Useful flags:
 
 A run is a release when a release tag points at its commit (`--release-tag`
 sets the tag pattern), a nightly when it is a scheduled run on a branch, and a
-commit run otherwise. On the site a run is addressed by its version, tag,
-commit hash or branch name, and the Compare screen takes any two of them.
+commit run otherwise. A run belongs to the branch `--ref` names; for a tag or
+a commit, give `--branch` when it is not `main`. On the site a run is
+addressed by its version, tag, commit hash or branch name (the run with
+results of the newest commit on the branch), and the Compare screen takes
+any two of them.
 
 ## Run on one machine and store on another
 

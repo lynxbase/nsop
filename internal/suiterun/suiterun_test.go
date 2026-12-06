@@ -166,6 +166,32 @@ func TestHarnessEnvironment(t *testing.T) {
 	}
 }
 
+// TestBranch checks the branch a result records: the branch --ref names,
+// main for a tag or a commit, and the given branch whatever the ref.
+func TestBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	if out, err := exec.Command("git", "-C", repo, "branch", "perf/in-subquery").CombinedOutput(); err != nil {
+		t.Fatalf("git branch: %v\n%s", err, out)
+	}
+	t.Setenv("MODE", "ok")
+	for _, c := range []struct{ ref, branch, want string }{
+		{"perf/in-subquery", "", "perf/in-subquery"},
+		{"v1.0.0", "", "main"},
+		{"perf/in-subquery", "release-1", "release-1"},
+	} {
+		res, err := Run(context.Background(), Options{Repo: repo, Ref: c.ref, Branch: c.branch, Suite: "events", Scale: "1k", Out: filepath.Join(t.TempDir(), "result")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.Revision.Branch; got != c.want {
+			t.Errorf("--ref %s --branch %q: branch %q, want %q", c.ref, c.branch, got, c.want)
+		}
+	}
+}
+
 // TestHarnessLink runs a harness that leaves a symbolic link in files/.
 func TestHarnessLink(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {

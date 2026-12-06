@@ -166,7 +166,7 @@ Clones the repository (never modifies it), checks out the ref, runs `go test` on
 | `--data` | store to import the run into | none |
 | `--out` | bundle directory to write; must not exist or be empty | none |
 | `--kind` | `release`, `nightly` or `commit` | `release` when a release tag points at the commit, else `commit` |
-| `--branch` | branch the run belongs to | `main` |
+| `--branch` | branch the run belongs to | the branch `--ref` names, else `main` |
 | `--packages` | comma-separated package patterns | `./...` |
 | `--bench` | regexp of top-level benchmark names | all |
 | `--count` | samples per benchmark | 10 |

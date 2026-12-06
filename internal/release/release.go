@@ -117,6 +117,9 @@ func GitHubRepo(url string) string {
 type Info struct {
 	Commit     string // full hash
 	CommitDate time.Time
+	// Branch is the ref when it names a branch of the origin and no tag;
+	// "" when it names a tag or a commit.
+	Branch string
 	// Tag is the release tag on Commit, "" when none. ReleaseDate is its
 	// date: the tagger date of an annotated tag, else the committer date.
 	Tag         string
@@ -138,7 +141,7 @@ type tag struct {
 // looked up as a tag, then as a branch of origin, then as any revision git
 // accepts. Release tags are those matching tagPattern.
 func Resolve(ctx context.Context, dir, ref string, tagPattern *regexp.Regexp) (*Info, error) {
-	commit, err := resolveCommit(ctx, dir, ref)
+	commit, branch, err := resolveCommit(ctx, dir, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +153,7 @@ func Resolve(ctx context.Context, dir, ref string, tagPattern *regexp.Regexp) (*
 	if err != nil {
 		return nil, fmt.Errorf("commit date of %s: %w", commit, err)
 	}
-	info := &Info{Commit: commit, CommitDate: commitDate.UTC()}
+	info := &Info{Commit: commit, CommitDate: commitDate.UTC(), Branch: branch}
 
 	tags, err := releaseTags(ctx, dir, tagPattern)
 	if err != nil {
@@ -185,16 +188,26 @@ func Resolve(ctx context.Context, dir, ref string, tagPattern *regexp.Regexp) (*
 	return info, nil
 }
 
-func resolveCommit(ctx context.Context, dir, ref string) (string, error) {
+// resolveCommit returns the commit ref names in the clone dir, and ref as
+// the branch when it is a branch of the origin.
+func resolveCommit(ctx context.Context, dir, ref string) (commit, branch string, err error) {
 	if ref == "" || strings.HasPrefix(ref, "-") {
-		return "", fmt.Errorf("invalid ref %q", ref)
+		return "", "", fmt.Errorf("invalid ref %q", ref)
 	}
-	for _, rev := range []string{"refs/tags/" + ref, "refs/remotes/origin/" + ref, ref} {
-		if out, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", rev+"^{commit}"); err == nil {
-			return out, nil
+	branch = ref
+	if ref == "HEAD" { // origin/HEAD is the origin's default branch, whatever its name
+		branch = ""
+	}
+	for _, c := range []struct{ rev, branch string }{
+		{"refs/tags/" + ref, ""},
+		{"refs/remotes/origin/" + ref, branch},
+		{ref, ""},
+	} {
+		if out, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", c.rev+"^{commit}"); err == nil {
+			return out, c.branch, nil
 		}
 	}
-	return "", fmt.Errorf("ref %s names no commit", ref)
+	return "", "", fmt.Errorf("ref %s names no commit", ref)
 }
 
 // releaseTags returns the tags matching pattern, newest first by tag date.
