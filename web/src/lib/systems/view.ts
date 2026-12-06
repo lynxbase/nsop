@@ -142,6 +142,36 @@ export const metrics: { key: Metric; label: string }[] = [
 	{ key: 'storage', label: 'Storage size' }
 ];
 
+// --- chart labels ---------------------------------------------------------------
+
+/** A rectangle of a chart in its own units: x grows right, y grows down. */
+export interface Box {
+	x0: number;
+	x1: number;
+	y0: number;
+	y1: number;
+}
+
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * The index of the first candidate place for a label that overlaps none of
+ * the obstacles; when every place overlaps something, the one that overlaps
+ * fewest, the earlier on a tie.
+ */
+export function clearPlace(candidates: Box[], obstacles: Box[]): number {
+	let best = 0;
+	let fewest = Infinity;
+	candidates.forEach((c, i) => {
+		const n = obstacles.filter((o) => overlaps(c, o)).length;
+		if (n < fewest) {
+			best = i;
+			fewest = n;
+		}
+	});
+	return best;
+}
+
 /** Widths in percent of the track of one score at 1x, 10x and 100x zoom. */
 export function barWidths(score: number, max: number): [number, number, number] {
 	const w = max > 0 ? (score / max) * 100 : 0;

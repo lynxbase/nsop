@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MachineInfo, RunSummary, SuiteFigure } from '#lib/api/types.ts';
-import { figureCell, figureText, profileTypeOf, profileWords, scaleLabel } from './view.ts';
+import {
+	clearPlace,
+	figureCell,
+	figureText,
+	profileTypeOf,
+	profileWords,
+	scaleLabel
+} from './view.ts';
 
 const m6i: MachineInfo = { key: 'm6i.8xlarge', label: 'm6i.8xlarge', spec: null };
 const column = { repo: 'lynxbase/lynxdb', suite: 'jsonbench', scale: '1000m' };
@@ -121,6 +128,27 @@ describe('profile of a query', () => {
 	it('names the profile and what its widths measure', () => {
 		expect(profileWords('cpu')).toEqual({ title: 'CPU profile', width: 'CPU time' });
 		expect(profileWords('inuse_space')).toEqual({ title: 'heap profile', width: 'bytes in use' });
+	});
+});
+
+describe('clearPlace', () => {
+	const box = (x0: number, y0: number) => ({ x0, x1: x0 + 100, y0, y1: y0 + 11 });
+
+	it('takes the first place that meets no obstacle', () => {
+		// Above the line at the right end meets the last value; below is free.
+		const value = box(450, 95);
+		expect(clearPlace([box(480, 100), box(480, 118), box(50, 100)], [value])).toBe(1);
+		expect(clearPlace([box(480, 100), box(480, 118)], [])).toBe(0);
+	});
+
+	it('falls back to the place with fewest overlaps', () => {
+		const obstacles = [box(480, 100), box(480, 118), box(60, 118)];
+		expect(
+			clearPlace(
+				[box(480, 100), box(480, 118), box(50, 100), box(50, 118)],
+				[...obstacles, box(40, 100)]
+			)
+		).toBe(0);
 	});
 });
 
