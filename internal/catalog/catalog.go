@@ -320,7 +320,7 @@ func (c *Catalog) loadRun(id string, prev *runData) (d *runData, pending bool, e
 		c.log.Warn("skip run", "id", id, "err", fmt.Sprintf("run.json names id %q", run.ID))
 		return nil, false, nil
 	}
-	return &runData{st: c.st, objects: c.objects, id: id, token: rs.Token, hasLog: rs.HasLog, run: run}, false, nil
+	return &runData{st: c.st, log: c.log, objects: c.objects, id: id, token: rs.Token, hasLog: rs.HasLog, run: run}, false, nil
 }
 
 // warm computes the comparison of every run with its previous run, which

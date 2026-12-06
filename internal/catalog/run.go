@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lynxbase/nsop/internal/model"
@@ -50,7 +52,8 @@ func (r *Run) HasResults() bool {
 // runData holds what is read from a run directory, shared by the snapshots
 // in which the run has the same change token.
 type runData struct {
-	st *store.Store
+	st  *store.Store
+	log *slog.Logger
 	// objects is nil for a local store, where the operating system caches
 	// files.
 	objects *objectCache
@@ -67,7 +70,10 @@ type runData struct {
 
 type results struct {
 	*model.Results
-	index map[stats.Key]int
+	// stored holds, for each entry of Benchmarks, its index in the stored
+	// results.json; nil when the two are the same.
+	stored []int
+	index  map[stats.Key]int
 	// files are the short names of the test files that declare the
 	// benchmarks of each package, sorted.
 	files map[string][]string
@@ -80,6 +86,17 @@ func (r *Run) loadResults() (*results, error) {
 			return nil, err
 		}
 		out := &results{Results: res, index: make(map[stats.Key]int), files: make(map[string][]string)}
+		if kept := measuredOnce(res.Benchmarks); kept != nil {
+			if r.data.log != nil {
+				r.data.log.Warn("run holds benchmarks twice; served once", "id", r.ID,
+					"stored", len(res.Benchmarks), "served", len(kept))
+			}
+			bs := make([]model.Benchmark, len(kept))
+			for i, k := range kept {
+				bs[i] = res.Benchmarks[k]
+			}
+			res.Benchmarks, out.stored = bs, kept
+		}
 		for i, b := range res.Benchmarks {
 			out.index[stats.Key{Package: b.Package, Name: b.Name}] = i
 			if b.Test != nil {
@@ -130,9 +147,96 @@ func (r *Run) TestFiles(pkg string) ([]string, error) {
 	return res.files[pkg], nil
 }
 
-// Functions returns functions.json of the run.
+// Functions returns functions.json of the run, its indexes into
+// Results().Benchmarks.
 func (r *Run) Functions() (*model.FunctionIndex, error) {
-	return r.data.functions.get(func() (*model.FunctionIndex, error) { return r.data.st.Functions(r.ID) })
+	return r.data.functions.get(func() (*model.FunctionIndex, error) {
+		fi, err := r.data.st.Functions(r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if res, err := r.loadResults(); err == nil && res.stored != nil {
+			fi = renumber(fi, res.stored)
+		}
+		return fi, nil
+	})
+}
+
+// measuredOnce returns the indexes of the benchmarks to serve, each
+// benchmark once, or nil when bs holds none twice. go test runs every
+// benchmark whose name extends the pattern's, so the call for "BenchmarkA/b"
+// also measures "BenchmarkA/b/c", and nsop 0.3.0 and older stored what such
+// a call printed besides the result of that benchmark's own call. The entry
+// from the other call shares its output with an entry whose name it extends;
+// of a benchmark stored twice, the other entry is kept, else the later one.
+func measuredOnce(bs []model.Benchmark) []int {
+	type call struct{ pkg, output string }
+	names := make(map[call][]string)
+	keep := make(map[benchmarkID]int)
+	for i, b := range bs {
+		k := call{b.Package, b.Output}
+		names[k] = append(names[k], b.Name)
+		keep[benchmarkID{b.Package, b.Name, b.Procs}] = i
+	}
+	if len(keep) == len(bs) {
+		return nil
+	}
+	foreign := func(b model.Benchmark) bool {
+		return slices.ContainsFunc(names[call{b.Package, b.Output}], func(n string) bool { return strings.HasPrefix(b.Name, n+"/") })
+	}
+	for id, i := range keep {
+		if !foreign(bs[i]) {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if b := bs[j]; (benchmarkID{b.Package, b.Name, b.Procs}) == id && !foreign(b) {
+				keep[id] = j
+				break
+			}
+		}
+	}
+	kept := make([]int, 0, len(keep))
+	for i, b := range bs {
+		if keep[benchmarkID{b.Package, b.Name, b.Procs}] == i {
+			kept = append(kept, i)
+		}
+	}
+	return kept
+}
+
+type benchmarkID struct {
+	pkg, name string
+	procs     int
+}
+
+// renumber makes fi's indexes into a stored results.json indexes into the
+// benchmarks kept of it, stored[i] being the stored index of benchmark i.
+func renumber(fi *model.FunctionIndex, stored []int) *model.FunctionIndex {
+	index := make(map[int]int, len(stored))
+	for i, k := range stored {
+		index[k] = i
+	}
+	out := &model.FunctionIndex{Schema: fi.Schema, Functions: make([]model.FunctionEntry, len(fi.Functions))}
+	for i, f := range fi.Functions {
+		f.Uses = nil
+		for _, u := range fi.Functions[i].Uses {
+			if j, ok := index[u.Benchmark]; ok {
+				u.Benchmark = j
+				f.Uses = append(f.Uses, u)
+			}
+		}
+		out.Functions[i] = f
+	}
+	if len(fi.Measures) == 0 {
+		return out
+	}
+	out.Measures = make([][]int, len(stored))
+	for i, k := range stored {
+		if k < len(fi.Measures) {
+			out.Measures[i] = fi.Measures[k]
+		}
+	}
+	return out
 }
 
 // Manifest returns benchmarks.json of the run.
