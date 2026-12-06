@@ -259,7 +259,9 @@ func (r *Result) Validate() error {
 	r.validateStatus(&p)
 	r.Source.validate(&p)
 	if r.Load != nil {
-		nonNegative(&p, "load.seconds", r.Load.Seconds)
+		if s := r.Load.Seconds; s != nil && !isSeconds(*s) {
+			p.add("load.seconds", "%v is not a time in seconds", *s)
+		}
 		nonNegativeInt(&p, "load.rows", r.Load.Rows)
 	}
 	if r.Storage != nil {
@@ -348,7 +350,7 @@ func (q QueryResult) validate(p *problems, path string, scopeOf map[string]strin
 		times []*float64
 	}{{"cold", q.Cold}, {"hot", q.Hot}} {
 		for j, t := range kind.times {
-			if t != nil && (math.IsNaN(*t) || math.IsInf(*t, 0) || *t < 0) {
+			if t != nil && !isSeconds(*t) {
 				p.add(index(field(path, kind.name), j), "%v is not a time in seconds", *t)
 			}
 		}
@@ -452,11 +454,12 @@ func checkFile(p *problems, at, rel string) {
 	}
 }
 
-func nonNegative(p *problems, path string, v *float64) {
-	if v != nil && (*v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
-		p.add(path, "%v is not a non-negative number", *v)
-	}
-}
+// maxSeconds bounds a time of a result, about 32 years, so that the ratios
+// and penalties of the scores (score.go) stay finite numbers.
+const maxSeconds = 1e9
+
+// isSeconds reports whether v is a time of a result: 0 to maxSeconds.
+func isSeconds(v float64) bool { return v >= 0 && v <= maxSeconds }
 
 func nonNegativeInt(p *problems, path string, v *int64) {
 	if v != nil && *v < 0 {

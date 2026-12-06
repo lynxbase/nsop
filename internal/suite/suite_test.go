@@ -191,6 +191,9 @@ func TestResultErrors(t *testing.T) {
 		{`"hot": [0.05]`, `"hot": [0.05, "x"]`, "queries[0].hot[1]: is a JSON string, want a number"},
 		{`"e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"`, `"e394d3a"`, `revision.commit: "e394d3a" is not a full lowercase commit hash`},
 		{`"hot": [0.05]`, `"hot": [-1]`, "queries[0].hot[0]: -1 is not a time in seconds"},
+		// Its ratio to a time of 1 ms is larger than a float64 holds.
+		{`"hot": [0.05]`, `"hot": [1e307]`, "queries[0].hot[0]: 1e+307 is not a time in seconds"},
+		{`"queries"`, `"load": {"seconds": 2e9}, "queries"`, "load.seconds: 2e+09 is not"},
 		{`"cold": [0.1], "hot": [0.05]`, `"cold": [null]`, "queries[0]: no attempt succeeded and error is empty"},
 		{`"status": "ok"`, `"status": "partial"`, "failure: a partial result says why it stopped"},
 		{`"hot": [0.05]`, `"hot": [0.05], "values": {"memory": 1}`, `queries[0].values.memory: measure "memory" is not defined in measures`},

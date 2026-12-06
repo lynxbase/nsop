@@ -466,7 +466,9 @@ lost to a typo.
 ### result.json
 
 One file per result, in the result's directory. Times are seconds, sizes
-bytes, as everywhere in nsop. A missing value is an absent field, never 0.
+bytes, as everywhere in nsop; a time is at most 1,000,000,000 seconds, so
+that every ratio of the scores is a finite number. A missing value is an
+absent field, never 0.
 
 | Field | Type | Meaning |
 |---|---|---|
