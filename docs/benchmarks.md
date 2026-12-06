@@ -67,16 +67,29 @@ fixed cloud instance type with nothing else running gives narrow intervals; a
 shared CI runner does not. Pass `--machine-type` and `--runner-note` so the
 site says where the numbers come from.
 
-A store can hold runs of several machines, such as the same releases measured
-on an amd64 and an arm64 instance. The site keys a run's machine as the suites
-do: the machine type, else the `--env-name`, else the environment ID. A run is
-compared only with runs on its own machine: its previous run, history, deltas
-and geomean. The Releases page lists one machine at a time, the machine of the
-newest run unless its machine chips pick another, and a run's page links
-the run of the same revision on each other machine. A version or commit in a
-URL names the run on the machine of the newest run when it has one with
-results there; `?machine=c8g.4xlarge` names the run on that machine. `nsop env` prints what a run records
-about the machine and the environment ID that results are compared by.
+A store can hold runs of several environments, such as the same releases
+measured on an amd64 and an arm64 instance. `nsop env` prints what a run
+records about the machine and its environment ID, which equal machines with
+equal `--machine-type`, `--env-name`, `--runner-note` and `--disk` share. A run
+is compared only with runs of its own environment: its previous run, history,
+deltas and geomean. The Releases page lists the runs of every environment in
+one list, the runs of one revision in adjacent rows, and its Machine column
+names each run's machine.
+
+A run's URL names it by a ref and its environment ID:
+`/r/26.12.2.9@dc4942fac865`, `/r/main@dc4942fac865`, and the same on its
+benchmark pages and in Compare's `base` and `head`. A prefix of 6 or more hex
+digits of the ID works when it names one environment. A ref without an
+environment resolves as follows, and the page redirects to the URL with the
+environment of the run it named:
+
+- a run id names that run;
+- a version, tag or commit names the run of the environment that measured it
+  first: the earliest start among its runs with results, else among all its
+  runs, so that a link keeps naming the same run when another environment
+  measures the release later;
+- `latest` and a branch name the newest of what each environment resolves
+  them to.
 
 A typical setup is a CI job on that machine, started by a release tag and by a
 nightly schedule, that runs `nsop run --out` and uploads the bundle with the

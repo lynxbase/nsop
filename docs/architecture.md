@@ -203,12 +203,11 @@ history columns, commit ranges, "first shipped in", `latest`, branch refs, and
 the rule that a run's ref falls back to its id. Two repositories can both
 have a `0.9.0` and a `main`.
 
-Within a repository, runs that measure relate only to runs on the same
-machine: the key `Environment.Machine` of `run.json`'s environment (machine
-type, else name, else environment ID), which the suites use too. Previous run,
-parent release, history, `latest` and branch heads are those of the run's
-machine. A repository's default machine is the machine of its newest run with
-results.
+Within a repository, runs that measure relate only to runs of the same
+environment, by the ID of `run.json`'s environment. Previous run, parent
+release, history, `latest` and branch heads are those of the run's
+environment. The suites key machines by `Environment.Machine` (machine type,
+else name, else environment ID).
 
 ### Runs, refs and "previous"
 
@@ -217,11 +216,20 @@ results.
   scheduled run on a branch. A **commit** run is anything else.
 - A **ref** in a URL or API call resolves to one run of a repository among the
   runs the server serves: a version or tag, a full or short commit hash, a run
-  id, or `latest` (the newest release with results). A ref resolves on the
-  repository's default machine when it names a run with results there, else
-  on its other machines; the `machine` parameter resolves it on one machine.
-  When several runs of a machine match, the newest by start time with results
-  wins. A ref that is none of these is a
+  id, or `latest` (the newest release with results), optionally followed by
+  `@` and an environment ID or a prefix of 6 or more hex digits of one, which
+  resolves the ref among that environment's runs (`SplitAddress` splits at
+  the last `@`, and a suffix that names no environment leaves the whole ref
+  a branch name). When several runs of an environment match, the newest by
+  start time with results wins. Without an environment, a version, tag or
+  commit resolves in the environment that measured it first (earliest start
+  among the matches with results, else among all), and `latest` and a branch
+  to the newest of each environment's. A run's `Address` is its version or
+  short commit with `@` and its environment ID, or its id when that would
+  name another run; the web app links every run by it, and the server
+  redirects a page request for `/r/{ref}...` whose ref lacks the run's
+  environment, or abbreviates it, to the same path with the given ref and
+  the full ID (302, since `latest` and branches move). A ref that is none of these is a
   branch (`main`): the run with results of the newest commit on it, a nightly
   or commit run before a release; a run that names no branch is on `main`. A
   run's `ref` is unique within its repository; without the `repo` parameter,
@@ -356,10 +364,10 @@ URL.
 
 | Route | Screen | Query parameters |
 |---|---|---|
-| `/` | Releases | `repo` = slugs the reader chose; `machine` (default: the machine of the newest run); `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
-| `/r/{ref}` | Release | `repo`; `machine` the ref resolves on; `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
-| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `machine`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
-| `/compare` | Compare | `repo`, `base`, `head`, `machine` both resolve on, `metric`, `show` = all, changed, faster, slower |
+| `/` | Releases | `repo` = slugs the reader chose; `q` filter, `show` = all, releases, nightly, failed; `sel` = two addresses |
+| `/r/{ref}` | Release | `{ref}` = an address, `26.12.2.9@dc4942fac865`; `repo`; `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
+| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
+| `/compare` | Compare | `repo`, `base` and `head` addresses, `metric`, `show` = all, changed, faster, slower |
 | `/systems` | Systems of the first repository with suite results, its first suite | `repo` |
 | `/systems/{suite}` | Systems | `repo`; `scale`, `machine` (a machine key), `systems`, `types`, `version`, `second` as for `GET /api/v1/suites/{suite}`; `metric` = combined, cold, hot, load, storage |
 | `/systems/{suite}/{query}` | Query | `repo`; `scale`, `machine`, `version` (the own system's, default: its newest result) as for `GET /api/v1/suites/{suite}/queries/{query}`; `lang` = the systems whose query texts show, two at most; `type` = a sample type of `QueryInsight.profileTypes` (default: the first) |
@@ -367,9 +375,9 @@ URL.
 
 In `/r/{ref}/b/{pkg}/{name}` the package ends and the name starts at the first
 path segment that begins with `Benchmark`:
-`/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkPhrase/phrase`. Each segment
+`/r/26.12.2.9@dc4942fac865/b/pkg/colstore/tokenfilter/BenchmarkPhrase/phrase`. Each segment
 is percent-encoded. A benchmark of the module's root package `.` has no package
-segment: `/r/1.0.4/b/BenchmarkCacheGet`.
+segment: `/r/1.0.4@6ccec965df30/b/BenchmarkCacheGet`.
 
 A link to a run-scoped or suite page carries `repo=<slug>` only when the store holds
 more than one repository, so the URLs of a store with one repository have no

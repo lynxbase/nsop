@@ -95,12 +95,12 @@ menu of the recently active others (those with a run in the last 30 days unless
 that box is cleared) or of those matching the typed text. The choice is the
 `repo` parameter of the URL. Compare takes two runs of the same repository.
 
-When the runs were measured on several machines, the list shows one machine at
-a time, so that every geomean, faster and slower count is against a run of the
-same machine. Chips between the filter field and the All, Releases, Nightly,
-Failed chips name the machines, each with its number of runs in its tooltip,
-and start on the machine of the newest run; the choice is the `machine`
-parameter. With one machine there are no machine chips.
+When the runs were measured in several environments, the list holds them
+all: a version measured in two has two adjacent rows, in the order the
+environments first appeared, each with its machine in the Machine column and
+its geomean, faster and slower counts against the run before it in its own
+environment. Every row links the run by its version and environment,
+`/r/26.12.2.9@dc4942fac865`.
 
 ### Release: micro benchmarks
 
@@ -126,10 +126,8 @@ Use cases:
 - Jump to a benchmark's page, or straight to its profile.
 - Download raw output, CSV or all profiles.
 
-When the same version or commit was measured on several machines, a row of
-chips above the meta block names the run's machine and the others, each a
-link to that run, with a link to compare the two. The previous run, the history and every Δ are of the run's
-own machine.
+The previous run, the history, every Δ and the version picker are of the
+run's own environment.
 
 ### Benchmark: history and CPU profile
 
@@ -157,9 +155,10 @@ the copied command.
 ### Compare versions
 
 Any base against any head: release, nightly or commit. When base and head ran
-on two machines, such as one version measured on two instance types, the title
-names the machine of each, and a one-line note says that no change is
-coloured as better or worse. Base and Head pickers sit
+in two environments, such as one version measured on two instance types, the
+title names the machine of each, and a one-line note says that no change is
+coloured as better or worse. The pickers name each run's machine when the
+repository has runs of several environments. Base and Head pickers sit
 in the toolbar, with Swap versions. Tabs pick the metric: sec/op, B/op,
 allocs/op, B/s, custom metrics. The summary shows geomean change by package as
 diverging bars and the five largest slowdowns and speedups.
