@@ -29,6 +29,10 @@ type Run struct {
 	// Date is the release date of a release and the start time otherwise.
 	Date   time.Time
 	HasLog bool
+	// Host is the machine the run measured on, keyed as the Systems screen
+	// keys machines (Environment.Machine). A run compares only with runs on
+	// its own machine.
+	Host *Machine
 
 	repo *Repository
 	data *runData

@@ -70,33 +70,50 @@ func newSnapshot(token string, data []*runData) *Snapshot {
 	return s
 }
 
-// index orders the releases of the repository, finds where its commits
-// shipped, indexes its refs and names its runs.
+// index finds the machines of the repository's runs, orders the releases
+// of each machine, finds where its commits shipped, indexes its refs and
+// names its runs.
 func (repo *Repository) index() {
-	repo.versionAt = make(map[string]int)
 	repo.byCommit = make(map[string][]*Run)
 	repo.shipped = make(map[string]*Run)
-	newest := make(map[string]*Run)
+	keys := make([]string, len(repo.runs))
+	envs := make(map[string][]model.Environment)
 	h := sha256.New()
-	for _, r := range repo.runs {
+	var newest *Run
+	for i, r := range repo.runs {
 		repo.byCommit[r.Commit] = append(repo.byCommit[r.Commit], r)
-		if r.Kind != model.KindRelease || r.Version == "" {
-			continue
+		e := r.Env()
+		keys[i] = e.Machine()
+		envs[keys[i]] = append(envs[keys[i]], e)
+		if newest == nil || r.HasResults() != newest.HasResults() && r.HasResults() ||
+			r.HasResults() == newest.HasResults() && r.StartedAt.After(newest.StartedAt) {
+			newest = r
 		}
-		fmt.Fprintf(h, "%s %s\n", r.ID, r.data.token)
-		if n := newest[r.Version]; r.HasResults() && (n == nil || r.StartedAt.After(n.StartedAt)) {
-			newest[r.Version] = r
+		if r.Kind == model.KindRelease && r.Version != "" {
+			fmt.Fprintf(h, "%s %s\n", r.ID, r.data.token)
 		}
 	}
 	repo.releasesKey = hex.EncodeToString(h.Sum(nil))
-	for _, r := range newest {
-		repo.releases = append(repo.releases, r)
+
+	machines := make(map[string]*Machine, len(envs))
+	for key, es := range envs {
+		machines[key] = describeMachine(key, es)
+		repo.machines = append(repo.machines, machines[key])
 	}
-	slices.SortFunc(repo.releases, func(a, b *Run) int {
-		return cmp.Or(a.Date.Compare(b.Date), a.StartedAt.Compare(b.StartedAt), strings.Compare(a.ID, b.ID))
-	})
-	for i, r := range repo.releases {
-		repo.versionAt[r.Version] = i
+	slices.SortFunc(repo.machines, func(a, b *Machine) int { return strings.Compare(a.Key, b.Key) })
+	repo.lines = make(map[string]*line, len(machines))
+	for i, r := range repo.runs {
+		r.Host = machines[keys[i]]
+		l := repo.lines[keys[i]]
+		if l == nil {
+			l = &line{}
+			repo.lines[keys[i]] = l
+		}
+		l.runs = append(l.runs, r)
+	}
+	repo.def = newest.Host
+	for _, l := range repo.lines {
+		l.index()
 	}
 
 	// A commit first shipped in the oldest release whose own range holds it.
@@ -112,23 +129,9 @@ func (repo *Repository) index() {
 		}
 	}
 	for sha, r := range repo.shipped {
-		if i, ok := repo.versionAt[r.Version]; ok {
-			repo.shipped[sha] = repo.releases[i]
+		if q := repo.Resolve(r.Version); q != nil && q.Version == r.Version {
+			repo.shipped[sha] = q
 		}
-	}
-
-	repo.refs = newRefIndex(repo.runs)
-	for _, r := range repo.runs {
-		if !r.HasResults() {
-			continue
-		}
-		branch := cmp.Or(r.Branch, "main")
-		if q := repo.refs.branches[branch]; q == nil || laterBranchHead(r, q) {
-			repo.refs.branches[branch] = r
-		}
-	}
-	if n := len(repo.releases); n > 0 {
-		repo.refs.latest = repo.releases[n-1]
 	}
 
 	for _, r := range repo.runs {
@@ -139,6 +142,43 @@ func (repo *Repository) index() {
 		if repo.Resolve(r.Ref) != r {
 			r.Ref = r.ID
 		}
+	}
+}
+
+// index orders the releases of the line and indexes its refs.
+func (l *line) index() {
+	l.versionAt = make(map[string]int)
+	newest := make(map[string]*Run)
+	for _, r := range l.runs {
+		if r.Kind != model.KindRelease || r.Version == "" {
+			continue
+		}
+		if n := newest[r.Version]; r.HasResults() && (n == nil || r.StartedAt.After(n.StartedAt)) {
+			newest[r.Version] = r
+		}
+	}
+	for _, r := range newest {
+		l.releases = append(l.releases, r)
+	}
+	slices.SortFunc(l.releases, func(a, b *Run) int {
+		return cmp.Or(a.Date.Compare(b.Date), a.StartedAt.Compare(b.StartedAt), strings.Compare(a.ID, b.ID))
+	})
+	for i, r := range l.releases {
+		l.versionAt[r.Version] = i
+	}
+
+	l.refs = newRefIndex(l.runs)
+	for _, r := range l.runs {
+		if !r.HasResults() {
+			continue
+		}
+		branch := cmp.Or(r.Branch, "main")
+		if q := l.refs.branches[branch]; q == nil || laterBranchHead(r, q) {
+			l.refs.branches[branch] = r
+		}
+	}
+	if n := len(l.releases); n > 0 {
+		l.refs.latest = l.releases[n-1]
 	}
 }
 
@@ -158,30 +198,37 @@ func (s *Snapshot) Repository(slug string) *Repository { return s.bySlug[slugKey
 // characters or more), "latest", the newest release with results, or else a
 // branch: the run with results of the newest commit on it, a nightly or
 // commit run before a release; a run that names no branch is on main.
-// Within a repository, when several runs match a version, tag or hash, the
-// newest by start time with results wins; a run without results only when
-// no other run matches. Across repositories the runs each repository
-// resolves ref to compete by newerAcross.
-func (s *Snapshot) Resolve(ref string) *Run { return ResolveIn(s.repos, ref) }
+// Within a repository a ref names a run on its default machine
+// (Repository.DefaultMachine) when it names one there with results, else a
+// run on another machine; "latest" and a branch name the newest release and
+// branch head of the machine. Among the runs of one machine that match a
+// version, tag or hash, the newest by start time with results wins; a run
+// without results only when no other run matches. Across repositories the
+// runs each repository resolves ref to compete by newerAcross.
+func (s *Snapshot) Resolve(ref string) *Run { return ResolveIn(s.repos, ref, "") }
 
 // ResolveIn returns the run ref names in one of repos, or nil, by the rules
-// of Resolve.
-func ResolveIn(repos []*Repository, ref string) *Run {
+// of Resolve; with machine, the run on the machine with that key.
+func ResolveIn(repos []*Repository, ref, machine string) *Run {
 	var best *Run
 	for _, repo := range repos {
-		if r := repo.Resolve(ref); r != nil && (best == nil || newerAcross(r, best)) {
+		r := repo.Resolve(ref)
+		if machine != "" {
+			r = repo.ResolveOn(ref, machine)
+		}
+		if r != nil && (best == nil || newerAcross(r, best)) {
 			best = r
 		}
 	}
 	return best
 }
 
-// Default returns the run a search of the repository looks in: its newest
-// release with results, else its newest run with results, else its newest
-// run.
+// Default returns the run a search of the repository looks in: the newest
+// release with results on its default machine, else its newest run with
+// results, else its newest run.
 func (repo *Repository) Default() *Run {
-	if repo.refs.latest != nil {
-		return repo.refs.latest
+	if r := repo.lines[repo.def.Key].refs.latest; r != nil {
+		return r
 	}
 	for _, r := range repo.runs {
 		if r.HasResults() {
@@ -227,25 +274,26 @@ func newerAcross(r, q *Run) bool {
 // Previous returns the run r compares with, or nil: for a release the
 // release before it, for a nightly the nightly of the newest earlier commit
 // on the same branch, or its parent release when there is none, for a commit
-// run its parent release. Only runs with results of r's repository count.
+// run its parent release. Only runs with results of r's repository on r's
+// machine count.
 func (s *Snapshot) Previous(r *Run) *Run {
-	repo := r.repo
+	l := r.line()
 	switch r.Kind {
 	case model.KindRelease:
-		if i, ok := repo.versionAt[r.Version]; ok {
+		if i, ok := l.versionAt[r.Version]; ok {
 			if i == 0 {
 				return nil
 			}
-			return repo.releases[i-1]
+			return l.releases[i-1]
 		}
-		before := repo.releasesBefore(r)
+		before := l.releasesBefore(r)
 		if len(before) == 0 {
 			return nil
 		}
 		return before[len(before)-1]
 	case model.KindNightly:
 		var prev *Run
-		for _, q := range repo.runs {
+		for _, q := range l.runs {
 			if q.Kind == model.KindNightly && q.Branch == r.Branch && q.HasResults() &&
 				q.Commit != r.Commit && commitBefore(q, r) && (prev == nil || commitBefore(prev, q)) {
 				prev = q
@@ -270,37 +318,42 @@ func commitBefore(q, r *Run) bool {
 }
 
 // ParentRelease returns the run of r's parent release, the newest release
-// among its ancestors, or nil when r's repository has none in the store.
+// among its ancestors, or nil when r's repository has none in the store on
+// r's machine.
 func (s *Snapshot) ParentRelease(r *Run) *Run {
 	if r.Parent == nil {
 		return nil
 	}
-	if i, ok := r.repo.versionAt[r.Parent.Version]; ok {
-		return r.repo.releases[i]
+	l := r.line()
+	if i, ok := l.versionAt[r.Parent.Version]; ok {
+		return l.releases[i]
 	}
 	return nil
 }
 
+// line returns the runs of r's repository on r's machine.
+func (r *Run) line() *line { return r.repo.lines[r.Host.Key] }
+
 // releasesBefore returns the releases with a date before r's, oldest first.
-func (repo *Repository) releasesBefore(r *Run) []*Run {
-	n, _ := slices.BinarySearchFunc(repo.releases, r, func(q, r *Run) int { return q.Date.Compare(r.Date) })
-	return repo.releases[:n]
+func (l *line) releasesBefore(r *Run) []*Run {
+	n, _ := slices.BinarySearchFunc(l.releases, r, func(q, r *Run) int { return q.Date.Compare(r.Date) })
+	return l.releases[:n]
 }
 
 // History returns the releases a history of r covers, oldest first, ending
 // with r: the six releases up to and including a release; for a nightly or
 // commit run, the five releases up to its parent release (or, when the store
 // does not have it, the five newest releases older than the run) and the run.
-// The releases are those of r's repository.
+// The releases are those of r's repository on r's machine.
 func (s *Snapshot) History(r *Run) []*Run {
-	repo := r.repo
+	l := r.line()
 	var before []*Run
-	if i, ok := repo.versionAt[r.Version]; ok && r.Kind == model.KindRelease {
-		before = repo.releases[:i]
+	if i, ok := l.versionAt[r.Version]; ok && r.Kind == model.KindRelease {
+		before = l.releases[:i]
 	} else if p := s.ParentRelease(r); p != nil && r.Kind != model.KindRelease {
-		before = repo.releases[:repo.versionAt[p.Version]+1]
+		before = l.releases[:l.versionAt[p.Version]+1]
 	} else {
-		before = repo.releasesBefore(r)
+		before = l.releasesBefore(r)
 	}
 	before = before[max(0, len(before)-(historyLen-1)):]
 	return append(slices.Clone(before), r)
@@ -360,7 +413,38 @@ func (s *Snapshot) Chain(r *Run) []model.Commit {
 }
 
 // Shipped returns the release of r's repository that commit sha first
-// shipped in, or nil when it is in no release of the store.
+// shipped in, or nil when it is in no release of the store: its run on r's
+// machine, else the run its version resolves to.
 func (s *Snapshot) Shipped(r *Run, sha string) *Run {
-	return r.repo.shipped[sha]
+	rel := r.repo.shipped[sha]
+	if rel == nil {
+		return nil
+	}
+	l := r.line()
+	if i, ok := l.versionAt[rel.Version]; ok {
+		return l.releases[i]
+	}
+	return rel
+}
+
+// OnMachines returns the run of r's revision on each machine of its
+// repository that measured it, ordered by machine key: r itself on r's
+// machine, and on another the run r's version (a release) or commit
+// resolves to there.
+func (s *Snapshot) OnMachines(r *Run) []*Run {
+	rev := r.Commit
+	if r.Kind == model.KindRelease && r.Version != "" {
+		rev = r.Version
+	}
+	var out []*Run
+	for _, m := range r.repo.machines {
+		q := r
+		if m != r.Host {
+			q = r.repo.ResolveOn(rev, m.Key)
+		}
+		if q != nil && q.Commit == r.Commit {
+			out = append(out, q)
+		}
+	}
+	return out
 }

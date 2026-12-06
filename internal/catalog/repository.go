@@ -42,17 +42,19 @@ type Repository struct {
 	LastRunAt time.Time
 
 	runs []*Run // newest first by Date
-	// releases holds the newest run with results of each version, oldest
-	// release first.
-	releases  []*Run
-	versionAt map[string]int // position in releases
-	byCommit  map[string][]*Run
+	// machines are those the runs measured on, by key; def is the machine
+	// of the newest run with results, else of the newest run.
+	machines []*Machine
+	def      *Machine
+	// lines holds the runs of each machine by its key. Runs compare only
+	// with runs of their own machine.
+	lines    map[string]*line
+	byCommit map[string][]*Run
 	// shipped maps a commit to the release it first shipped in.
 	shipped map[string]*Run
 	// releasesKey changes whenever a release run is added, removed or
 	// changed, which is when commit chains and shipped releases can change.
 	releasesKey string
-	refs        refIndex
 	// suites are the repository's suite results; nil when it has none.
 	suites *SuiteRepository
 }
@@ -60,9 +62,63 @@ type Repository struct {
 // Runs returns the runs of the repository, newest first by date.
 func (repo *Repository) Runs() []*Run { return repo.runs }
 
+// Machines returns the machines the runs of the repository measured on,
+// ordered by key.
+func (repo *Repository) Machines() []*Machine { return repo.machines }
+
+// DefaultMachine returns the machine of the newest run with results, else
+// of the newest run: the machine the repository's runs are shown on unless
+// another is asked for.
+func (repo *Repository) DefaultMachine() *Machine { return repo.def }
+
+// RunsOn returns the runs of the repository on the machine with key,
+// newest first by date; nil for a machine it has no run on.
+func (repo *Repository) RunsOn(key string) []*Run {
+	if l := repo.lines[key]; l != nil {
+		return l.runs
+	}
+	return nil
+}
+
 // Resolve returns the run of the repository that ref names, or nil, by the
 // rules of Snapshot.Resolve.
-func (repo *Repository) Resolve(ref string) *Run { return repo.refs.resolve(ref) }
+func (repo *Repository) Resolve(ref string) *Run {
+	best := repo.lines[repo.def.Key].refs.resolve(ref)
+	for _, m := range repo.machines {
+		if m == repo.def {
+			continue
+		}
+		r := repo.lines[m.Key].refs.resolve(ref)
+		if r == nil {
+			continue
+		}
+		if best == nil || best.Host == repo.def && !best.HasResults() && r.HasResults() ||
+			best.Host != repo.def && better(r, best) {
+			best = r
+		}
+	}
+	return best
+}
+
+// ResolveOn returns the run of the repository on the machine with key that
+// ref names, or nil, by the rules of Snapshot.Resolve within that machine.
+func (repo *Repository) ResolveOn(ref, machine string) *Run {
+	if l := repo.lines[machine]; l != nil {
+		return l.refs.resolve(ref)
+	}
+	return nil
+}
+
+// line is the runs of a repository on one machine, the runs that compare
+// with each other.
+type line struct {
+	runs []*Run // newest first by Date
+	// releases holds the newest run with results of each version, oldest
+	// release first.
+	releases  []*Run
+	versionAt map[string]int // position in releases
+	refs      refIndex
+}
 
 // refIndex finds the run a ref names among the runs of one repository or of
 // the whole snapshot without a scan of the runs.

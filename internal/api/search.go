@@ -76,7 +76,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 
 	var runs []*catalog.Run
 	if ref != "" {
-		run := catalog.ResolveIn(repos, ref)
+		run := catalog.ResolveIn(repos, ref, "")
 		if run == nil {
 			var scope *catalog.Repository
 			if len(repos) == 1 {
