@@ -89,7 +89,7 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	get("/compare/benchstat", s.benchstat)
 	get("/compare/csv", s.compareCSV)
 	get("/search", s.search)
-	get("/openapi.yaml", s.openAPI)
+	route(http.MethodGet, "/openapi.yaml", staticFile("application/yaml", nsop.OpenAPI))
 	route(http.MethodPost, "/runs", s.handle(s.upload))
 	route(http.MethodPost, "/suites/results", s.handle(s.uploadResult))
 	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
@@ -251,12 +251,6 @@ func writeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 		return err
 	}
 	writeBody(w, r, "application/json", b)
-	return nil
-}
-
-// openAPI serves openapi.yaml, the description of this API.
-func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) error {
-	writeBody(w, r, "application/yaml", nsop.OpenAPI)
 	return nil
 }
 

@@ -31,7 +31,7 @@ import (
 func loadOpenAPI(t *testing.T) *openapi3.T {
 	t.Helper()
 	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData(nsop.OpenAPI)
+	doc, err := loader.LoadFromData([]byte(nsop.OpenAPI))
 	if err != nil {
 		t.Fatalf("load openapi.yaml: %v", err)
 	}
@@ -71,6 +71,28 @@ func TestOpenAPIRoutes(t *testing.T) {
 		if !registered[r] {
 			t.Errorf("openapi.yaml describes %s, which the server does not serve", r)
 		}
+	}
+}
+
+// TestOpenAPIServed checks that the document is served as it is in the
+// repository, with an ETag that a restart keeps.
+func TestOpenAPIServed(t *testing.T) {
+	var etags []string
+	for range 2 {
+		srv := testServer(t)
+		resp, err := http.Get(srv.URL + Prefix + "/openapi.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/yaml" || string(body) != nsop.OpenAPI {
+			t.Fatalf("GET openapi.yaml: %s, %s, %d bytes; want 200, application/yaml, openapi.yaml", resp.Status, resp.Header.Get("Content-Type"), len(body))
+		}
+		etags = append(etags, resp.Header.Get("ETag"))
+	}
+	if etags[0] != etags[1] {
+		t.Errorf("ETags of two servers differ: %s, %s", etags[0], etags[1])
 	}
 }
 

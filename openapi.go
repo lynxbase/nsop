@@ -6,4 +6,4 @@ import _ "embed"
 // the server serves at /api/v1/openapi.yaml.
 //
 //go:embed openapi.yaml
-var OpenAPI []byte
+var OpenAPI string

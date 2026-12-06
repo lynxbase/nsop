@@ -158,7 +158,8 @@ info:
     Every GET answer carries an `ETag` and `Cache-Control: no-cache`. Send the ETag
     back in `If-None-Match` and the server answers `304 Not Modified` with no body
     while nothing in the store changed. The ETag of a URL changes when any run of
-    the store changes and when the server restarts. Bodies of 1024 bytes or more
+    the store changes and when the server restarts, except that of this document,
+    which changes only with its content. Bodies of 1024 bytes or more
     are gzip-compressed when the request sends `Accept-Encoding: gzip`. Every GET
     path also answers `HEAD` with the same headers and no body.
 
@@ -2510,7 +2511,10 @@ paths:
       operationId: getOpenAPIDocument
       tags: [API description]
       summary: Get this document
-      description: The OpenAPI 3.1 description of this API, as YAML, from the server's own build.
+      description: |
+        The OpenAPI 3.1 description of this API, as YAML, from the server's own
+        build. Its ETag is a hash of the content, so it holds across restarts and
+        changes only with the document.
       parameters:
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
@@ -2537,8 +2541,6 @@ paths:
                     type: object
         '304':
           $ref: '#/components/responses/NotModified'
-        '500':
-          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     uploadToken:
