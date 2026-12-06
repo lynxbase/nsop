@@ -1674,6 +1674,80 @@ paths:
           $ref: '#/components/responses/ProfileNotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /runs/{ref}/results.json:
+    get:
+      operationId: downloadRunResults
+      tags: [Runs]
+      summary: Download every sample of a run as the store's results.json
+      description: |
+        Returns the run's `results.json` as the store holds it, byte for byte,
+        sent as the download `nsop-<ref>-results.json`: every sample of every
+        benchmark in every unit. This is a file of the store, not an answer
+        shaped for the API. Its format is the store layout that
+        `docs/architecture.md` defines and `RELEASING.md` versions; it changes
+        only with the store layout. A benchmark's value in `getRun` and
+        `downloadRunCsv` is the median of `metrics[].values` here.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The run's results.json.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResults'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run has no results (message `run <ref> has no results (status failed)`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/run.json:
+    get:
+      operationId: downloadRunMetadata
+      tags: [Runs]
+      summary: Download what was run, as the store's run.json
+      description: |
+        Returns the run's `run.json` as the store holds it, byte for byte, sent
+        as the download `nsop-<ref>-run.json`: the repository, commit, tag,
+        parent release and the commits since it, runner, machine, Go toolchain,
+        flags, status and times. Every run has one, a failed run too. Like
+        `downloadRunResults` it is a file of the store, in the store layout that
+        `docs/architecture.md` defines and `RELEASING.md` versions.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The run's run.json.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreRun'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/RunNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /compare:
     get:
       operationId: compareRuns
@@ -4081,6 +4155,254 @@ components:
         repo:
           type: string
           description: Slug of the commit's repository.
+    StoreResults:
+      type: object
+      description: |
+        `results.json` of a run directory in the store: the rows the importer
+        parsed from the go test output. `internal/model` defines it.
+      required: [schema, benchmarks]
+      properties:
+        schema:
+          type: integer
+          description: Version of the store's file formats.
+          const: 1
+        benchmarks:
+          type: array
+          description: Every benchmark with results, in the order of the run's go test calls.
+          items:
+            $ref: '#/components/schemas/StoreBenchmark'
+      example:
+        schema: 1
+        benchmarks:
+          - package: .
+            name: BenchmarkCacheGet
+            procs: 12
+            iterations: [2447157, 2679280, 2540275, 2752792, 2489313]
+            metrics:
+              - unit: sec/op
+                values: [8.94e-09, 8.817e-09, 8.806e-09, 9.39e-09, 8.843e-09]
+              - unit: B/op
+                values: [0, 0, 0, 0, 0]
+              - unit: allocs/op
+                values: [0, 0, 0, 0, 0]
+            test:
+              file: github.com/OrlovEvgeny/go-mcache/cache_bench_test.go
+              line: 12
+              endLine: 33
+            output: raw/0001.txt
+            profiles:
+              cpu: profiles/0001.cpu.pprof
+              mem: profiles/0001.mem.pprof
+    StoreBenchmark:
+      type: object
+      description: One benchmark of `results.json` with all its samples.
+      required: [package, name, procs, iterations, metrics, output]
+      properties:
+        package:
+          type: string
+          description: Import path below the module root, `.` for the root package; the `pkg` of the API.
+          examples: [pkg/colstore/tokenfilter]
+        name:
+          type: string
+          description: Name as go test prints it, without the `-<procs>` suffix; the `name` of the API.
+          examples: [BenchmarkPhrase/phrase]
+        procs:
+          type: integer
+          description: GOMAXPROCS from the name's suffix, 1 when there is none.
+        iterations:
+          type: array
+          description: b.N of each sample, in sample order.
+          items:
+            type: integer
+        metrics:
+          type: array
+          description: One entry per unit.
+          items:
+            $ref: '#/components/schemas/StoreMetric'
+        test:
+          $ref: '#/components/schemas/StoreLocation'
+        output:
+          type: string
+          description: Path in the run directory of the go test output the samples come from.
+          examples: [raw/0001.txt]
+        profiles:
+          type: object
+          description: Paths in the run directory of the benchmark's profile files, by kind (`cpu`, `mem`, `mutex`).
+          additionalProperties:
+            type: string
+    StoreMetric:
+      type: object
+      description: The samples of one unit, in base units as benchstat names them (`sec/op`, not ns/op; `B/s`, not MB/s).
+      required: [unit, values]
+      properties:
+        unit:
+          type: string
+          examples: [sec/op]
+        values:
+          type: array
+          description: One value per sample, in the order of `iterations`.
+          items:
+            type: number
+    StoreLocation:
+      type: object
+      description: Where the Benchmark function is declared, as a source path of the run.
+      required: [file, line]
+      properties:
+        file:
+          type: string
+          examples: [github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go]
+        line:
+          type: integer
+        endLine:
+          type: integer
+    StoreRun:
+      type: object
+      description: |
+        `run.json` of a run directory in the store: what was run, where and how.
+        `internal/model` defines it. Fields the runner had no value for are absent.
+      required: [schema, id, kind, repo, commit, status, startedAt]
+      properties:
+        schema:
+          type: integer
+          description: Version of the store's file formats.
+          const: 1
+        id:
+          type: string
+          description: The run id.
+          examples: [20261205T233853Z-f013678]
+        kind:
+          $ref: '#/components/schemas/RunKind'
+        repo:
+          type: object
+          description: The benchmarked repository.
+          required: [module, github]
+          properties:
+            module:
+              type: string
+              examples: [github.com/OrlovEvgeny/go-mcache]
+            github:
+              type: string
+              description: GitHub `owner/name`, empty for another host.
+            origin:
+              type: string
+              description: Where the runner cloned from, without credentials.
+        version:
+          type: string
+          description: Release version, for a release.
+          examples: [1.0.4]
+        tag:
+          type: string
+          examples: [v1.0.4]
+        commit:
+          type: string
+          description: Full commit hash.
+        branch:
+          type: string
+          examples: [master]
+        commitDate:
+          type: string
+          format: date-time
+        releaseDate:
+          type: string
+          format: date-time
+          description: Date of the release tag, for a release.
+        parent:
+          type: object
+          description: The newest release tag that is an ancestor of the commit; absent when there is none.
+          required: [tag, version, commit]
+          properties:
+            tag:
+              type: string
+            version:
+              type: string
+            commit:
+              type: string
+        commits:
+          type: array
+          description: The commits from the parent release to the run's commit, newest first.
+          items:
+            type: object
+            required: [sha, subject, date]
+            properties:
+              sha:
+                type: string
+              subject:
+                type: string
+              date:
+                type: string
+                format: date-time
+              files:
+                type: array
+                description: Paths the commit changed, at most 200.
+                items:
+                  type: string
+        trigger:
+          type: string
+          examples: [tag push]
+        triggeredBy:
+          type: string
+        runner:
+          type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+            note:
+              type: string
+        machine:
+          type: object
+          required: [cpu, cores]
+          properties:
+            type:
+              type: string
+            cpu:
+              type: string
+            cores:
+              type: integer
+            memoryBytes:
+              type: integer
+        go:
+          type: object
+          required: [version, goos, goarch]
+          properties:
+            version:
+              type: string
+            goos:
+              type: string
+            goarch:
+              type: string
+        gomaxprocs:
+          type: integer
+        flags:
+          type: object
+          required: [benchtime, count, benchmem, packages]
+          properties:
+            benchtime:
+              type: string
+              examples: [1s]
+            count:
+              type: integer
+              description: Samples per benchmark (`go test -count`).
+            benchmem:
+              type: boolean
+            packages:
+              type: array
+              items:
+                type: string
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        failure:
+          type: string
+          description: Why the run failed, one line.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        benchmarksExpected:
+          type: integer
+          description: Benchmarks the runner found.
     UploadResponse:
       type: object
       description: The run an upload stored.

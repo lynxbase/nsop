@@ -266,10 +266,16 @@ its repository's slug in `repo`.
 | `GET /api/v1/runs/{ref}/csv` | `text/csv`: the benchmark table |
 | `GET /api/v1/runs/{ref}/profiles.zip` | every profile of the run |
 | `GET /api/v1/runs/{ref}/pprof?pkg=&name=&type=` | the `.pprof` file (`type` is `cpu`, `mem` or `mutex`) |
+| `GET /api/v1/runs/{ref}/results.json` | the run's `results.json` as stored: every sample of every benchmark; 404 for a run without results |
+| `GET /api/v1/runs/{ref}/run.json` | the run's `run.json` as stored, for a failed run too |
 | `GET /api/v1/compare/benchstat?base=&head=` | `text/plain`: the comparison in benchstat's format, all units |
 | `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
 | `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
 | `GET /api/v1/openapi.yaml` | `application/yaml`: the description of this API |
+
+`results.json` and `run.json` are the store's files as they are, byte for
+byte, not a shape of the API: their format is the store layout of
+[Results store](#results-store), and `RELEASING.md` versions them with it.
 
 `GET /llms.txt` answers `llms.txt` of the repository root as `text/plain`: the
 concepts, the requests that answer common questions, the downloads and the CLI,

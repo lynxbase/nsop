@@ -25,7 +25,9 @@ earlier release stop working, or work differently:
 | Command line | a command or flag is removed or renamed, a default changes what is measured or stored, or `NSOP_UPLOAD_TOKEN` changes meaning |
 
 New endpoints, new optional parameters, new fields and new flags are not
-breaking. A commit with a breaking change marks its type with `!`
+breaking. `GET /api/v1/runs/{ref}/results.json` and `/run.json` serve the
+store's files as they are, so their format is part of the store layout, not of
+the API. A commit with a breaking change marks its type with `!`
 (`feat!: store profiles by content hash`), and the release notes list it
 first, under Backward Incompatible Change.
 

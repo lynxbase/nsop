@@ -399,6 +399,43 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// resultsFile serves results.json of the run as the store holds it.
+func (s *Server) resultsFile(w http.ResponseWriter, r *http.Request) error {
+	run, err := resolveRun(r)
+	if err != nil {
+		return err
+	}
+	if err := withResults(run); err != nil {
+		return err
+	}
+	return storedFile(w, r, run, store.ResultsFile)
+}
+
+// runFile serves run.json of the run as the store holds it; every run has
+// one, failed runs too.
+func (s *Server) runFile(w http.ResponseWriter, r *http.Request) error {
+	run, err := resolveRun(r)
+	if err != nil {
+		return err
+	}
+	return storedFile(w, r, run, store.RunFile)
+}
+
+// storedFile writes the JSON file name of the run directory as stored, as
+// the download nsop-{ref}-{name}.
+func storedFile(w http.ResponseWriter, r *http.Request, run *catalog.Run, name string) error {
+	b, err := readRunFile(run, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return notFound("run %s has no %s", run.Ref, name)
+	}
+	if err != nil {
+		return err
+	}
+	saveAs(w, r, run.Repository(), "nsop-"+run.Ref+"-"+name)
+	writeBody(w, r, "application/json", b)
+	return nil
+}
+
 // runCSV writes the benchmark table of the run: one row per benchmark with
 // the medians in base units and the sec/op change against previous.
 func (s *Server) runCSV(w http.ResponseWriter, r *http.Request) error {

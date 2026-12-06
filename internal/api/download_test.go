@@ -51,3 +51,31 @@ func TestDownloadNamesRepository(t *testing.T) {
 		}
 	}
 }
+
+// TestStoredFiles checks that results.json and run.json are the store's
+// files and that a failed run has run.json only.
+func TestStoredFiles(t *testing.T) {
+	srv := testServer(t)
+	v := getJSON(t, srv, "/runs/0.2.0/results.json")
+	wantArray(t, v, 2, "benchmarks")
+	wantArray(t, v, 3, "benchmarks.0.iterations")
+	if got := at(t, getJSON(t, srv, "/runs/f1/run.json"), "status"); got != "failed" {
+		t.Errorf("run.json of f1: status %v, want failed", got)
+	}
+	for path, want := range map[string]int{
+		"/runs/f1/results.json": http.StatusNotFound,
+		"/runs/0.2.0/run.json":  http.StatusOK,
+	} {
+		resp, err := http.Get(srv.URL + Prefix + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("GET %s: %s, want %d", path, resp.Status, want)
+		}
+		if want == http.StatusOK && resp.Header.Get("Content-Disposition") != "attachment; filename=nsop-0.2.0-run.json" {
+			t.Errorf("GET %s: Content-Disposition %q", path, resp.Header.Get("Content-Disposition"))
+		}
+	}
+}

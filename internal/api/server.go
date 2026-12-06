@@ -83,6 +83,8 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	get("/runs/{ref}/csv", s.runCSV)
 	get("/runs/{ref}/profiles.zip", s.profilesZip)
 	get("/runs/{ref}/pprof", s.pprof)
+	get("/runs/{ref}/results.json", s.resultsFile)
+	get("/runs/{ref}/run.json", s.runFile)
 	get("/compare", s.compare)
 	get("/compare/benchstat", s.benchstat)
 	get("/compare/csv", s.compareCSV)
