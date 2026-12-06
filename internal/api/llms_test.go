@@ -30,6 +30,9 @@ var llmsExamples = []string{
 	"OrlovEvgeny/go-mcache", "o/m",
 	"psviderski/uncloud", "o/m",
 	"lynxbase/lynxdb", "o/m",
+	// The own version of a suite page is that of the example result, which
+	// keeps the real store's version.
+	"version=26.12.2.9", "version=26.12.2.9",
 	"26.12.1.106", "0.3.0",
 	"26.12.2.9", "0.4.0",
 	"e394d3a", "6666666",
@@ -120,8 +123,10 @@ func apiRequest(p string) (string, error) {
 	case u.Path == "/compare", u.Path == "/search":
 		return Prefix + u.Path + "?" + u.RawQuery, nil
 	case strings.HasPrefix(u.Path, "/systems/"):
-		// lang only picks the query texts the page shows.
+		// lang picks the query texts the page shows and type the profile's
+		// sample type; neither changes the data the page loads.
 		q.Del("lang")
+		q.Del("type")
 		suite, query, isQuery := strings.Cut(strings.TrimPrefix(u.Path, "/systems/"), "/")
 		if isQuery {
 			return Prefix + "/suites/" + suite + "/queries/" + query + "?" + q.Encode(), nil
