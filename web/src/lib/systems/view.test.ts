@@ -7,6 +7,7 @@ import {
 	machineText,
 	profileTypeOf,
 	profileWords,
+	queriesText,
 	scaleLabel,
 	systemsText
 } from './view.ts';
@@ -182,6 +183,15 @@ describe('machineText', () => {
 			})
 		).toBe('Apple M4 Pro, 12 cores, 24 GiB');
 		expect(machineText({ key: 'm', label: 'm', spec: null })).toBe('m');
+	});
+});
+
+describe('queriesText', () => {
+	it('gives a range of numbered queries and counts the others', () => {
+		expect(queriesText(['Q0', 'Q1', 'Q42'])).toBe('Q0–Q42');
+		expect(queriesText(['GET', 'SET', 'MIXED'])).toBe('3 queries');
+		expect(queriesText(['Q1'])).toBe('1 query');
+		expect(queriesText(['Q1', 'WARM2'])).toBe('2 queries');
 	});
 });
 

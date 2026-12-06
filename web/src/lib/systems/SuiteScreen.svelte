@@ -29,6 +29,7 @@
 		qualityColor,
 		ratioColor,
 		ratioLegend,
+		queriesText,
 		sentence,
 		systemsText,
 		systemType,
@@ -155,9 +156,7 @@
 	});
 	const barMax = $derived(Math.max(0, ...ranked.map((r) => scoreOf(r) ?? 0)) * 1.08);
 	const queries = $derived(suite.queries);
-	const queryRange = $derived(
-		queries.length > 0 ? `${queries[0].label}–${queries[queries.length - 1].label}` : ''
-	);
+	const queryRange = $derived(queriesText(queries.map((q) => q.label)));
 
 	const barTitle = $derived(
 		(

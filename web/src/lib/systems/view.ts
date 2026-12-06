@@ -101,6 +101,19 @@ export function systemsText(
 }
 
 /**
+ * The queries a score is taken over: "Q0–Q42" for numbered labels, else
+ * their count, "3 queries".
+ */
+export function queriesText(labels: string[]): string {
+	const first = /^(\D*)\d+$/.exec(labels[0] ?? '');
+	const last = /^(\D*)\d+$/.exec(labels[labels.length - 1] ?? '');
+	if (labels.length > 1 && first && last && first[1] === last[1]) {
+		return `${labels[0]}–${labels[labels.length - 1]}`;
+	}
+	return `${labels.length} ${labels.length === 1 ? 'query' : 'queries'}`;
+}
+
+/**
  * "m6i.8xlarge (32 cores, 125 GiB, gp3 1.5 TB)", or the label alone when it
  * has no spec or already names it, as that of a machine without a type does.
  */
