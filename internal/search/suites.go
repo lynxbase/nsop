@@ -24,8 +24,9 @@ type SuiteQuery struct {
 
 // SearchQueries returns the suite queries that match q, in the order given,
 // and how many match. A query matches when every word of q is part of its
-// title or of one of its fields and every re: expression matches one of
-// them, both without regard to case, and when its suite's key or title
+// title or of one of its fields, without regard to case, and every re:
+// expression matches one of them, with regard to case as for benchmarks,
+// and when its suite's key or title
 // equals a suite: filter, if q has one. A query with an error, with a pkg:,
 // func: or is: filter, or with neither words, re: nor suite: matches
 // nothing; repo: and in: are left to the caller.
@@ -42,8 +43,8 @@ func SearchQueries(qs []SuiteQuery, q Query, limit int) (hits []Hit, count int) 
 	for _, f := range q.Filters {
 		switch f.Key {
 		case "re":
-			// Parse has compiled it as given; with (?i) it compiles too.
-			res = append(res, regexp.MustCompile("(?i)"+f.Value))
+			// Parse has compiled it already.
+			res = append(res, regexp.MustCompile(f.Value))
 		case "suite":
 			suites = append(suites, strings.ToLower(f.Value))
 		}

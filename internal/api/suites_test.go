@@ -267,7 +267,12 @@ func TestSearchQueries(t *testing.T) {
 		{"longest", "1 [JSONBench Q5]"},
 		{"toHour", "1 [JSONBench Q3]"},
 		{"json q4", "1 [JSONBench Q4]"},
-		{`re:"(first|three) users"`, "2 [JSONBench Q4 JSONBench Q5]"},
+		{`re:"(first|three) users"`, "1 [JSONBench Q4]"},
+		// re: has regard to case, as for benchmarks; words do not.
+		{`re:"^Three users"`, "1 [JSONBench Q5]"},
+		{`re:"^three users"`, "0 []"},
+		{`re:"(?i)^three users"`, "1 [JSONBench Q5]"},
+		{"THREE USERS", "2 [JSONBench Q4 JSONBench Q5]"},
 		{"suite:JSONBench three", "2 [JSONBench Q4 JSONBench Q5]"},
 		{"suite:clickbench", "0 []"},
 		{"pkg:x collection", "0 []"},

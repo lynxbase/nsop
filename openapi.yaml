@@ -3059,11 +3059,10 @@ components:
         A suite query matches when every word is part of, ignoring case, the
         suite's title, the query's label (`Q2`) or title, one of its texts, or
         the name of a system with results at the suite's default scale and
-        machine, and every `re:` expression, made case-insensitive, matches one
-        of those. `pkg:`, `func:` and `is:` leave suite queries out; `in:`
-        narrows the repositories to the run's. Suite queries come in the order
-        of their repositories, suites by key and queries as the suite declares
-        them.
+        machine, and every `re:` expression matches one of those, with case as
+        above. `pkg:`, `func:` and `is:` leave suite queries out; `in:` narrows
+        the repositories to the run's. Suite queries come in the order of their
+        repositories, suites by key and queries as the suite declares them.
 
         `parsed` in the answer shows how the query was split and `parsed.error`
         the first filter that cannot be applied; such a query matches nothing.

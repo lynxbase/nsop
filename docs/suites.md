@@ -372,7 +372,8 @@ newest own result. The server answers it in `queries` of `GET /api/v1/search`
 (`scope=systems` for this group alone). A query matches when every word is
 part of the suite's title, the query's label or title, one of its texts or
 the name of a system with results there, ignoring case, and every `re:`
-expression matches one of those, also ignoring case. `suite:<key>` keeps one
+expression matches one of those. As for benchmarks, `re:` is case-sensitive
+unless the expression starts with `(?i)`. `suite:<key>` keeps one
 suite's queries and leaves out benchmarks, functions and commits; `pkg:`,
 `func:` and `is:` leave out suite queries, and `in:` narrows the repositories
 to the run's.
