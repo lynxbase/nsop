@@ -80,8 +80,8 @@ Give a person these site pages; they show what the API returns. Add `repo={slug}
 
 | Page | Path | Useful parameters |
 |---|---|---|
-| Releases | `/?repo=lynxbase/lynxdb` | `show` = all, releases, nightly, failed |
-| Release | `/r/26.12.2.9?repo=lynxbase/lynxdb` | `tab` = all, changed, faster, slower, log; `pkg` |
+| Releases | `/?repo=lynxbase/lynxdb` | `show` = all, releases, nightly, failed; `machine` |
+| Release | `/r/26.12.2.9?repo=lynxbase/lynxdb` | `tab` = all, changed, faster, slower, log; `pkg`; `machine` |
 | Benchmark | `/r/26.12.2.9/b/pkg/colstore/tokenfilter/BenchmarkFilter/probe?repo=lynxbase/lynxdb` | `tab` = overview, profile, output; `type`; `view` = flame, top, source, diff; `base` |
 | Compare | `/compare?repo=OrlovEvgeny/go-mcache&base=1.0.3&head=1.0.4` | `metric`; `show` = all, changed, faster, slower |
 | Search | `/search?q=cellmaycontain&repo=lynxbase/lynxdb` | `scope`, `in` |
@@ -129,7 +129,7 @@ GET /api/v1/runs/0.22.0/results.json?repo=psviderski/uncloud  -> 404 {"error":"r
 
 ## Adding runs
 
-`nsop run` benchmarks one commit of a Go module and either imports the result into a store (`--data`) or writes a bundle directory (`--out`), which `nsop import` adds to a store or `POST /api/v1/runs` uploads. The machine needs `git` and the Go toolchain. Numbers from different machines are not comparable: run every run of a repository on the same machine, and name it with `--machine-type` and `--runner-note`. A run records its environment (`run.environment` in `/api/v1/runs/{ref}`): CPU, cores, memory, OS and kernel, and an `id` that is equal for runs on equal machines.
+`nsop run` benchmarks one commit of a Go module and either imports the result into a store (`--data`) or writes a bundle directory (`--out`), which `nsop import` adds to a store or `POST /api/v1/runs` uploads. The machine needs `git` and the Go toolchain. Numbers from different machines are not comparable: run a repository's runs on the same machine, and name it with `--machine-type` and `--runner-note`. The site compares a run only with runs on its own machine. A run records its environment (`run.environment` in `/api/v1/runs/{ref}`): CPU, cores, memory, OS and kernel, and an `id` that is equal for runs on equal machines.
 
 ```
 nsop run --repo https://github.com/OrlovEvgeny/go-mcache --ref v1.0.4 --data ./data

@@ -65,7 +65,17 @@ Run benchmarks on a different machine from the server, and on the same machine
 every time. Numbers from two machines are not comparable. A dedicated host or a
 fixed cloud instance type with nothing else running gives narrow intervals; a
 shared CI runner does not. Pass `--machine-type` and `--runner-note` so the
-site says where the numbers come from. `nsop env` prints what a run records
+site says where the numbers come from.
+
+A store can hold runs of several machines, such as the same releases measured
+on an amd64 and an arm64 instance. The site keys a run's machine as the suites
+do: the machine type, else the `--env-name`, else the environment ID. A run is
+compared only with runs on its own machine: its previous run, history, deltas
+and geomean. The Releases page lists one machine at a time, the machine of the
+newest run unless the Machine selector picks another, and a run's page links
+the run of the same revision on each other machine. A version or commit in a
+URL names the run on the machine of the newest run when it has one with
+results there; `?machine=c8g.4xlarge` names the run on that machine. `nsop env` prints what a run records
 about the machine and the environment ID that results are compared by.
 
 A typical setup is a CI job on that machine, started by a release tag and by a

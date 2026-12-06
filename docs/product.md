@@ -91,6 +91,13 @@ menu of the recently active others (those with a run in the last 30 days unless
 that box is cleared) or of those matching the typed text. The choice is the
 `repo` parameter of the URL. Compare takes two runs of the same repository.
 
+When the runs were measured on several machines, the list shows one machine at
+a time, so that every geomean, faster and slower count is against a run of the
+same machine. The Machine selector names each machine with its number of runs,
+says how many runs and machines there are, and starts on the machine of the
+newest run; the choice is the `machine` parameter. A store with one machine
+shows no selector.
+
 ### Release: micro benchmarks
 
 One run, one version. The title row holds the version picker. The meta block
@@ -114,6 +121,12 @@ Use cases:
 - Filter to one package or a regexp of names.
 - Jump to a benchmark's page, or straight to its profile.
 - Download raw output, CSV or all profiles.
+
+When the repository's runs were measured on several machines, a Machine row
+above the meta block names the run's machine and the other machines that
+measured the same version or commit, each a link to that run, with a link to
+compare the two. The previous run, the history and every Δ are of the run's
+own machine.
 
 ### Benchmark: history and CPU profile
 
@@ -140,7 +153,10 @@ the copied command.
 
 ### Compare versions
 
-Any base against any head: release, nightly or commit. Base and Head pickers sit
+Any base against any head: release, nightly or commit. When base and head ran
+on two machines, such as one version measured on two instance types, the title
+names the machine of each, a note says the differences are the machines', and
+no change is coloured as better or worse. Base and Head pickers sit
 in the toolbar, with Swap versions. Tabs pick the metric: sec/op, B/op,
 allocs/op, B/s, custom metrics. The summary shows geomean change by package as
 diverging bars and the five largest slowdowns and speedups.

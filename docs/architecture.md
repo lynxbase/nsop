@@ -203,6 +203,13 @@ history columns, commit ranges, "first shipped in", `latest`, branch refs, and
 the rule that a run's ref falls back to its id. Two repositories can both
 have a `0.9.0` and a `main`.
 
+Within a repository, runs that measure relate only to runs on the same
+machine: the key `Environment.Machine` of `run.json`'s environment (machine
+type, else name, else environment ID), which the suites use too. Previous run,
+parent release, history, `latest` and branch heads are those of the run's
+machine. A repository's default machine is the machine of its newest run with
+results.
+
 ### Runs, refs and "previous"
 
 - A **release** run has a version: the tag without `v` and `-stable`/`-lts`
@@ -210,8 +217,11 @@ have a `0.9.0` and a `main`.
   scheduled run on a branch. A **commit** run is anything else.
 - A **ref** in a URL or API call resolves to one run of a repository among the
   runs the server serves: a version or tag, a full or short commit hash, a run
-  id, or `latest` (the newest release with results). When several runs match,
-  the newest by start time with results wins. A ref that is none of these is a
+  id, or `latest` (the newest release with results). A ref resolves on the
+  repository's default machine when it names a run with results there, else
+  on its other machines; the `machine` parameter resolves it on one machine.
+  When several runs of a machine match, the newest by start time with results
+  wins. A ref that is none of these is a
   branch (`main`): the run with results of the newest commit on it, a nightly
   or commit run before a release; a run that names no branch is on `main`. A
   run's `ref` is unique within its repository; without the `repo` parameter,
@@ -346,10 +356,10 @@ URL.
 
 | Route | Screen | Query parameters |
 |---|---|---|
-| `/` | Releases | `repo` = slugs the reader chose; `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
-| `/r/{ref}` | Release | `repo`; `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
-| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
-| `/compare` | Compare | `repo`, `base`, `head`, `metric`, `show` = all, changed, faster, slower |
+| `/` | Releases | `repo` = slugs the reader chose; `machine` (default: the machine of the newest run); `q` filter, `show` = all, releases, nightly, failed; `sel` = two refs |
+| `/r/{ref}` | Release | `repo`; `machine` the ref resolves on; `tab` = all, changed, faster, slower, log; `pkg`; `q` regexp; `cols` hidden columns; `closed` collapsed packages |
+| `/r/{ref}/b/{pkg}/{name}` | Benchmark | `repo`; `machine`; `tab` = overview, profile, output; `metric`; `type`; `view` = flame, top, source, diff; `fn` function search; `zoom` frame path; `src` function of the source view; `base` run the profile diff compares with (default: the previous run) |
+| `/compare` | Compare | `repo`, `base`, `head`, `machine` both resolve on, `metric`, `show` = all, changed, faster, slower |
 | `/systems` | Systems of the first repository with suite results, its first suite | `repo` |
 | `/systems/{suite}` | Systems | `repo`; `scale`, `machine` (a machine key), `systems`, `types`, `version`, `second` as for `GET /api/v1/suites/{suite}`; `metric` = combined, cold, hot, load, storage |
 | `/systems/{suite}/{query}` | Query | `repo`; `scale`, `machine`, `version` (the own system's, default: its newest result) as for `GET /api/v1/suites/{suite}/queries/{query}`; `lang` = the systems whose query texts show, two at most; `type` = a sample type of `QueryInsight.profileTypes` (default: the first) |
