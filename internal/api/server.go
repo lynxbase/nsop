@@ -210,10 +210,17 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Write(b)
 }
 
-type snapshotKey struct{}
+type (
+	snapshotKey  struct{}
+	unchangedKey struct{}
+)
 
-// cached gives h the current snapshot and answers a request whose
-// If-None-Match holds the ETag of the store state and URL with 304.
+// cached gives h the current snapshot and sets the ETag of the store state
+// and URL. When If-None-Match holds it, the answer is 304 once h has found
+// the request valid: h calls unchanged after its checks and before the work
+// of the answer, and a body h writes all the same is dropped. An error of h
+// is sent as it is, so a stale ETag of a URL that has become wrong gets the
+// error.
 func (s *Server) cached(h handlerFunc) http.Handler {
 	return s.handle(func(w http.ResponseWriter, r *http.Request) error {
 		snap, err := s.cat.Snapshot()
@@ -223,12 +230,49 @@ func (s *Server) cached(h handlerFunc) http.Handler {
 		sum := sha256.Sum256([]byte(s.etagSalt + "\n" + snap.Token + "\n" + r.URL.RequestURI()))
 		etag := `"` + hex.EncodeToString(sum[:16]) + `"`
 		w.Header().Set("ETag", etag)
+		ctx := context.WithValue(r.Context(), snapshotKey{}, snap)
 		if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, etag) {
-			w.WriteHeader(http.StatusNotModified)
-			return nil
+			ctx = context.WithValue(ctx, unchangedKey{}, true)
+			w = &notModifiedWriter{ResponseWriter: w}
 		}
-		return h(w, r.WithContext(context.WithValue(r.Context(), snapshotKey{}, snap)))
+		return h(w, r.WithContext(ctx))
 	})
+}
+
+// unchanged answers 304 and reports true when the request's If-None-Match
+// holds its ETag. A handler calls it once the request is known to be valid
+// and what it names to exist, and returns when it reports true.
+func unchanged(w http.ResponseWriter, r *http.Request) bool {
+	if r.Context().Value(unchangedKey{}) == nil {
+		return false
+	}
+	w.WriteHeader(http.StatusNotModified)
+	return true
+}
+
+// notModifiedWriter turns a 200 into a 304 without a body.
+type notModifiedWriter struct {
+	http.ResponseWriter
+	wrote, dropBody bool
+}
+
+func (w *notModifiedWriter) WriteHeader(code int) {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	if code == http.StatusOK || code == http.StatusNotModified {
+		code, w.dropBody = http.StatusNotModified, true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *notModifiedWriter) Write(b []byte) (int, error) {
+	w.WriteHeader(http.StatusOK)
+	if w.dropBody {
+		return len(b), nil
+	}
+	return w.ResponseWriter.Write(b)
 }
 
 func etagMatch(header, etag string) bool {

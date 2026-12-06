@@ -157,7 +157,9 @@ info:
 
     Every GET answer carries an `ETag` and `Cache-Control: no-cache`. Send the ETag
     back in `If-None-Match` and the server answers `304 Not Modified` with no body
-    while nothing in the store changed. The ETag of a URL changes when any run of
+    while nothing in the store changed. The request is checked first: a wrong
+    parameter or a run, benchmark or file that does not exist gets its error
+    whatever `If-None-Match` holds. The ETag of a URL changes when any run of
     the store changes and when the server restarts, except that of this document,
     which changes only with its content. Bodies of 1024 bytes or more
     are gzip-compressed when the request sends `Accept-Encoding: gzip`. Every GET
@@ -2804,7 +2806,7 @@ components:
       example: inline; filename=nsop-1.0.3-vs-1.0.4-benchstat.txt
   responses:
     NotModified:
-      description: The `If-None-Match` header holds the current ETag of the URL. No body.
+      description: The `If-None-Match` header holds the current ETag of the URL, and the request is valid. No body.
       headers:
         ETag:
           $ref: '#/components/headers/ETag'

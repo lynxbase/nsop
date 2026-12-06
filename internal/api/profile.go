@@ -111,16 +111,23 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 	}
 	resp.DownloadURL = Prefix + "/runs/" + url.PathEscape(run.Ref) + "/pprof?" + download.Encode()
 
-	var tree *profile.Tree
+	var base *catalog.Run
+	var baseBench *model.Benchmark
+	var baseFile string
 	if baseRef := q.Get("base"); baseRef != "" {
-		base, err := lookupRunIn(run.Repository(), baseRef)
-		if err != nil {
+		if base, err = lookupRunIn(run.Repository(), baseRef); err != nil {
 			return err
 		}
-		baseBench, baseFile, err := profileFile(r, base, t)
-		if err != nil {
+		if baseBench, baseFile, err = profileFile(r, base, t); err != nil {
 			return err
 		}
+	}
+	if unchanged(w, r) {
+		return nil
+	}
+
+	var tree *profile.Tree
+	if base != nil {
 		if _, err := s.loadProfile(run, file, t); err != nil {
 			return err
 		}
@@ -189,6 +196,9 @@ func (s *Server) profileSource(w http.ResponseWriter, r *http.Request) error {
 	case err != nil:
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	resp := ProfileSourceResponse{
 		Function: profileFunction(run, &l.Function, false),
 		Lines:    l.Lines,
@@ -238,6 +248,9 @@ func (s *Server) source(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	if unchanged(w, r) {
+		return nil
 	}
 	snip := source.Lines(src, max(start, 1), max(end, 1))
 	last := snip.Start + len(snip.Lines) - 1

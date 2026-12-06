@@ -36,6 +36,9 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	if shown == nil {
 		shown = all[:min(defaultRepositories, len(all))]
 	}
@@ -86,6 +89,9 @@ func (s *Server) runDetail(w http.ResponseWriter, r *http.Request) error {
 	run, err := resolveRun(r)
 	if err != nil {
 		return err
+	}
+	if unchanged(w, r) {
+		return nil
 	}
 	logEntries, err := readLog(run)
 	if err != nil {
@@ -376,6 +382,9 @@ func (s *Server) runLog(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	textDownload(w, r, run.Repository(), "nsop-"+run.Ref+"-log.txt")
 	writeBody(w, r, "text/plain; charset=utf-8", b)
 	return nil
@@ -408,6 +417,9 @@ func (s *Server) raw(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	var buf bytes.Buffer
 	var seen []string
 	for _, e := range m.Benchmarks {
@@ -436,6 +448,9 @@ func benchmarkRaw(w http.ResponseWriter, r *http.Request, run *catalog.Run) erro
 	_, b, err := benchmarkParam(r, run)
 	if err != nil {
 		return err
+	}
+	if unchanged(w, r) {
+		return nil
 	}
 	var out []byte
 	if b.Output != "" {
@@ -481,6 +496,9 @@ func storedFile(w http.ResponseWriter, r *http.Request, run *catalog.Run, name s
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	saveAs(w, r, run.Repository(), "nsop-"+run.Ref+"-"+name)
 	writeBody(w, r, "application/json", b)
 	return nil
@@ -496,6 +514,9 @@ func (s *Server) runCSV(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := withResults(run); err != nil {
 		return err
+	}
+	if unchanged(w, r) {
+		return nil
 	}
 	res, err := run.Results()
 	if err != nil {
@@ -581,6 +602,9 @@ func (s *Server) profilesZip(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	saveAs(w, r, run.Repository(), "nsop-"+run.Ref+"-profiles.zip")
 	if r.Method == http.MethodHead {
@@ -652,6 +676,9 @@ func (s *Server) pprof(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer f.Close()
+	if unchanged(w, r) {
+		return nil
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	saveAs(w, r, run.Repository(), profileFileName(b.Name, kind))
 	if r.Method == http.MethodHead {

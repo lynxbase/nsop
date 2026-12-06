@@ -30,6 +30,9 @@ func (s *Server) benchmarkDetail(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	key := stats.Key{Package: b.Package, Name: b.Name}
 	parent, sub := bench.SplitName(b.Name)
 	prev := snap.Previous(run)

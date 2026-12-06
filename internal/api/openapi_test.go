@@ -207,7 +207,10 @@ func TestOpenAPIResponses(t *testing.T) {
 			continue
 		}
 		validateCase(t, route, params, c, resp, body)
-		if etag := resp.Header.Get("ETag"); c.method == "" && resp.StatusCode == http.StatusOK && etag != "" {
+		if c.method != "" {
+			continue
+		}
+		if etag := resp.Header.Get("ETag"); resp.StatusCode == http.StatusOK && etag != "" {
 			c.header = http.Header{"If-None-Match": {etag}}
 			c.status = http.StatusNotModified
 			resp, body = sendCase(t, srv, c)
@@ -215,7 +218,19 @@ func TestOpenAPIResponses(t *testing.T) {
 				t.Errorf("%s with If-None-Match: status %d, want 304", c.path, resp.StatusCode)
 				continue
 			}
+			// A handler that answers 304 before the work of the body sets
+			// none of the headers of a body (net/http drops Content-Type).
+			if h := resp.Header; h.Get("Vary") != "" || h.Get("Content-Disposition") != "" {
+				t.Errorf("%s with If-None-Match: 304 with headers of a body; the handler does not call unchanged", c.path)
+			}
 			validateCase(t, route, params, c, resp, body)
+		} else if resp.StatusCode >= 400 {
+			// A stale ETag of a wrong URL gets the error, not a 304.
+			c.header = http.Header{"If-None-Match": {"*"}}
+			again, againBody := sendCase(t, srv, c)
+			if again.StatusCode != resp.StatusCode || string(againBody) != string(body) {
+				t.Errorf("%s with If-None-Match *: %d %s, want %d %s", c.path, again.StatusCode, againBody, resp.StatusCode, body)
+			}
 		}
 	}
 

@@ -91,6 +91,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 			runs = append(runs, repo.Default())
 		}
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	corpora := make([]*catalog.Corpus, len(runs))
 	searched := make([]*search.Corpus, len(runs))
 	for i, run := range runs {

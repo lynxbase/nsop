@@ -64,6 +64,9 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	headRes, err := head.Results()
 	if err != nil {
 		return err
@@ -140,6 +143,9 @@ func (s *Server) benchstat(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if unchanged(w, r) {
+		return nil
+	}
 	b, err := base.Results()
 	if err != nil {
 		return err
@@ -169,6 +175,9 @@ func (s *Server) compareCSV(w http.ResponseWriter, r *http.Request) error {
 	_, u, metric, err := s.unitComparison(r, base, head)
 	if err != nil {
 		return err
+	}
+	if unchanged(w, r) {
+		return nil
 	}
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
