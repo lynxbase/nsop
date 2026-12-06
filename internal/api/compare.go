@@ -93,7 +93,7 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) error {
 			resp.Geomean = &CompareGeomean{Base: num(u.Geomean.Base), Head: num(u.Geomean.Head), Pct: num(u.Geomean.Pct)}
 		}
 		for _, p := range u.Packages {
-			cp := ComparePackage{Pkg: p.Package, Changed: p.Faster + p.Slower, Unchanged: p.Unchanged, Rows: []CompareRow{}}
+			cp := ComparePackage{Pkg: p.Package, Changed: p.Faster + p.Slower, Faster: p.Faster, Slower: p.Slower, Unchanged: p.Unchanged, Rows: []CompareRow{}}
 			if p.Geomean != nil {
 				cp.GeomeanPct = opt(p.Geomean.Pct)
 			}

@@ -278,6 +278,16 @@ func TestCompareAndSearchShapes(t *testing.T) {
 	}
 }
 
+func TestComparePackageCounts(t *testing.T) {
+	srv := testServer(t, profiledBundles(t)...)
+	v := getJSON(t, srv, "/compare?base=0.3.0&head=main")
+	for path, want := range map[string]float64{"packages.0.slower": 1, "packages.0.faster": 0, "packages.0.changed": 1, "summary.slower": 1} {
+		if got := at(t, v, path); got != want {
+			t.Errorf("%s = %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestRepositories(t *testing.T) {
 	// A release of another repository with the version of r2, started later.
 	other := strings.Replace(runJSON("o1", "release", "0.2.0", strings.Repeat("4", 40), "", 4, "ok"),

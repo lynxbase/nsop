@@ -457,7 +457,11 @@ export interface CompareResponse {
 export interface ComparePackage {
 	pkg: string;
 	geomeanPct: number | null;
+	/** faster + slower. */
 	changed: number;
+	/** Rows significantly better in the metric, and worse. */
+	faster: number;
+	slower: number;
 	unchanged: number;
 	rows: CompareRow[];
 }

@@ -402,6 +402,8 @@ type ComparePackage struct {
 	Pkg        string       `json:"pkg"`
 	GeomeanPct *float64     `json:"geomeanPct"`
 	Changed    int          `json:"changed"`
+	Faster     int          `json:"faster"`
+	Slower     int          `json:"slower"`
 	Unchanged  int          `json:"unchanged"`
 	Rows       []CompareRow `json:"rows"`
 }

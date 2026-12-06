@@ -1905,6 +1905,8 @@ paths:
                       - pkg: "pkg/api/rest"
                         geomeanPct: 1.7069756313279782
                         changed: 0
+                        faster: 0
+                        slower: 0
                         unchanged: 3
                         rows:
                           - name: "BenchmarkIngestEvents/identity"
@@ -4130,7 +4132,7 @@ components:
           description: Geomean of the ratios as a change, in percent.
     ComparePackage:
       type: object
-      required: [pkg, geomeanPct, changed, unchanged, rows]
+      required: [pkg, geomeanPct, changed, faster, slower, unchanged, rows]
       properties:
         pkg:
           type: string
@@ -4140,10 +4142,16 @@ components:
           description: Geomean change of the package in percent; null when no row has a ratio.
         changed:
           type: integer
-          description: Rows with a significant change in either direction.
+          description: Rows with a significant change in either direction, `faster` + `slower`.
+        faster:
+          type: integer
+          description: Rows significantly better in `metric` (lower for a cost, higher for a rate).
+        slower:
+          type: integer
+          description: Rows significantly worse in `metric`.
         unchanged:
           type: integer
-          description: Rows without one.
+          description: Rows without a significant change.
         rows:
           type: array
           items:
