@@ -264,6 +264,10 @@ its repository's slug in `repo`.
 | `GET /api/v1/compare/csv?base=&head=&metric=` | `text/csv` |
 | `POST /api/v1/runs` | imports a bundle (`application/gzip` tar); needs `Authorization: Bearer $NSOP_UPLOAD_TOKEN`, off when the variable is unset |
 
+`GET /llms.txt` answers `llms.txt` of the repository root as `text/plain`: the
+concepts, the requests that answer common questions, the downloads and the CLI,
+for AI agents. The web app's HTML shell points to it.
+
 `type` of a profile view is a sample type: `cpu` reads the CPU profile,
 `alloc_space`, `alloc_objects` and `inuse_space` read the heap profile, `mutex`
 the mutex profile. `BenchmarkRow.profiles` lists the types a benchmark has.

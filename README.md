@@ -102,7 +102,9 @@ tar -czf - -C <bundle dir> . | curl --data-binary @- \
 bin/nsop serve --data ./data --addr :8080
 ```
 
-The server notices new runs in the store without a restart. `POST /api/v1/runs`
+The server notices new runs in the store without a restart. It describes itself
+to AI agents and scripts at `/llms.txt`: what the numbers mean, the API calls that
+answer common questions and the downloads. `POST /api/v1/runs`
 accepts uploads only when `NSOP_UPLOAD_TOKEN` is set in its environment. An upload may
 hold up to 1 GiB of files, unpacked in the temporary directory (`TMPDIR`)
 during the import.
