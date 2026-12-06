@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lynxbase/nsop"
@@ -44,6 +45,9 @@ type Server struct {
 	// uploadToken is the bearer token of POST /runs and POST
 	// /suites/results; uploads are off when it is empty.
 	uploadToken string
+	// results serializes the uploads of suite results, so that what
+	// suite.Add finds in the store still holds when it writes.
+	results sync.Mutex
 	// etagSalt makes ETags of one process differ from those of another,
 	// whose responses may have another shape.
 	etagSalt string

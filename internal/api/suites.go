@@ -49,7 +49,9 @@ func (s *Server) uploadResult(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	s.results.Lock()
 	a, err := suite.Add(s.imp.Store, dir, false)
+	s.results.Unlock()
 	var field *suite.FieldError
 	switch {
 	case errors.Is(err, suite.ErrSlotTaken):

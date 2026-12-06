@@ -720,6 +720,13 @@ same date, and says so; with `--replace` it stores the new result and then
 deletes the old one. That is how a wrong import is corrected, and the only
 way nsop deletes a result.
 
+The server stores uploads one at a time, so two uploads of one slot and
+date at once give one result and a `409`. Two writers of one store, such as
+`nsop suite import` and a server, do not wait for each other: both can
+store a result of one slot and date, of which the site uses the newer by
+the rule above, and when both store the same result at once, one of them
+fails with "result exists".
+
 ### Store layout
 
 Results live in `suites/` at the root of the store, next to `runs/` and

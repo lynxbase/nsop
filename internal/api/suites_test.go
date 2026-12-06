@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/johannesboyne/gofakes3"
@@ -170,6 +172,58 @@ func TestUploadResult(t *testing.T) {
 		resp.Body.Close()
 		if resp.StatusCode != c.status || !strings.Contains(string(b), c.want) {
 			t.Errorf("%s: %d %s, want %d with %s", c.name, resp.StatusCode, b, c.status, c.want)
+		}
+	}
+}
+
+// TestConcurrentUploads sends uploads of one result at once, and uploads
+// of two results of one slot and date at once, to a directory store and
+// to a bucket.
+func TestConcurrentUploads(t *testing.T) {
+	same := resultArchive(t, "", nil)
+	a := resultArchive(t, "", resultWith(t, "0.316,", "0.317,"))
+	b := resultArchive(t, "", resultWith(t, "0.316,", "0.318,"))
+	for _, c := range []struct {
+		name   string
+		bodies [][]byte
+		want   string
+	}{
+		{"one result four times", [][]byte{same, same, same, same}, "[200 200 200 201]"},
+		{"two results of one slot", [][]byte{a, b}, "[201 409]"},
+	} {
+		for _, kind := range []string{"directory", "bucket"} {
+			st := resultsStore(t, nil)
+			if kind == "bucket" {
+				st, _ = onBucket(t, st)
+			}
+			srv := storeServer(t, st, "secret")
+			codes := make([]string, len(c.bodies))
+			var wg sync.WaitGroup
+			for i, body := range c.bodies {
+				wg.Go(func() {
+					req, _ := http.NewRequest(http.MethodPost, srv.URL+Prefix+"/suites/results", bytes.NewReader(body))
+					req.Header.Set("Authorization", "Bearer secret")
+					resp, err := http.DefaultClient.Do(req)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					b, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					codes[i] = strconv.Itoa(resp.StatusCode)
+					if resp.StatusCode == http.StatusOK && !strings.Contains(string(b), `"stored":false`) {
+						t.Errorf("%s on a %s: 200 %s, want stored false", c.name, kind, b)
+					}
+				})
+			}
+			wg.Wait()
+			slices.Sort(codes)
+			if fmt.Sprint(codes) != c.want {
+				t.Errorf("%s on a %s: %v, want %s", c.name, kind, codes, c.want)
+			}
+			if ids, _ := st.ResultIDs(); len(ids) != 1 {
+				t.Errorf("%s on a %s: the store holds %v, want one result", c.name, kind, ids)
+			}
 		}
 	}
 }
