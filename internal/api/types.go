@@ -24,6 +24,9 @@ type RunRef struct {
 	Date        time.Time `json:"date"`
 	Status      string    `json:"status"`
 	Repo        string    `json:"repo"`
+	// MachineKey is the key of the machine the run measured on
+	// (Environment.Machine). Runs compare only with runs on their machine.
+	MachineKey string `json:"machineKey"`
 }
 
 type Delta struct {
@@ -42,6 +45,23 @@ type Repository struct {
 	Slug      string    `json:"slug"`
 	Runs      int       `json:"runs"`
 	LastRunAt time.Time `json:"lastRunAt"`
+	// Machines are the machines the runs measured on, by key;
+	// DefaultMachine is the key of the one of the newest run with results,
+	// the machine the Releases page shows.
+	Machines       []RepoMachine `json:"machines"`
+	DefaultMachine string        `json:"defaultMachine"`
+}
+
+// RepoMachine is a machine runs of a repository measured on.
+type RepoMachine struct {
+	SuiteMachine
+	Runs int `json:"runs"`
+}
+
+// MachineRun is the run of a revision on one machine.
+type MachineRun struct {
+	Machine SuiteMachine `json:"machine"`
+	Run     RunRef       `json:"run"`
 }
 
 type SourceLink struct {
@@ -122,6 +142,9 @@ type RunDetail struct {
 	// Suites has a figure for every suite and scale with results of the
 	// run's revision, matched or not; absent without any.
 	Suites []SuiteFigure `json:"suites,omitempty"`
+	// Machines holds the run of the revision on each machine that measured
+	// it, the run itself included, by machine key.
+	Machines []MachineRun `json:"machines"`
 }
 
 type RunMeta struct {

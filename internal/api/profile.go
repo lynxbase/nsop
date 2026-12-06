@@ -117,8 +117,11 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) error {
 	var baseBench *model.Benchmark
 	var baseFile string
 	if baseRef := q.Get("base"); baseRef != "" {
-		if base, err = lookupRunIn(run.Repository(), baseRef); err != nil {
-			return err
+		// The base is a run on the run's machine unless only another has it.
+		if base = run.Repository().ResolveOn(baseRef, run.Host.Key); base == nil {
+			if base, err = lookupRunIn(run.Repository(), baseRef); err != nil {
+				return err
+			}
 		}
 		if baseBench, baseFile, err = profileFile(r, base, t); err != nil {
 			return err

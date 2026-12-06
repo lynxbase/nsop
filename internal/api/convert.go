@@ -76,12 +76,17 @@ func finite(values []float64) []float64 {
 }
 
 func repository(repo *catalog.Repository) Repository {
-	return Repository{
-		RepoInfo:  RepoInfo{Module: repo.Repo.Module, GitHub: optString(repo.Repo.GitHub), URL: githubURL(repo.Repo, "")},
-		Slug:      repo.Slug,
-		Runs:      len(repo.Runs()),
-		LastRunAt: repo.LastRunAt,
+	out := Repository{
+		RepoInfo:       RepoInfo{Module: repo.Repo.Module, GitHub: optString(repo.Repo.GitHub), URL: githubURL(repo.Repo, "")},
+		Slug:           repo.Slug,
+		Runs:           len(repo.Runs()),
+		LastRunAt:      repo.LastRunAt,
+		DefaultMachine: repo.DefaultMachine().Key,
 	}
+	for _, m := range repo.Machines() {
+		out.Machines = append(out.Machines, RepoMachine{SuiteMachine: suiteMachine(m), Runs: len(repo.RunsOn(m.Key))})
+	}
+	return out
 }
 
 // githubURL is the URL of a page of the repository on GitHub, or nil when
@@ -106,6 +111,7 @@ func runRef(r *catalog.Run) RunRef {
 		Date:        r.Date,
 		Status:      string(r.Status),
 		Repo:        r.Repository().Slug,
+		MachineKey:  r.Host.Key,
 	}
 	if r.Kind == model.KindRelease {
 		ref.Version = optString(r.Version)
@@ -294,20 +300,25 @@ func resolveRun(r *http.Request) (*catalog.Run, error) {
 }
 
 // lookupRun returns the run ref names in the repository of the repo
-// parameter, or without one the newest run it names in any repository.
+// parameter, or without one the newest run it names in any repository; with
+// the machine parameter, the run on that machine.
 func lookupRun(r *http.Request, ref string) (*catalog.Run, error) {
-	slug := r.URL.Query().Get("repo")
-	if slug == "" {
-		if run := snapshot(r).Resolve(ref); run != nil {
-			return run, nil
+	machine := r.URL.Query().Get("machine")
+	repos := snapshot(r).Repositories()
+	var scope *catalog.Repository
+	if slug := r.URL.Query().Get("repo"); slug != "" {
+		if scope = snapshot(r).Repository(slug); scope == nil {
+			return nil, unknownRepository(slug)
 		}
-		return nil, unknownRun(snapshot(r).Repositories(), nil, ref)
+		repos = []*catalog.Repository{scope}
 	}
-	repo := snapshot(r).Repository(slug)
-	if repo == nil {
-		return nil, unknownRepository(slug)
+	if run := catalog.ResolveIn(repos, ref, machine); run != nil {
+		return run, nil
 	}
-	return lookupRunIn(repo, ref)
+	if machine != "" && catalog.ResolveIn(repos, ref, "") != nil {
+		return nil, notFound("no run %q on machine %s", ref, machine)
+	}
+	return nil, unknownRun(repos, scope, ref)
 }
 
 // lookupRunIn returns the run of repo that ref names.
