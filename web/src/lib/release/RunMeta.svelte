@@ -6,9 +6,10 @@
 -->
 <script lang="ts">
 	import type { RunDetail, SuiteFigure } from '#lib/api/types.ts';
-	import { formatBytes, formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
+	import { formatDelta, formatDuration, formatTimestamp } from '#lib/format.ts';
 	import { figureText } from '#lib/systems/view.ts';
 	import { compareUrl, systemsUrl } from '#lib/url.ts';
+	import { environmentFacts } from './machine.ts';
 	import { splitFlags } from './runs.ts';
 	import Chip from '#lib/ui/Chip.svelte';
 	import MetaItem from '#lib/ui/MetaItem.svelte';
@@ -44,24 +45,7 @@
 	const cpu = $derived([run.machine.cpu, run.machine.type].filter((s) => s).join(' · '));
 
 	const env = $derived(run.environment);
-	/** The facts the environment ID is made of, and the others, one per line, for its title. */
-	const envFacts = $derived(
-		[
-			env.name && `name ${env.name}`,
-			env.machineType && `machine type ${env.machineType}`,
-			env.cpu && `CPU ${env.cpu}`,
-			env.cores !== null && `${env.cores} cores`,
-			env.memoryBytes !== null && `memory ${formatBytes(env.memoryBytes, 0)}`,
-			env.os && env.arch && `${env.os}/${env.arch}`,
-			env.nodes > 1 && `${env.nodes} nodes`,
-			env.osVersion,
-			env.kernel && `kernel ${env.kernel}`,
-			env.disk && `disk ${env.disk}`,
-			env.note
-		]
-			.filter((s) => s)
-			.join('\n')
-	);
+	const envFacts = $derived(environmentFacts(env));
 
 	/** Suite results of the run's revision, matched or not; not-run figures say nothing here. */
 	const figures = $derived((detail.suites ?? []).filter((f) => f.state !== 'not-run'));
