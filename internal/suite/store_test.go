@@ -88,7 +88,12 @@ func TestAddSlotTaken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two results of a version the file does not name, of one date.
+	// Two results of a version the file does not name, of one date, added
+	// by an Adder that read the store before the first.
+	adder := NewAdder(st)
+	if _, err := adder.Stored(); err != nil {
+		t.Fatal(err)
+	}
 	add := func(notes string) error {
 		r, err := ImportClickBench(file, ImportOptions{Repository: "lynxbase/lynxdb"})
 		if err != nil {
@@ -99,7 +104,7 @@ func TestAddSlotTaken(t *testing.T) {
 		if err := WriteDir(dir, r, file); err != nil {
 			t.Fatal(err)
 		}
-		_, err = Add(st, dir, false)
+		_, err = adder.Add(dir, false)
 		return err
 	}
 	if err := add("first"); err != nil {

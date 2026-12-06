@@ -122,10 +122,7 @@ of the same slot and date is refused unless --replace is given.
 		e := run.Env()
 		env = &e
 	}
-	stored, _, err := suite.LoadStored(st)
-	if err != nil {
-		return err
-	}
+	adder := suite.NewAdder(st)
 
 	// change applies the flags that override what a result says.
 	change := func(r *suite.Result) {
@@ -167,7 +164,7 @@ of the same slot and date is refused unless --replace is given.
 	failed := 0
 	warner := &slugWarner{st: st}
 	for _, arg := range fs.Args() {
-		a, err := importOne(st, stored, arg, *format, change, suite.ImportOptions{
+		a, err := importOne(st, adder, arg, *format, change, suite.ImportOptions{
 			Repository: *repo, Suite: *suiteKey, System: *system, SystemVersion: *systemVersion, Scale: sc,
 			QueryKeys: splitList(*queryKeys), URL: *url, License: *license,
 		}, *replace)
@@ -190,7 +187,7 @@ of the same slot and date is refused unless --replace is given.
 
 // importOne stores one result directory or file. A file is copied into a
 // temporary result directory first, converted when it is not nsop's.
-func importOne(st *store.Store, stored []suite.Stored, arg, format string, change func(*suite.Result), opt suite.ImportOptions, replace bool) (*suite.Added, error) {
+func importOne(st *store.Store, adder *suite.Adder, arg, format string, change func(*suite.Result), opt suite.ImportOptions, replace bool) (*suite.Added, error) {
 	fi, err := os.Stat(arg)
 	if err != nil {
 		return nil, err
@@ -232,6 +229,10 @@ func importOne(st *store.Store, stored []suite.Stored, arg, format string, chang
 				return nil, fmt.Errorf("a %s file needs --repo, the repository whose suite it joins", format)
 			}
 			if len(opt.QueryKeys) == 0 {
+				stored, err := adder.Stored()
+				if err != nil {
+					return nil, err
+				}
 				suiteKey := cmpOr(opt.Suite, format)
 				if opt.QueryKeys, err = suite.DeclaredQueries(st, stored, opt.Repository, suiteKey); err != nil {
 					return nil, err
@@ -247,7 +248,7 @@ func importOne(st *store.Store, stored []suite.Stored, arg, format string, chang
 	if err := suite.WriteDir(tmp, r, original); err != nil {
 		return nil, err
 	}
-	return suite.Add(st, tmp, replace)
+	return adder.Add(tmp, replace)
 }
 
 func printAdded(a *suite.Added, st *store.Store) {

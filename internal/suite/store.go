@@ -124,13 +124,43 @@ type Added struct {
 	Replaced []string
 }
 
+// Add stores the result directory dir in st; see Adder.Add.
+func Add(st *store.Store, dir string, replace bool) (*Added, error) {
+	return NewAdder(st).Add(dir, replace)
+}
+
+// Adder stores result directories in one store. It reads the store's
+// results once, when it first needs them, and then keeps them up to date
+// with what it stores and deletes, so that storing many results reads a
+// bucket once and not once per result.
+type Adder struct {
+	st     *store.Store
+	stored []Stored
+	read   bool
+}
+
+func NewAdder(st *store.Store) *Adder { return &Adder{st: st} }
+
+// Stored returns the results of the store as LoadStored reads them, with
+// those the Adder stored since and without those it deleted.
+func (ad *Adder) Stored() ([]Stored, error) {
+	if !ad.read {
+		stored, _, err := LoadStored(ad.st)
+		if err != nil {
+			return nil, err
+		}
+		ad.stored, ad.read = stored, true
+	}
+	return ad.stored, nil
+}
+
 // Add stores the result directory dir: result.json and the files next to
 // it (docs/suites.md, "Store layout"). The result is validated, and every
 // file it names must be in dir. It is stored encoded as Encode does, under
 // ResultID. A store that holds the same result already is left alone. A
 // result of the same slot and date is refused with ErrSlotTaken unless
 // replace is set; then the new result is stored and the old one deleted.
-func Add(st *store.Store, dir string, replace bool) (*Added, error) {
+func (ad *Adder) Add(dir string, replace bool) (*Added, error) {
 	b, err := os.ReadFile(filepath.Join(dir, store.ResultFile))
 	if err != nil {
 		return nil, err
@@ -147,7 +177,7 @@ func Add(st *store.Store, dir string, replace bool) (*Added, error) {
 		return nil, err
 	}
 	a := &Added{ID: ResultID(r, data), Result: r}
-	stored, _, err := LoadStored(st)
+	stored, err := ad.Stored()
 	if err != nil {
 		return nil, err
 	}
@@ -165,13 +195,15 @@ func Add(st *store.Store, dir string, replace bool) (*Added, error) {
 	if len(taken) > 0 && !replace {
 		return nil, fmt.Errorf("%w: %s holds the result of %s %s for %s", ErrSlotTaken, strings.Join(taken, ", "), r.System.Key, describeRevision(r), r.Date)
 	}
-	if err := st.AddResult(a.ID, dir, data); err != nil {
+	if err := ad.st.AddResult(a.ID, dir, data); err != nil {
 		return nil, err
 	}
+	ad.stored = append(ad.stored, Stored{ID: a.ID, Result: r})
 	for _, id := range taken {
-		if err := st.DeleteResult(id); err != nil {
+		if err := ad.st.DeleteResult(id); err != nil {
 			return nil, err
 		}
+		ad.stored = slices.DeleteFunc(ad.stored, func(s Stored) bool { return s.ID == id })
 		a.Replaced = append(a.Replaced, id)
 	}
 	return a, nil
