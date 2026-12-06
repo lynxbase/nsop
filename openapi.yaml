@@ -3991,7 +3991,7 @@ components:
           description: '`s` in the base profile, scaled; present in a diff when not 0.'
         c:
           type: array
-          description: Children, by the larger of `v` and `bv`, largest first; absent for a leaf.
+          description: Children, by the larger of `v` and `bv`, largest first (so a diff keeps a callee the head lost near its place in the base), ties by `f`; absent for a leaf.
           items:
             $ref: '#/components/schemas/FlameNode'
     ProfileSourceResponse:

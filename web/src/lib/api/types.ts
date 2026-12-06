@@ -370,7 +370,11 @@ export interface ProfileResponse {
 	file: string;
 	downloadUrl: string;
 	functions: ProfileFunction[];
-	/** Call tree from the root, callers above callees. Children are sorted by v, largest first. */
+	/**
+	 * Call tree from the root, callers above callees. Children are sorted by the
+	 * larger of v and bv, largest first, so that a diff keeps a callee the head
+	 * lost; ties by f.
+	 */
 	root: FlameNode;
 }
 
