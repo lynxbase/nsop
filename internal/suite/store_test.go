@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,5 +76,37 @@ func TestAdd(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
 		}
+	}
+}
+
+func TestAddSlotTaken(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.ReadFile(filepath.Join(examples, "results", "clickbench-clickhouse", "original.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two results of a version the file does not name, of one date.
+	add := func(notes string) error {
+		r, err := ImportClickBench(file, ImportOptions{Repository: "lynxbase/lynxdb"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.System.Version, r.Notes = "", notes
+		dir := t.TempDir()
+		if err := WriteDir(dir, r, file); err != nil {
+			t.Fatal(err)
+		}
+		_, err = Add(st, dir, false)
+		return err
+	}
+	if err := add("first"); err != nil {
+		t.Fatal(err)
+	}
+	err = add("second")
+	if want := "holds the result of clickhouse (no version) for "; !errors.Is(err, ErrSlotTaken) || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }

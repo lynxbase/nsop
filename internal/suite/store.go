@@ -180,7 +180,7 @@ func Add(st *store.Store, dir string, replace bool) (*Added, error) {
 func describeRevision(r *Result) string {
 	switch {
 	case r.Revision == nil:
-		return r.System.Version
+		return cmp.Or(r.System.Version, "(no version)")
 	case r.Revision.Tag != "":
 		return r.Revision.Tag
 	}
