@@ -23,6 +23,8 @@ type ImportOptions struct {
 	// lowercased, with runs of other characters than letters and digits
 	// replaced by '-': "Apache Doris" becomes "apache-doris".
 	System string
+	// SystemName replaces the system's name in the file.
+	SystemName string
 	// SystemVersion is used when the file names no version.
 	SystemVersion string
 	// Scale replaces the scale the file implies.
@@ -225,6 +227,9 @@ func newImport(format string, opt ImportOptions, name, version, date, failure st
 	}
 	if key == "" {
 		return nil, fmt.Errorf("the file names no system; give its key")
+	}
+	if opt.SystemName != "" {
+		name = opt.SystemName
 	}
 	if name == "" {
 		name = key

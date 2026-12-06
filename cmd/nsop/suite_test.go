@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -99,5 +100,39 @@ func TestSuiteImportOfAnotherRepository(t *testing.T) {
 	}
 	if _, err := st.ReadResultFile("20261205-jsonbench-lynxdb-1000m-fc37cc5e", store.ResultFile); err != nil {
 		t.Errorf("the example result is not stored under the hash of its file: %v", err)
+	}
+}
+
+// TestSuiteImportSystemName imports a published ClickBench file and an nsop
+// result under a name of their own.
+func TestSuiteImportSystemName(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	original := "../../docs/suites/examples/results/clickbench-clickhouse/original.json"
+	if err := cmdSuiteImport([]string{"--data", data, "--repo", "lynxbase/lynxdb", "--system", "clickhouse-tuned", "--system-name", "ClickHouse (tuned)", original}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdSuiteImport([]string{"--data", data, "--system-name", "LynxDB (nightly)", exampleResult}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _, err := suite.LoadStored(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, s := range stored {
+		names[s.Result.System.Key] = s.Result.System.Name
+		if s.Result.Source.Original != "" {
+			want, _ := os.ReadFile(original)
+			if b, err := st.ReadResultFile(s.ID, s.Result.Source.Original); err != nil || string(b) != string(want) {
+				t.Errorf("the original is not stored as published: %v", err)
+			}
+		}
+	}
+	if want := map[string]string{"clickhouse-tuned": "ClickHouse (tuned)", "lynxdb": "LynxDB (nightly)"}; !maps.Equal(names, want) {
+		t.Errorf("names %v, want %v", names, want)
 	}
 }

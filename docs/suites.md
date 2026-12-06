@@ -386,6 +386,19 @@ moved in 2026, writes `load_time` and `total_size`. A file with an `error`
 field is stored as a failed result, which the Systems screen shows with its
 reason.
 
+ClickBench publishes some systems in several setups, each in a directory of
+its own, whose files name the same system: `opteryx-parquet` and
+`opteryx-skene` both say `"system": "Opteryx"`. Give each a key with
+`--system` and a name with `--system-name`, so the site shows them apart:
+
+```
+$ nsop suite import --data ./data --repo lynxbase/lynxdb --system opteryx-skene \
+    --system-name "Opteryx (Skene)" c6a.4xlarge.json
+```
+
+The site shows a system under the name of its newest result, whatever its
+status, newest as [Which result counts](#which-result-counts) defines it.
+
 The queries of a published file are a list in the suite's order. The import
 names them by the declared queries of the suite, from the `suite.json` of the
 repository's newest own result; without one they are `q1` to `qN`, and
@@ -650,7 +663,7 @@ rows, each query run three times.
 
 | ClickBench field | result.json |
 |---|---|
-| `system` | `system.name`; `system.key` is the name lowercased, with other characters than letters and digits replaced by `-`, unless `--system` gives it |
+| `system` | `system.name`, unless `--system-name` gives it; `system.key` is the name lowercased, with other characters than letters and digits replaced by `-`, unless `--system` gives it |
 | `version` (rare) | `system.version`, else `--system-version` |
 | `date` | `date` |
 | `machine` | `environment.machineType` |
@@ -924,6 +937,7 @@ nsop removes.
 | `--format` | `nsop`, `clickbench` or `jsonbench` | `nsop` for a directory; a file is recognized by its fields: `schema` is nsop's; `dataset_size`, `num_loaded_documents` or `retains_structure` JSONBench's; `system` with `result` or `error` ClickBench's |
 | `--repo` | Repository slug the results join | the `repository` of nsop results; required for the others |
 | `--suite`, `--system`, `--system-version` | Override what the file says or implies | from the file |
+| `--system-name` | The name the site shows the system under; the original keeps the file's | from the file |
 | `--scale` | Overrides the scale: a key such as `1000m`, which is 1,000,000,000 rows, or `key=rows` | from the file |
 | `--query-keys` | Names of the file's queries, in order | the declared queries, else `q1` to `qN` |
 | `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
@@ -1325,7 +1339,7 @@ holds more than one repository, as for every other request and page.
 | Suite title, dataset, methodology link | `suite.json`: `title`, `dataset`, `methodology`, as `nsop.yaml` declares them |
 | Query label | Derived: the query's key in upper case |
 | Query title, kind and texts | `suite.json` `queries[]` and `texts`, by system |
-| System name | `result.json` `system.name` |
+| System name | `result.json` `system.name` of the system's newest result |
 | Type filter | `system.tags` of the systems shown, as ClickBench's filter does |
 | Query language and its source link | `system.language`, and `systems[].language` and `systems[].source` of `nsop.yaml`; for the own system, the text's file in the repository and at the revision that `source.scripts` names, else in the repository of the runs on GitHub at the revision. Without either, no link |
 | Machine and its spec | The environment's machine; `MachineInfo.spec` from `cores`, `memoryBytes` and `disk` |

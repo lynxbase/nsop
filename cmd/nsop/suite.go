@@ -76,6 +76,7 @@ of the same slot and date is refused unless --replace is given.
 	repo := fs.String("repo", "", "slug of the repository whose suite the results join (default the repository of nsop results; required for the others)")
 	suiteKey := fs.String("suite", "", "suite key (default from the file, or clickbench or jsonbench)")
 	system := fs.String("system", "", "system key (default from the file)")
+	systemName := fs.String("system-name", "", "name the system is shown under (default from the file)")
 	systemVersion := fs.String("system-version", "", "system version, when the file names none")
 	scale := fs.String("scale", "", "scale: a key such as 1000m, which means 1000000000 rows, or key=rows")
 	queryKeys := fs.String("query-keys", "", "comma-separated names of the queries of a ClickBench or JSONBench file, in order (default the declared queries of the suite, else q1 to qN)")
@@ -159,6 +160,9 @@ of the same slot and date is refused unless --replace is given.
 		if *system != "" {
 			r.System.Key = *system
 		}
+		if *systemName != "" {
+			r.System.Name = *systemName
+		}
 		if *systemVersion != "" {
 			r.System.Version = *systemVersion
 		}
@@ -199,7 +203,7 @@ of the same slot and date is refused unless --replace is given.
 	warner := &slugWarner{st: st}
 	for _, arg := range fs.Args() {
 		a, err := importOne(st, adder, arg, *format, change, suite.ImportOptions{
-			Repository: *repo, Suite: *suiteKey, System: *system, SystemVersion: *systemVersion, Scale: sc,
+			Repository: *repo, Suite: *suiteKey, System: *system, SystemName: *systemName, SystemVersion: *systemVersion, Scale: sc,
 			QueryKeys: splitList(*queryKeys), URL: *url, License: *license,
 		}, *replace)
 		if errors.Is(err, suite.ErrSlotTaken) {
