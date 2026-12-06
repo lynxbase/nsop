@@ -78,6 +78,14 @@ info:
        run that names no branch counts as on `main`. Percent-encode a `/` in a
        branch name (`release%2F1.2`).
 
+    A ref that names no run is a 404: `unknown run "nope"`, with `repo`
+    `unknown run "nope" in repository lynxbase/lynxdb`. When `latest` names none
+    because no release has results, the message says so:
+    `repository psviderski/uncloud has no release with results` (without
+    `repo`: `no repository has a release with results`). So does a branch
+    whose runs all failed: `repository psviderski/uncloud has no run with
+    results on branch main`.
+
     Every run carries `ref`, the shortest of these that names it: its version for
     a release, otherwise its short commit, or its id when that would name another
     run. A `ref` is unique within its repository only. Two repositories can both
@@ -2691,7 +2699,8 @@ components:
     RunNotFound:
       description: |
         `{ref}` names no run (in the repository of `repo` when given), or `repo`
-        names no repository.
+        names no repository. For `latest` or a branch with no run with results
+        the message says that, as "Addressing a run" describes.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -2704,6 +2713,14 @@ components:
               summary: The ref names no run
               value:
                 error: "unknown run \"nope\""
+            error_latest:
+              summary: The repository has no release with results
+              value:
+                error: "repository psviderski/uncloud has no release with results"
+            error_branch:
+              summary: The branch has no run with results
+              value:
+                error: "repository psviderski/uncloud has no run with results on branch main"
             error_repo:
               summary: The repo parameter names no repository
               value:

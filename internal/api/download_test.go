@@ -78,6 +78,34 @@ func TestBenchmarkRaw(t *testing.T) {
 	}
 }
 
+// TestNoRunWithResults checks the 404 of latest and of a branch in a
+// repository whose only run failed.
+func TestNoRunWithResults(t *testing.T) {
+	srv := testServer(t, failedRepository())
+	for path, want := range map[string]string{
+		"/runs/latest?repo=example.com/other": "repository example.com/other has no release with results",
+		"/runs/main?repo=example.com/other":   "repository example.com/other has no run with results on branch main",
+		"/runs/nope?repo=example.com/other":   `unknown run \"nope\" in repository example.com/other`,
+	} {
+		resp, err := http.Get(srv.URL + Prefix + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(body), want) {
+			t.Errorf("GET %s: %s %s, want 404 %q", path, resp.Status, body, want)
+		}
+	}
+}
+
+// failedRepository is a bundle of repository example.com/other whose
+// release run failed.
+func failedRepository() map[string]string {
+	return map[string]string{"run.json": strings.Replace(runJSON("o1", "release", "0.9.0", strings.Repeat("4", 40), "", 4, "failed"),
+		`"module":"example.com/m","github":"o/m"`, `"module":"example.com/other","github":""`, 1)}
+}
+
 // TestStoredFiles checks that results.json and run.json are the store's
 // files and that a failed run has run.json only.
 func TestStoredFiles(t *testing.T) {

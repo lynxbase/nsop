@@ -300,7 +300,7 @@ func lookupRun(r *http.Request, ref string) (*catalog.Run, error) {
 		if run := snapshot(r).Resolve(ref); run != nil {
 			return run, nil
 		}
-		return nil, notFound("unknown run %q", ref)
+		return nil, unknownRun(snapshot(r).Repositories(), nil, ref)
 	}
 	repo := snapshot(r).Repository(slug)
 	if repo == nil {
@@ -314,7 +314,31 @@ func lookupRunIn(repo *catalog.Repository, ref string) (*catalog.Run, error) {
 	if run := repo.Resolve(ref); run != nil {
 		return run, nil
 	}
-	return nil, notFound("unknown run %q in repository %s", ref, repo.Slug)
+	return nil, unknownRun([]*catalog.Repository{repo}, repo, ref)
+}
+
+// unknownRun is the 404 of a ref that names no run of repos; scope is the
+// repository the request named, nil for none. When latest or a branch
+// names no run, the message says that no run has results to be named.
+func unknownRun(repos []*catalog.Repository, scope *catalog.Repository, ref string) error {
+	where := "no repository has a"
+	if scope != nil {
+		where = "repository " + scope.Slug + " has no"
+	}
+	if ref == "latest" {
+		return notFound("%s release with results", where)
+	}
+	for _, repo := range repos {
+		for _, run := range repo.Runs() {
+			if cmp.Or(run.Branch, "main") == ref {
+				return notFound("%s run with results on branch %s", where, ref)
+			}
+		}
+	}
+	if scope != nil {
+		return notFound("unknown run %q in repository %s", ref, scope.Slug)
+	}
+	return notFound("unknown run %q", ref)
 }
 
 func unknownRepository(slug string) error {

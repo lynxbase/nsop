@@ -201,6 +201,19 @@ func TestOpenAPIResponses(t *testing.T) {
 		validateCase(t, route, params, c, resp, body)
 	}
 
+	// latest and a branch of a repository whose only run failed.
+	other := testServer(t, failedRepository())
+	for _, path := range []string{"/runs/latest?repo=example.com%2Fother", "/runs/main?repo=example.com%2Fother"} {
+		c := apiCase{op: "getRun", path: path, status: 404}
+		resp, body := sendCase(t, other, c)
+		route, params := findRoute(t, router, c)
+		if resp.StatusCode != c.status {
+			t.Errorf("%s: status %d, want 404", path, resp.StatusCode)
+		} else {
+			validateCase(t, route, params, c, resp, body)
+		}
+	}
+
 	for p, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			if !tested[op.OperationID] {

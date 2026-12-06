@@ -78,7 +78,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	if ref != "" {
 		run := catalog.ResolveIn(repos, ref)
 		if run == nil {
-			return notFound("unknown run %q", ref)
+			var scope *catalog.Repository
+			if len(repos) == 1 {
+				scope = repos[0]
+			}
+			return unknownRun(repos, scope, ref)
 		}
 		runs = []*catalog.Run{run}
 		repos = []*catalog.Repository{run.Repository()}
