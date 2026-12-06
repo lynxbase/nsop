@@ -98,6 +98,20 @@ func (c *lru) get(key any, f func() (any, error)) (any, error) {
 	return val.get(f)
 }
 
+// keep drops the entries for which ok returns false.
+func (c *lru) keep(ok func(key any) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for e := c.ll.Front(); e != nil; {
+		next := e.Next()
+		if key := e.Value.(*lruEntry).key; !ok(key) {
+			c.ll.Remove(e)
+			delete(c.m, key)
+		}
+		e = next
+	}
+}
+
 // objectCache holds the content of small files of an object store, up to
 // max bytes in all, dropping the least recently used. The files it holds
 // are written once, so each is fetched at most once while it stays.

@@ -25,6 +25,11 @@ const (
 	// maxRuns bounds the runs of a snapshot: the newest complete runs of the
 	// store by start time. Older runs are not served.
 	maxRuns = 100
+	// maxComparisons bounds the comparisons of two runs kept in memory,
+	// each about 0.45 MB for runs of 277 benchmarks. The list of runs reads
+	// the comparison of every run with its previous run, up to maxRuns
+	// pairs, so the bound holds those and over a hundred other pairs.
+	maxComparisons = 256
 	// maxProfiles bounds the parsed profiles and trees kept in memory.
 	maxProfiles = 64
 	// loadConcurrency bounds the runs read at once when the store changed.
@@ -51,7 +56,7 @@ type Catalog struct {
 	// results are the suite results of snap by id.
 	results map[string]*resultData
 
-	comparisons lazyMap[pairKey, *stats.Comparison]
+	comparisons *lru // of pairKey to *stats.Comparison
 	corpora     lazyMap[corpusKey, *Corpus]
 	profiles    *lru
 	objects     *objectCache // nil for a local store
@@ -68,7 +73,7 @@ func New(st *store.Store, log *slog.Logger, poll time.Duration) (*Catalog, error
 
 // newCatalog is New with snapshots of at most max runs.
 func newCatalog(st *store.Store, log *slog.Logger, poll time.Duration, max int) (*Catalog, error) {
-	c := &Catalog{st: st, log: log, poll: poll, maxRuns: max, profiles: newLRU(maxProfiles)}
+	c := &Catalog{st: st, log: log, poll: poll, maxRuns: max, comparisons: newLRU(maxComparisons), profiles: newLRU(maxProfiles)}
 	if st.Remote() {
 		c.objects = newObjectCache(maxObjectBytes)
 	}
@@ -168,7 +173,10 @@ func (c *Catalog) load(token string) (*Snapshot, error) {
 	for _, r := range s.runs {
 		current[r.data] = r
 	}
-	c.comparisons.keep(func(k pairKey) bool { return current[k.base] != nil && current[k.head] != nil })
+	c.comparisons.keep(func(k any) bool {
+		p := k.(pairKey)
+		return current[p.base] != nil && current[p.head] != nil
+	})
 	c.corpora.keep(func(k corpusKey) bool {
 		r := current[k.run]
 		return r != nil && (k.prev == nil || current[k.prev] != nil) && k.releases == r.repo.releasesKey
@@ -332,7 +340,7 @@ func (c *Catalog) warm(s *Snapshot) {
 // Compare returns head against base. The comparison is shared: callers must
 // not modify it or the samples of its rows.
 func (c *Catalog) Compare(base, head *Run) (*stats.Comparison, error) {
-	return c.comparisons.get(pairKey{base.data, head.data}, func() (*stats.Comparison, error) {
+	v, err := c.comparisons.get(pairKey{base.data, head.data}, func() (any, error) {
 		b, err := base.Results()
 		if err != nil {
 			return nil, err
@@ -343,6 +351,10 @@ func (c *Catalog) Compare(base, head *Run) (*stats.Comparison, error) {
 		}
 		return stats.Compare(b, h), nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*stats.Comparison), nil
 }
 
 type profileKey struct {
