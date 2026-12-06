@@ -43,6 +43,7 @@ updates:
     directories:
       - /
       - /tools/dist
+      - /test/packaging/images
     schedule:
       interval: weekly
     cooldown:

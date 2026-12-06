@@ -67,6 +67,10 @@ run = "tools/dist/smoke.sh bin/nsop"
 description = "Unpack the archive of this machine from dist/ and smoke test its binary"
 run = "tools/dist/smoke.sh --archive"
 
+[tasks."test:install"]
+description = "Install stand-ins for nsop with the installer from a download site on the disk; the containers need Docker"
+run = "test/packaging/run.sh"
+
 [tasks."test:image"]
 description = "Build the container image for this machine from dist/stage and smoke test it; needs Docker"
 run = ["tools/dist/image.sh", "tools/dist/smoke.sh --image ghcr.io/lynxbase/nsop:dev"]

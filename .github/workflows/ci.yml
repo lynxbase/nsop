@@ -167,6 +167,7 @@ jobs:
           npm-cache: false
       - run: mise run test:package
       - run: mise run test:image
+      - run: mise run test:install
 
   ci-ok:
     name: CI
