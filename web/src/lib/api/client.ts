@@ -12,11 +12,15 @@ import type {
 	ProfileResponse,
 	ProfileSourceResponse,
 	ProfileType,
+	QueryProfile,
+	QueryView,
 	RunDetail,
 	RunsResponse,
 	SearchResponse,
 	SearchScope,
-	SourceResponse
+	SourceResponse,
+	SuitesResponse,
+	SuiteView
 } from './types';
 
 const base = '/api/v1';
@@ -141,12 +145,88 @@ export function search(
 		q: string;
 		in?: string | null;
 		repo?: string | null;
-		scope?: Exclude<SearchScope, 'systems'> | null;
+		scope?: SearchScope | null;
 		limit?: number | null;
 	},
 	opts?: RequestOptions
 ): Promise<SearchResponse> {
 	return getJSON(apiUrl('/search', q), opts);
+}
+
+// --- suites ----------------------------------------------------------------------
+
+/** The repositories with suite results and their suites; empty when the store holds none. */
+export function getSuites(opts?: RequestOptions): Promise<SuitesResponse> {
+	return getJSON(apiUrl('/suites'), opts);
+}
+
+/** The parameters of the Systems screen's request; null and empty values are left out. */
+export interface SuiteViewQuery {
+	repo?: string | null;
+	scale?: string | null;
+	machine?: string | null;
+	systems?: readonly string[];
+	types?: readonly string[];
+	version?: string | null;
+	second?: string | null;
+}
+
+/** One suite at one scale and machine, ranked by the server. */
+export function getSuiteView(
+	suite: string,
+	q: SuiteViewQuery,
+	opts?: RequestOptions
+): Promise<SuiteView> {
+	return getJSON(
+		apiUrl('/suites/' + encodeURIComponent(suite), {
+			...q,
+			systems: q.systems?.length ? q.systems.join(',') : null,
+			types: q.types?.length ? q.types.join(',') : null
+		}),
+		opts
+	);
+}
+
+/** One query of a suite across systems and the own system's revisions. */
+export function getSuiteQuery(
+	suite: string,
+	query: string,
+	q: {
+		repo?: string | null;
+		scale?: string | null;
+		machine?: string | null;
+		version?: string | null;
+	},
+	opts?: RequestOptions
+): Promise<QueryView> {
+	return getJSON(
+		apiUrl(`/suites/${encodeURIComponent(suite)}/queries/${encodeURIComponent(query)}`, q),
+		opts
+	);
+}
+
+/** The profile view of a query, at the path QueryInsight.profile names. */
+export function getQueryProfile(
+	path: string,
+	type: ProfileType,
+	opts?: RequestOptions
+): Promise<QueryProfile> {
+	return getJSON(withQuery(path, { type }), opts);
+}
+
+/** A text file of a suite result, such as the explain output QueryInsight.explain names. */
+export function getText(path: string, opts?: RequestOptions): Promise<string> {
+	return get(path, opts, 'text') as Promise<string>;
+}
+
+/** path, an API path that may already have a query, with more parameters. */
+function withQuery(path: string, query: Query): string {
+	const [p, s = ''] = path.split('?');
+	const search = new URLSearchParams(s);
+	for (const [k, v] of Object.entries(query))
+		if (v !== null && v !== undefined) search.set(k, String(v));
+	const qs = search.toString();
+	return p + (qs ? '?' + qs : '');
 }
 
 // --- downloads -------------------------------------------------------------------
@@ -187,19 +267,29 @@ const cache = new Map<string, { at: number; value: unknown }>();
 const inflight = new Map<string, Inflight>();
 
 function getJSON<T>(url: string, opts: RequestOptions = {}): Promise<T> {
+	return get(url, opts, 'json') as Promise<T>;
+}
+
+/** A GET through the cache; text answers are kept apart from JSON ones of the same URL. */
+function get(
+	path: string,
+	opts: RequestOptions = {},
+	kind: 'json' | 'text' = 'json'
+): Promise<unknown> {
+	const url = kind === 'json' ? path : 'text:' + path;
 	if (!opts.fresh) {
 		const hit = cache.get(url);
 		if (hit && Date.now() - hit.at < maxAge) {
 			// Map order is the eviction order: move the entry to the end.
 			cache.delete(url);
 			cache.set(url, hit);
-			return Promise.resolve(hit.value as T);
+			return Promise.resolve(hit.value);
 		}
 	}
 	let f = inflight.get(url);
 	if (!f) {
 		const controller = new AbortController();
-		const promise = fetchJSON(url, controller.signal);
+		const promise = fetchBody(path, controller.signal, kind);
 		const entry: Inflight = { promise, controller, waiters: 0 };
 		f = entry;
 		inflight.set(url, entry);
@@ -213,7 +303,7 @@ function getJSON<T>(url: string, opts: RequestOptions = {}): Promise<T> {
 		);
 		promise.finally(() => forget(url, entry)).catch(() => {});
 	}
-	return wait(url, f, opts.signal) as Promise<T>;
+	return wait(url, f, opts.signal);
 }
 
 /** Removes a fetch from the ones in flight, unless a newer one for the same URL took its place. */
@@ -249,20 +339,25 @@ function wait(url: string, f: Inflight, signal?: AbortSignal): Promise<unknown> 
 	});
 }
 
-async function fetchJSON(url: string, signal: AbortSignal): Promise<unknown> {
+async function fetchBody(
+	url: string,
+	signal: AbortSignal,
+	kind: 'json' | 'text'
+): Promise<unknown> {
 	// Untracked, so an effect that calls the client does not depend on the
 	// count and rerun (aborting its own request) when another request starts.
 	untrack(() => loading.pending++);
 	try {
 		let res: Response;
 		try {
-			res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+			const accept = kind === 'json' ? 'application/json' : 'text/plain';
+			res = await fetch(url, { signal, headers: { Accept: accept } });
 		} catch (e) {
 			if (signal.aborted) throw e;
 			throw new ApiError(0, 'Could not reach the server.', url);
 		}
 		if (!res.ok) throw new ApiError(res.status, await errorMessage(res), url);
-		return await res.json();
+		return kind === 'json' ? await res.json() : await res.text();
 	} finally {
 		loading.pending--;
 	}
