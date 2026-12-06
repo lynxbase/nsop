@@ -180,7 +180,7 @@ Prints the version, commit and build date; `--short` prints the version alone.
 
 ## Suites
 
-A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.toml`. The CLI has no suite commands yet and the API serves no suite results, so no store has any; the site's Systems pages say so. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API being built.
+A suite compares a project with other database systems on one dataset and set of queries, such as JSONBench or ClickBench. It applies only to repositories that are themselves such systems and declare suites in `nsop.yaml`. The CLI has no suite commands yet and the API serves no suite results, so no store has any; the site's Systems pages say so. The [suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md) describes the formats, commands and API being built.
 
 ## Reference
 
@@ -191,4 +191,4 @@ A suite compares a project with other database systems on one dataset and set of
 
 ## Optional
 
-- [Suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md): suites, `nsop.toml`, result formats; not implemented yet.
+- [Suite specification](https://github.com/lynxbase/nsop/blob/main/docs/suites.md): suites, `nsop.yaml`, result formats; not implemented yet.

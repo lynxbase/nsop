@@ -1,7 +1,7 @@
 # Suites
 
 Status: this document is the specification of suites. Of what it describes,
-only the package `internal/suite` exists: the formats of `nsop.toml`,
+only the package `internal/suite` exists: the formats of `nsop.yaml`,
 `result.json` and `suite.json` with their validation, the environment
 identity, the matching of a result with a run, and the importers of
 ClickBench and JSONBench results, tested against the files in
@@ -27,7 +27,7 @@ whether the whole system is fast next to the others. Most repositories have
 no suite, and nothing in nsop needs one: `nsop run` never runs suites, and a
 store without suite results shows nothing about them.
 
-Suites belong to a repository. The repository declares them in `nsop.toml`
+Suites belong to a repository. The repository declares them in `nsop.yaml`
 and keeps a harness, its own program that loads the dataset and times the
 queries. nsop starts the harness, records where it ran, and stores what it
 measured. Results of other systems are measured once per version, machine
@@ -53,55 +53,52 @@ and scale, often by other people, and come in with `nsop suite import`.
 
 ## Declare a suite
 
-A repository declares its suites in `nsop.toml` at its root. The own system
+A repository declares its suites in `nsop.yaml` at its root. The own system
 comes first, then each suite with its scales, queries, the other systems
 whose texts the repository keeps, and its extra measures:
 
-```toml
-schema = 1
+```yaml
+schema: 1
 
-[system]
-key = "lynxdb"
-name = "LynxDB"
-language = "PPL"
-tags = ["Go", "column-oriented", "search"]
+system:
+  key: lynxdb
+  name: LynxDB
+  language: PPL
+  tags: [Go, column-oriented, search]
 
-[[suites]]
-key = "jsonbench"
-title = "JSONBench"
-dataset = "Bluesky events as JSON"
-methodology = "https://github.com/ClickHouse/ClickBench/tree/main/json"
-dir = "bench/jsonbench"
-command = ["./run.sh"]
-timeout = "12h"
-default-scale = "1000m"
-scales = [
-  { key = "1m", rows = 1_000_000 },
-  { key = "1000m", rows = 1_000_000_000 },
-]
-
-[[suites.queries]]
-key = "q2"
-title = "Events and distinct users by collection, creates only"
-kind = "aggregation query"
-
-[[suites.systems]]
-key = "clickhouse"
-name = "ClickHouse"
-language = "SQL"
-source = "https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/queries.sql"
-
-[[suites.measures]]
-key = "memory"
-title = "Peak memory"
-unit = "bytes"
-better = "lower"
-scope = "query"
+suites:
+  - key: jsonbench
+    title: JSONBench
+    dataset: Bluesky events as JSON
+    methodology: https://github.com/ClickHouse/ClickBench/tree/main/json
+    dir: bench/jsonbench
+    command: [./run.sh]
+    timeout: 12h
+    default-scale: 1000m
+    scales:
+      - { key: 1m, rows: 1000000 }
+      - { key: 1000m, rows: 1000000000 }
+    queries:
+      - key: q2
+        title: Events and distinct users by collection, creates only
+        kind: aggregation query
+    systems:
+      - key: clickhouse
+        name: ClickHouse
+        language: SQL
+        source: https://github.com/ClickHouse/ClickBench/blob/main/json/clickhouse/queries.sql
+    measures:
+      - key: memory
+        title: Peak memory
+        unit: bytes
+        better: lower
+        scope: query
 ```
 
-[suites/examples/nsop.toml](suites/examples/nsop.toml) is a complete
-declaration. The format is TOML because people write it by hand and want
-comments in it; everything nsop writes is JSON.
+[suites/examples/nsop.yaml](suites/examples/nsop.yaml) is a complete
+declaration. It is YAML because people write it by hand, with comments, in
+the format their CI and deployment files already use; everything nsop writes
+is JSON.
 
 The query texts live in the suite's directory, under `queries/`, one entry
 per system named by the system key. A system's entry is either a directory
@@ -121,7 +118,7 @@ bench/jsonbench/
 The own system has a text for every query. Another system lacks the queries
 it cannot express: no file in its directory, or an empty line in its file. A
 suite whose own texts are one file per line may leave out
-`[[suites.queries]]`; its queries are then `q1` to `qN`. The texts are part
+`queries`; its queries are then `q1` to `qN`. The texts are part
 of the repository, so they change with its commits and the Query screen
 shows the texts of the revision it shows.
 
@@ -129,14 +126,14 @@ Check a declaration before the first run:
 
 ```
 $ nsop suite check
-nsop.toml: suite jsonbench: 4 scales, 5 queries, texts of lynxdb, clickhouse, victorialogs
+nsop.yaml: suite jsonbench: 4 scales, 5 queries, texts of lynxdb, clickhouse, victorialogs
 ```
 
 A mistake names the key and what is wrong:
 
 ```
 $ nsop suite check
-nsop.toml: suites[0].default-scale: "10000m" is not a declared scale
+nsop.yaml: suites[0].default-scale: "10000m" is not a declared scale
 ```
 
 ## Write the harness
@@ -345,7 +342,7 @@ newest own result.
 
 ## Reference
 
-### nsop.toml
+### nsop.yaml
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
@@ -371,6 +368,16 @@ newest own result.
 A key is lowercase letters, digits, `.`, `_` and `-`, starting with a letter
 or digit. Unknown keys are errors, so a misspelt key is reported, not
 ignored.
+
+The file is one YAML document whose top level is a mapping. Every field of
+type key, string, URL, path or duration takes the text of its value as
+written, quoted or not: `1.10`, `25.11`, `1000m`, `on`, `no` and `12h`
+arrive as those characters, never as a number or a boolean, so there is
+nothing to quote. Fields of type integer take whole numbers only (`1000000`
+or `1e9`). A key written twice in one mapping, a tab in the indentation, a
+second document and aliases that expand to more than 10,000 values are
+errors. Errors name the field path, as `suites[0].scales[1].rows`, or the
+line when the file is not valid YAML.
 
 ### Harness protocol
 
@@ -469,7 +476,7 @@ spaces and a final newline; the examples are in that encoding.
 ### suite.json
 
 `nsop suite run` writes the suite as declared at the revision next to the own
-system's result: the keys of `nsop.toml` for that suite (`key`, `title`,
+system's result: the keys of `nsop.yaml` for that suite (`key`, `title`,
 `dataset`, `methodology`, `dir`, `command`, `defaultScale`, `scales`,
 `system`, `systems`, `queries`, `measures`) and `texts`, every query text
 read from `queries/`:
@@ -720,7 +727,7 @@ small files that runs use.
 | `nsop suite run` | Runs one suite at one scale for one revision and stores the result |
 | `nsop suite import` | Stores result directories and result files of nsop, ClickBench and JSONBench |
 | `nsop suite list` | Lists the results of a store |
-| `nsop suite check` | Validates `nsop.toml` and its texts, or result files, without a store |
+| `nsop suite check` | Validates `nsop.yaml` and its texts, or result files, without a store |
 | `nsop env` | Prints the environment of this machine and its ID |
 
 `nsop suite run` flags:
@@ -728,7 +735,7 @@ small files that runs use.
 | Flag | Meaning | Default |
 |---|---|---|
 | `--repo`, `--ref` | As for `nsop run` | required |
-| `--suite`, `--scale` | Suite and scale keys of `nsop.toml` | required |
+| `--suite`, `--scale` | Suite and scale keys of `nsop.yaml` | required |
 | `--data`, `--out` | Store to import into, result directory to write; at least one | |
 | `--queries` | Comma-separated query keys to run; only with `--out` and without `--data`, so the store holds whole suites | all |
 | `--binary` | A built binary of the revision, passed as `NSOP_BINARY` | none |
@@ -1076,14 +1083,14 @@ Releases screens draw from today:
 
 | Fixture field | Source in the contract |
 |---|---|
-| `Suite.key`, `label`, `dataset`, `methodology` | `nsop.toml` through `suite.json`: `key`, `title`, `dataset`, `methodology` |
+| `Suite.key`, `label`, `dataset`, `methodology` | `nsop.yaml` through `suite.json`: `key`, `title`, `dataset`, `methodology` |
 | `Suite.queries` | `suite.json` `queries` |
 | `QueryDef.key`, `title`, `kind` | `suite.json` `queries[]` |
 | `QueryDef.label` | Derived: the key in upper case |
 | `QueryDef.texts` | `suite.json` `texts`, by system |
 | `System.key`, `name` | `result.json` `system.key`, `system.name` |
 | `System.kinds`, `language` | `system.tags`. The Type filter offers the tags of the systems shown, as ClickBench's does, instead of fixed kinds and languages |
-| `System.queryLanguage` | `system.language` and `systems[].language` of `nsop.toml` |
+| `System.queryLanguage` | `system.language` and `systems[].language` of `nsop.yaml` |
 | `System.querySource` | `systems[].source`; for the own system, the text's file at the revision |
 | `Machine.key` | The environment's machine |
 | `Machine.spec`, `vcpus` | `MachineInfo.spec`, from `cores`, `memoryBytes` and `disk` |
@@ -1118,7 +1125,7 @@ fixture.
 
 ### Versioning and compatibility
 
-`nsop.toml`, `result.json` and `suite.json` carry `schema`, now 1. nsop reads
+`nsop.yaml`, `result.json` and `suite.json` carry `schema`, now 1. nsop reads
 every schema up to its own and refuses a higher one with "upgrade nsop".
 Results are never rewritten, so a schema, once written to a store, is read by
 every later nsop. A new optional field, measure, unit or import format keeps
@@ -1128,7 +1135,7 @@ and is a breaking change in the terms of [RELEASING.md](../RELEASING.md).
 | Contract | Breaking |
 |---|---|
 | Store layout | `suites/` and the files of a result directory join the store layout contract |
-| Formats | A result file, `suite.json` or `nsop.toml` that an earlier release accepted is refused or read differently |
+| Formats | A result file, `suite.json` or `nsop.yaml` that an earlier release accepted is refused or read differently |
 | Harness protocol | A variable is removed or renamed, or an exit status changes meaning; it is part of the command line contract |
 | Command line | As for every command |
 | API | As for every endpoint; the additions above are not breaking |
