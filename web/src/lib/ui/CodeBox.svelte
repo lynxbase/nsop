@@ -75,9 +75,12 @@
 		padding: 12px 16px;
 		line-height: 17px;
 	}
+	/* Query texts wrap: suites keep many on one line. The right padding keeps them clear of the copy button. */
 	.query {
-		padding: 12px;
+		padding: 12px 36px 12px 12px;
 		line-height: 18px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 	.corner {
 		position: absolute;
