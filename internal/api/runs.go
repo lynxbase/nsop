@@ -20,6 +20,7 @@ import (
 	"github.com/lynxbase/nsop/internal/catalog"
 	"github.com/lynxbase/nsop/internal/importer"
 	"github.com/lynxbase/nsop/internal/model"
+	"github.com/lynxbase/nsop/internal/profile"
 	"github.com/lynxbase/nsop/internal/stats"
 	"github.com/lynxbase/nsop/internal/store"
 )
@@ -587,7 +588,7 @@ func (s *Server) profilesZip(w http.ResponseWriter, r *http.Request) error {
 	}
 	zw := zip.NewWriter(w)
 	for _, e := range m.Benchmarks {
-		for _, kind := range []string{"cpu", "mem", "mutex"} {
+		for _, kind := range profile.FileKinds {
 			file, ok := e.Profiles[kind]
 			if !ok {
 				continue
@@ -623,15 +624,17 @@ func addZipEntry(zw *zip.Writer, run *catalog.Run, name, file string) error {
 	return err
 }
 
-// pprof serves one profile file; type is the file kind: cpu, mem or mutex.
+// pprof serves one profile file; type is a file kind or a sample type, which
+// names the file it reads.
 func (s *Server) pprof(w http.ResponseWriter, r *http.Request) error {
 	run, err := resolveRun(r)
 	if err != nil {
 		return err
 	}
-	kind := r.URL.Query().Get("type")
-	if kind != "cpu" && kind != "mem" && kind != "mutex" {
-		return badRequest("bad parameter type: %q is not one of cpu, mem, mutex", kind)
+	v := r.URL.Query().Get("type")
+	kind, err := profile.ParseFileKind(v)
+	if err != nil {
+		return badRequest("bad parameter type: %q is not one of %s, mem", v, sampleTypeList())
 	}
 	_, b, err := benchmarkParam(r, run)
 	if err != nil {

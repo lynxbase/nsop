@@ -10,6 +10,7 @@ package profile
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/google/pprof/profile"
 )
@@ -39,8 +40,24 @@ func ParseSampleType(s string) (SampleType, error) {
 	return "", fmt.Errorf("unknown profile type %q", s)
 }
 
-// File is the kind of profile file the type reads: the key of
-// model.ManifestEntry.Profiles ("cpu", "mem" or "mutex").
+// FileKinds are the kinds of profile file a benchmark has: the keys of
+// model.ManifestEntry.Profiles.
+var FileKinds = []string{"cpu", "mem", "mutex"}
+
+// ParseFileKind returns the kind of profile file s names: a file kind, or a
+// sample type, which names the file it reads (alloc_space names mem).
+func ParseFileKind(s string) (string, error) {
+	if slices.Contains(FileKinds, s) {
+		return s, nil
+	}
+	t, err := ParseSampleType(s)
+	if err != nil {
+		return "", fmt.Errorf("unknown profile file %q", s)
+	}
+	return t.File(), nil
+}
+
+// File is the kind of profile file the type reads, one of FileKinds.
 func (t SampleType) File() string {
 	switch t {
 	case CPU:

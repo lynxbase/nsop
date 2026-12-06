@@ -133,3 +133,33 @@ func TestStoredFiles(t *testing.T) {
 		}
 	}
 }
+
+// TestProfileFileTypes checks that /pprof takes the sample types of /profile
+// for the file they read, and that both routes list what they take.
+func TestProfileFileTypes(t *testing.T) {
+	srv := testServer(t, profiledBundles(t)...)
+	get := func(path string) (int, string) {
+		resp, err := http.Get(srv.URL + Prefix + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	const bench = "/runs/main/pprof?pkg=pkg/a&name=BenchmarkPhrase/phrase&type="
+	_, mem := get(bench + "mem")
+	for _, typ := range []string{"alloc_space", "alloc_objects", "inuse_space"} {
+		if status, body := get(bench + typ); status != http.StatusOK || body != mem {
+			t.Errorf("type=%s: %d, %d bytes; want 200 and the mem file", typ, status, len(body))
+		}
+	}
+	for path, want := range map[string]string{
+		bench + "heap": `{"error":"bad parameter type: \"heap\" is not one of cpu, alloc_space, alloc_objects, inuse_space, mutex, mem"}`,
+		"/runs/main/profile?pkg=pkg/a&name=BenchmarkPhrase/phrase&type=heap": `{"error":"bad parameter type: \"heap\" is not one of cpu, alloc_space, alloc_objects, inuse_space, mutex"}`,
+	} {
+		if status, body := get(path); status != http.StatusBadRequest || body != want {
+			t.Errorf("GET %s: %d %s, want 400 %s", path, status, body, want)
+		}
+	}
+}

@@ -1684,8 +1684,9 @@ paths:
       description: |
         Returns one pprof file of a benchmark as the runner wrote it (a
         gzip-compressed protocol buffer that `go tool pprof` reads), sent as the
-        download `<benchmark>.<type>.pprof` with `/` in the name written `__`.
-        `downloadUrl` of `getProfile` is this call for the profile shown.
+        download `<benchmark>.<file>.pprof`, where `<file>` is `cpu`, `mem` or
+        `mutex` and `/` in the name is written `__`. `downloadUrl` of
+        `getProfile` is this call for the profile shown.
       parameters:
         - $ref: '#/components/parameters/Ref'
         - $ref: '#/components/parameters/Pkg'
@@ -1694,12 +1695,15 @@ paths:
           in: query
           required: true
           description: |
-            The profile file: `cpu` the CPU profile, `mem` the heap profile (which
-            holds the sample types `alloc_space`, `alloc_objects` and
-            `inuse_space`), `mutex` the mutex profile. These are file kinds, not
-            the sample types of `getProfile`.
+            The profile file, named by its kind or by a sample type of
+            `getProfile`: `cpu` the CPU profile; `mem`, `alloc_space`,
+            `alloc_objects` or `inuse_space` the heap profile, which holds all
+            four heap sample types; `mutex` the mutex profile. Any other value
+            is a 400 that lists these.
           schema:
-            $ref: '#/components/schemas/ProfileFileKind'
+            anyOf:
+              - $ref: '#/components/schemas/ProfileFileKind'
+              - $ref: '#/components/schemas/ProfileType'
           example: cpu
         - $ref: '#/components/parameters/Repo'
         - $ref: '#/components/parameters/IfNoneMatch'
@@ -1723,7 +1727,7 @@ paths:
           $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/BadRequest'
-          description: '`pkg` or `name` is missing, or `type` is not `cpu`, `mem` or `mutex`.'
+          description: '`pkg` or `name` is missing, or `type` is none of the values above.'
         '404':
           $ref: '#/components/responses/ProfileNotFound'
         '500':

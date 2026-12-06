@@ -99,7 +99,7 @@ Downloads carry `Content-Disposition` with a file name, so `curl -OJ` saves them
 | Run metadata as JSON | `/api/v1/runs/26.12.2.9/run.json?repo=lynxbase/lynxdb` | the run's `run.json` as stored: commit, tag, parent release and commits since it, machine, Go version, `flags` (`count`, `benchtime`), status, `failure`; 6 KB |
 | Raw go test output of one benchmark | `/api/v1/runs/26.12.2.9/raw?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe` | text, that benchmark's go test call, the same as `output` of its JSON |
 | Runner log | `/api/v1/runs/26.12.2.9/log?repo=lynxbase/lynxdb` | text, one `time source message` line per event; 1 KB |
-| One profile | `/api/v1/runs/26.12.2.9/pprof?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe&type=cpu` | pprof (gzipped protobuf); `type` is the file: `cpu`, `mem` (heap, all four heap sample types) or `mutex`; 2 to 30 KB |
+| One profile | `/api/v1/runs/26.12.2.9/pprof?repo=lynxbase/lynxdb&pkg=pkg/colstore/tokenfilter&name=BenchmarkFilter/probe&type=cpu` | pprof (gzipped protobuf); `type` is the file: `cpu`, `mem` (heap, all four heap sample types; `alloc_space`, `alloc_objects` and `inuse_space` name it too) or `mutex`; 2 to 30 KB |
 | All profiles of a run | `/api/v1/runs/26.12.2.9/profiles.zip?repo=lynxbase/lynxdb` | zip of `<pkg>/<name with / as __>.<cpu or mem>.pprof`; 554 files, 12 MB |
 | Comparison | `/api/v1/compare/csv?repo=lynxbase/lynxdb&base=26.12.1.106&head=26.12.2.9` | CSV of one metric (`metric`, default `sec/op`); 49 KB |
 | Comparison, all units | `/api/v1/compare/benchstat?repo=lynxbase/lynxdb&base=26.12.1.106&head=26.12.2.9` | benchstat text; 168 KB |
