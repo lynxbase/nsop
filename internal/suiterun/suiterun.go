@@ -95,6 +95,9 @@ func Run(ctx context.Context, opts Options) (*suite.Result, error) {
 	if err := r.prepare(ctx, work); err != nil {
 		return nil, err
 	}
+	if err := r.check(); err != nil {
+		return nil, err
+	}
 	if err := r.harness(ctx); err != nil {
 		return nil, err
 	}
@@ -108,6 +111,7 @@ type run struct {
 
 	src     *runner.Source
 	repo    string // slug
+	module  string // of go.mod at the root of the checkout
 	def     *suite.Definition
 	decl    *suite.SuiteDecl
 	scale   suite.Scale
@@ -164,7 +168,8 @@ func (r *run) prepare(ctx context.Context, work string) error {
 		}
 		r.queries = slices.DeleteFunc(r.queries, func(q string) bool { return !slices.Contains(r.opts.Queries, q) })
 	}
-	r.repo = catalog.Slug(model.Repo{GitHub: r.src.GitHub, Origin: r.src.Origin, Module: modulePath(r.src.Dir)})
+	r.module = modulePath(r.src.Dir)
+	r.repo = catalog.Slug(model.Repo{GitHub: r.src.GitHub, Origin: r.src.Origin, Module: r.module})
 	r.env = runner.ReadEnvironment(r.opts.Env)
 	r.timeout = cmpOr(r.opts.Timeout, r.decl.Timeout.Duration, DefaultTimeout)
 	r.out = filepath.Join(work, "out")
@@ -180,6 +185,27 @@ func (r *run) prepare(ctx context.Context, work string) error {
 	}
 	r.log.Printf("nsop", "%s %s of %s at %s", r.decl.Key, r.scale.Key, r.repo, at)
 	r.log.Printf("nsop", "environment %s: %s", r.env.ID(), runner.Describe(r.env))
+	return nil
+}
+
+// check refuses a run whose result could only be invalid, before the
+// harness measures for hours: it validates what nsop records of the run.
+func (r *run) check() error {
+	if !suite.IsSlug(r.repo) {
+		from := "the origin " + r.src.Origin
+		switch {
+		case r.src.GitHub != "":
+			from = "--github"
+		case r.module != "":
+			from = "the module path"
+		}
+		return fmt.Errorf("the repository's slug %q, from %s, is not one such as lynxbase/lynxdb, which a suite result needs; give --github owner/name", r.repo, from)
+	}
+	res := r.failed("not run")
+	res.FinishedAt, res.Date = res.StartedAt, r.startedAt.Format(time.DateOnly)
+	if err := res.Validate(); err != nil {
+		return fmt.Errorf("the result of the run would be invalid:\n%w", err)
+	}
 	return nil
 }
 

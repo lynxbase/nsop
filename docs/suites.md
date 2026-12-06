@@ -220,6 +220,25 @@ holds one of the same date (see [Which result counts](#which-result-counts))
 or the store cannot be written, nsop keeps the result directory and prints
 its path, so the run can be imported later.
 
+Before it starts the harness, nsop checks what it records of the run
+itself: the repository's slug, the suite and scale, the revision and the
+environment. A run whose result could only be invalid stops there, before
+anything is measured, and exits 1. The slug is named as for `nsop run`
+(see [Repositories](architecture.md#repositories)): `owner/name` when
+`--github` gives it or the origin is a GitHub URL, else the Go module path
+of the checkout, else the last two elements of the origin's URL or path. A
+result needs a slug of two elements at least, so a clone whose origin is a
+path of one element, such as `/repo`, is named by `--github`:
+
+```
+$ nsop suite run --repo /work --ref feat/lynxdb-nsop-suite --suite clickbench --scale 1m --out ./result
+git clone /work into /tmp/nsop-suite-2380385548/src
+git feat/lynxdb-nsop-suite is 1aa3d48887efd07b5cb6b33382bd39ab0a30a56b; release tag none; parent release none
+nsop clickbench 1m of repo at 1aa3d48
+nsop environment 484d9c43af26: 12 cores, 8 GiB, linux/arm64
+nsop: suite run: the repository's slug "repo", from the origin /repo, is not one such as lynxbase/lynxdb, which a suite result needs; give --github owner/name
+```
+
 The run takes one machine for as long as the harness runs. Run suites on a
 machine that runs nothing else, as for micro benchmarks.
 

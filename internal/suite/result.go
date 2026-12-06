@@ -218,6 +218,10 @@ var (
 	datePattern   = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
+// IsSlug reports whether s is a repository slug as result.json needs one:
+// two or more elements separated by slashes, such as lynxbase/lynxdb.
+func IsSlug(s string) bool { return slugPattern.MatchString(s) }
+
 // Validate reports every problem of r, one FieldError each.
 func (r *Result) Validate() error {
 	var p problems
@@ -227,7 +231,7 @@ func (r *Result) Validate() error {
 	case r.Schema < 1:
 		p.add("schema", "missing")
 	}
-	if !slugPattern.MatchString(r.Repository) {
+	if !IsSlug(r.Repository) {
 		p.add("repository", "%q is not a repository slug such as lynxbase/lynxdb", r.Repository)
 	}
 	checkKey(&p, "suite", r.Suite)

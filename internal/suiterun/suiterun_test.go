@@ -150,6 +150,30 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// TestInvalidBeforeHarness runs a repository whose origin is a path of one
+// element, which names no repository a result can record.
+func TestInvalidBeforeHarness(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := toyRepo(t)
+	if out, err := exec.Command("git", "-C", repo, "remote", "add", "origin", "/repo").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, out)
+	}
+	t.Setenv("MODE", "ok")
+	work, out := t.TempDir(), filepath.Join(t.TempDir(), "result")
+	_, err := Run(context.Background(), Options{Repo: repo, Ref: "main", Suite: "events", Scale: "1k", Out: out, Workdir: work})
+	if want := `the repository's slug "repo", from the origin /repo, is not one such as lynxbase/lynxdb, which a suite result needs; give --github owner/name`; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %s", err, want)
+	}
+	if _, err := os.Stat(filepath.Join(work, "out", "result.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the harness ran: %v", err)
+	}
+	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the result directory was written: %v", err)
+	}
+}
+
 // TestHarnessEnvironment runs the harness without --binary in an
 // environment that has NSOP_BINARY.
 func TestHarnessEnvironment(t *testing.T) {
