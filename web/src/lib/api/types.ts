@@ -48,9 +48,10 @@ export interface Delta {
 
 export interface RepoInfo {
 	module: string;
-	github: string;
-	/** "https://github.com/lynxbase/lynxdb" */
-	url: string;
+	/** "lynxbase/lynxdb"; null when the runs name no GitHub repository. */
+	github: string | null;
+	/** "https://github.com/lynxbase/lynxdb"; null when github is. */
+	url: string | null;
 }
 
 /** A repository with runs in the store. */
@@ -140,7 +141,8 @@ export interface EnvironmentInfo {
 
 export interface RunMeta extends RunRef {
 	tag: string | null;
-	commitUrl: string;
+	/** null without a GitHub name, as every GitHub link. */
+	commitUrl: string | null;
 	trigger: string | null;
 	triggeredBy: string | null;
 	runner: { name: string; note: string | null };
@@ -262,7 +264,7 @@ export interface BenchmarkDetail {
 	/** Code of the Benchmark function. */
 	source: SourceSnippet | null;
 	profiles: ProfileType[];
-	githubSearchUrl: string;
+	githubSearchUrl: string | null;
 }
 
 export interface FunctionLink {
@@ -438,7 +440,7 @@ export interface CompareResponse {
 	onlyHead: string[];
 	/** "8f35eee..f1c9b0c" */
 	range: string;
-	rangeUrl: string;
+	rangeUrl: string | null;
 	/** Commits in base..head, newest first; null when head does not descend from base in the stored history. */
 	commits: CommitInfo[] | null;
 }
@@ -479,7 +481,8 @@ export interface CommitInfo {
 	/** "Backward incompatible", "New feature", "Performance", "Bug fix"; null for other. */
 	label: string | null;
 	date: string;
-	url: string;
+	/** The commit on GitHub; null without a GitHub name. */
+	url: string | null;
 }
 
 // GET /api/v1/search?q=&in=&repo=&scope=&limit=

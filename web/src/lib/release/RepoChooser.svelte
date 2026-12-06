@@ -54,8 +54,8 @@
 				repositories.find((r) => sameSlug(r.slug, slug)) ?? {
 					slug,
 					module: '',
-					github: '',
-					url: '',
+					github: null,
+					url: null,
 					runs: 0,
 					lastRunAt: ''
 				}

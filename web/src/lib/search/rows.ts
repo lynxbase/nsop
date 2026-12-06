@@ -186,7 +186,7 @@ export function searchGroups(
 				}
 				return {
 					...row,
-					href: commit.url || null,
+					href: commit.url,
 					external: true,
 					detail:
 						of(repo) +

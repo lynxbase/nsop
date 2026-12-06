@@ -146,9 +146,8 @@ info:
     - Every field whose name ends in `Pct` is a percentage where 1 means 1%. A `p`
       is a probability from 0 to 1. `alpha` is 0.05.
     - Dates are RFC 3339 strings in UTC.
-    - A missing value is `null`, never 0, except the URL fields of a repository
-      without a GitHub name, which are empty strings. Arrays are never null unless
-      a field says so.
+    - A missing value is `null`, never 0 or an empty string. Arrays are never null
+      unless a field says so.
     - Later versions of the server may add fields to any object; ignore fields you
       do not know.
     - Every response carries `Server: nsop/<version>`.
@@ -3052,12 +3051,12 @@ components:
           description: Go module path of its newest run.
           examples: [github.com/lynxbase/lynxdb]
         github:
-          type: string
-          description: GitHub `owner/name`; empty when the runs name no GitHub repository.
+          type: [string, 'null']
+          description: GitHub `owner/name`; null when the runs name no GitHub repository.
           examples: [lynxbase/lynxdb]
         url:
-          type: string
-          description: The repository on GitHub; empty when `github` is.
+          type: [string, 'null']
+          description: The repository on GitHub; null when `github` is.
           examples: [https://github.com/lynxbase/lynxdb]
         slug:
           type: string
@@ -3198,8 +3197,8 @@ components:
               description: Release tag; null when the run has none.
               examples: [v1.0.4]
             commitUrl:
-              type: string
-              description: The commit on GitHub; empty when the repository has no GitHub name.
+              type: [string, 'null']
+              description: The commit on GitHub; null when the repository has no GitHub name.
             trigger:
               type: [string, 'null']
               description: What started the run, as the runner recorded it (`tag push`, `schedule`, `manual`); null when unknown.
@@ -3643,8 +3642,8 @@ components:
           items:
             $ref: '#/components/schemas/ProfileType'
         githubSearchUrl:
-          type: string
-          description: A GitHub code search for the parent function in the repository; empty without a GitHub name.
+          type: [string, 'null']
+          description: A GitHub code search for the parent function in the repository; null without a GitHub name.
     CaseLine:
       type: object
       description: The line of a test table that declares a sub-benchmark.
@@ -4077,8 +4076,8 @@ components:
           description: The short commits, `<base>..<head>`.
           examples: [ee28805..e394d3a]
         rangeUrl:
-          type: string
-          description: The GitHub compare page of the two commits; empty without a GitHub name.
+          type: [string, 'null']
+          description: The GitHub compare page of the two commits; null without a GitHub name.
         commits:
           type: [array, 'null']
           description: Commits in `base..head`, newest first; null when the head does not descend from the base in the stored history. Empty for runs of one commit.
@@ -4216,8 +4215,8 @@ components:
           format: date-time
           description: Commit date.
         url:
-          type: string
-          description: The commit on GitHub; empty without a GitHub name.
+          type: [string, 'null']
+          description: The commit on GitHub; null without a GitHub name.
     SearchScope:
       type: string
       description: Groups of hits to return.

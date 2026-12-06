@@ -47,3 +47,36 @@ describe('benchmark hits', () => {
 		expect(details(false)).toEqual(['(root)', 'internal/radix']);
 	});
 });
+
+describe('commit hits', () => {
+	it('link a commit in no release to GitHub, or to nothing without a GitHub name', () => {
+		const row = (url: string | null) => {
+			const res = response([]);
+			res.counts.commits = 1;
+			res.commits = [
+				{
+					commit: {
+						sha: run.commit,
+						short: run.shortCommit,
+						subject: 'Faster gets',
+						type: 'perf',
+						label: 'Performance',
+						date: run.date,
+						url
+					},
+					release: null,
+					before: null,
+					matches: [],
+					repo: run.repo
+				}
+			];
+			return searchGroups(res, null)[2].rows[0];
+		};
+		const linked = row('https://github.com/OrlovEvgeny/go-mcache/commit/' + run.commit);
+		expect(linked.href).toBe('https://github.com/OrlovEvgeny/go-mcache/commit/' + run.commit);
+		expect(linked.detail).toBe('in no release yet · opens the commit on GitHub');
+		const bare = row(null);
+		expect(bare.href).toBeNull();
+		expect(bare.detail).toBe('in no release yet');
+	});
+});

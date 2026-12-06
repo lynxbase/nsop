@@ -32,9 +32,9 @@ type Delta struct {
 }
 
 type RepoInfo struct {
-	Module string `json:"module"`
-	GitHub string `json:"github"`
-	URL    string `json:"url"`
+	Module string  `json:"module"`
+	GitHub *string `json:"github"`
+	URL    *string `json:"url"`
 }
 
 type Repository struct {
@@ -88,7 +88,7 @@ type RunDetail struct {
 type RunMeta struct {
 	RunRef
 	Tag                *string     `json:"tag"`
-	CommitURL          string      `json:"commitUrl"`
+	CommitURL          *string     `json:"commitUrl"`
 	Trigger            *string     `json:"trigger"`
 	TriggeredBy        *string     `json:"triggeredBy"`
 	Runner             RunnerInfo  `json:"runner"`
@@ -227,7 +227,7 @@ type BenchmarkDetail struct {
 	Output          string         `json:"output"`
 	Source          *SourceSnippet `json:"source"`
 	Profiles        []string       `json:"profiles"`
-	GitHubSearchURL string         `json:"githubSearchUrl"`
+	GitHubSearchURL *string        `json:"githubSearchUrl"`
 }
 
 type CaseLine struct {
@@ -380,7 +380,7 @@ type CompareResponse struct {
 	OnlyBase       []string         `json:"onlyBase"`
 	OnlyHead       []string         `json:"onlyHead"`
 	Range          string           `json:"range"`
-	RangeURL       string           `json:"rangeUrl"`
+	RangeURL       *string          `json:"rangeUrl"`
 	Commits        []CommitInfo     `json:"commits"`
 }
 
@@ -430,7 +430,7 @@ type CommitInfo struct {
 	Type    string    `json:"type"`
 	Label   *string   `json:"label"`
 	Date    time.Time `json:"date"`
-	URL     string    `json:"url"`
+	URL     *string   `json:"url"`
 }
 
 // GET /api/v1/search?q=&in=&repo=&scope=&limit=

@@ -77,20 +77,21 @@ func finite(values []float64) []float64 {
 
 func repository(repo *catalog.Repository) Repository {
 	return Repository{
-		RepoInfo:  RepoInfo{Module: repo.Repo.Module, GitHub: repo.Repo.GitHub, URL: githubURL(repo.Repo, "")},
+		RepoInfo:  RepoInfo{Module: repo.Repo.Module, GitHub: optString(repo.Repo.GitHub), URL: githubURL(repo.Repo, "")},
 		Slug:      repo.Slug,
 		Runs:      len(repo.Runs()),
 		LastRunAt: repo.LastRunAt,
 	}
 }
 
-// githubURL is the URL of a page of the repository on GitHub, or "" when
+// githubURL is the URL of a page of the repository on GitHub, or nil when
 // the run does not name its GitHub repository.
-func githubURL(repo model.Repo, page string) string {
+func githubURL(repo model.Repo, page string) *string {
 	if repo.GitHub == "" {
-		return ""
+		return nil
 	}
-	return "https://github.com/" + repo.GitHub + page
+	u := "https://github.com/" + repo.GitHub + page
+	return &u
 }
 
 func runRef(r *catalog.Run) RunRef {
@@ -136,7 +137,7 @@ func locationLink(run *model.Run, loc *model.Location) *SourceLink {
 	return sourceLink(run, loc.File, loc.Line, loc.EndLine)
 }
 
-func commitURL(repo model.Repo, sha string) string {
+func commitURL(repo model.Repo, sha string) *string {
 	return githubURL(repo, "/commit/"+sha)
 }
 

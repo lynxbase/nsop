@@ -314,3 +314,22 @@ func TestRepositories(t *testing.T) {
 		t.Errorf("repo:other searched %v, want o1", got)
 	}
 }
+
+func TestLinksWithoutGitHub(t *testing.T) {
+	local := func(run string) map[string]string {
+		return map[string]string{
+			"run.json":        strings.Replace(run, `"module":"example.com/m","github":"o/m"`, `"module":"example.com/local","github":""`, 1),
+			"benchmarks.json": manifest,
+			"raw/0001.txt":    "BenchmarkPhrase/phrase-8 100 3000 ns/op\nBenchmarkPhrase/phrase-8 100 3100 ns/op\n",
+		}
+	}
+	c5, c6 := strings.Repeat("5", 40), strings.Repeat("6", 40)
+	srv := testServer(t, local(runJSON("l1", "release", "0.5.0", c5, "", 5, "ok")), local(runJSON("l2", "release", "0.6.0", c6, c5, 6, "ok")))
+
+	wantNull(t, getJSON(t, srv, "/runs?repo=example.com/local"), "repositories.0.github", "repositories.0.url")
+	wantNull(t, getJSON(t, srv, "/runs/0.6.0"), "repo.github", "repo.url", "run.commitUrl")
+	wantNull(t, getJSON(t, srv, "/runs/0.6.0/benchmark?pkg=pkg/a&name=BenchmarkPhrase/phrase"), "githubSearchUrl")
+	v := getJSON(t, srv, "/compare?base=0.5.0&head=0.6.0")
+	wantArray(t, v, 1, "commits")
+	wantNull(t, v, "rangeUrl", "commits.0.url")
+}

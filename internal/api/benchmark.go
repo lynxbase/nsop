@@ -298,12 +298,12 @@ func benchmarkCommand(f model.Flags, pkg, name string) string {
 	return strings.Join(parts, " ")
 }
 
-func githubSearchURL(repo model.Repo, parent string) string {
+func githubSearchURL(repo model.Repo, parent string) *string {
 	if repo.GitHub == "" {
-		return ""
+		return nil
 	}
 	q := url.Values{"q": {"repo:" + repo.GitHub + " " + parent}, "type": {"code"}}
-	return "https://github.com/search?" + q.Encode()
+	return optString("https://github.com/search?" + q.Encode())
 }
 
 // outputText returns go test output without the lines that only name a
