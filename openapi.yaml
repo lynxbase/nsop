@@ -1,0 +1,4072 @@
+openapi: 3.1.0
+info:
+  title: nsop API
+  version: "1"
+  summary: Results of Go benchmarks by repository, run and benchmark, with profiles, comparisons and search.
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    nsop runs the Go benchmarks of repositories (`nsop run`), stores every run as
+    plain files and serves a site and this JSON API (`nsop serve`). The API answers
+    everything the site shows: the runs of each repository, the benchmarks of a run
+    with their change against the run before, the history of one benchmark, CPU,
+    heap and mutex profiles, the source code of the run's commit, the comparison of
+    any two runs and a search over benchmarks, functions and commits. Bundles of new
+    runs can be uploaded with a bearer token.
+
+    The server serves this document at `GET /api/v1/openapi.yaml`. All paths below
+    are relative to `/api/v1` on the server's address.
+
+    ## Concepts
+
+    - **Repository**: a Go module whose benchmarks the server holds. It is named by
+      its slug: `owner/name` for a GitHub repository (`lynxbase/lynxdb`), otherwise
+      the Go module path (`gitlab.com/group/project`), otherwise the last two
+      elements of the URL or path it was cloned from. Slugs are compared without
+      regard to case. One server holds any number of repositories.
+    - **Run**: one execution of the benchmarks of one repository at one commit. A
+      run has a kind. A `release` run is of a commit that a release tag points at;
+      its `version` is the tag without `v` and without a `-stable` or `-lts` suffix
+      (`v26.12.2.9-stable` is `26.12.2.9`). A `nightly` is a scheduled run on a
+      branch. A `commit` run is any other run (a branch head, a pull request).
+    - **Status** of a run: `queued`, `running`, `ok`, `partial` (some benchmarks did
+      not finish) or `failed` (no usable results). Only `ok` and `partial` runs have
+      results. The others are listed with zero benchmarks, are never a previous run
+      and are never a point of a history.
+    - **Benchmark**: one Go benchmark, named by two values that every
+      benchmark-scoped call takes as the `pkg` and `name` query parameters. `pkg` is
+      the import path below the module root (`pkg/colstore/tokenfilter`), `.` for
+      the package at the module root. `name` is the name go test prints, without
+      the `-<procs>` suffix (`BenchmarkPhrase/phrase`).
+    - **Sub-benchmark**: a benchmark started with `b.Run`. Its name is the parent
+      function and the sub-benchmark path joined by `/`; its siblings share the
+      parent (`BenchmarkPhrase/literal`, `BenchmarkPhrase/phrase`).
+    - **Sample**: one result line of go test. A run takes `count` samples of each
+      benchmark (`go test -count`), so each metric of a benchmark has `count`
+      values. A benchmark's value in a table is the median of its samples.
+    - **Metric** (unit): what a sample measures. Units are named as benchstat
+      names them and every value is in the base unit, never scaled: `sec/op`
+      (seconds per operation; go test prints ns/op), `B/op` (bytes allocated per
+      operation), `allocs/op` (allocations per operation), `B/s` (bytes per second,
+      from `b.SetBytes`; go test prints MB/s) and any custom unit a benchmark
+      reports with `b.ReportMetric` (`rows/s`, `values`, `hit%`).
+    - **Interval**: the 95% confidence interval of a median, as benchstat computes
+      it. `ciPct` fields are its half-width: the larger distance from the median
+      to a bound, in percent of the median (benchstat prints it after `±`). It is
+      null with fewer than 6 samples, where no interval exists.
+    - **Profile**: the pprof files the runner wrote for each benchmark: a CPU
+      profile, a heap profile and, when asked for, a mutex profile. A profile view
+      reads one sample type: `cpu` (nanoseconds of CPU time) from the CPU profile,
+      `alloc_space` (bytes allocated), `alloc_objects` (objects allocated) and
+      `inuse_space` (bytes live at the end) from the heap profile, `mutex`
+      (nanoseconds of contention delay) from the mutex profile. A profile covers
+      every sample of the benchmark: all `count` repetitions of its go test call.
+
+    ## Addressing a run
+
+    A run-scoped path takes a `{ref}`, which names one run of a repository:
+
+    1. a run id (`20261205T205714Z-e394d3a`), which names exactly that run;
+    2. `latest`: the newest release with results, by release date;
+    3. a release version (`26.12.2.9`), a release tag (`v26.12.2.9-stable`), or a
+       full commit hash or a prefix of one of 7 hex digits or more (`e394d3a`).
+       When several runs match, a run with results wins over one without, then
+       the run that started last;
+    4. anything else is a branch name (`main`): the run with results of the
+       newest commit on that branch, a nightly or commit run before a release. A
+       run that names no branch counts as on `main`. Percent-encode a `/` in a
+       branch name (`release%2F1.2`).
+
+    Every run carries `ref`, the shortest of these that names it: its version for
+    a release, otherwise its short commit, or its id when that would name another
+    run. A `ref` is unique within its repository only. Two repositories can both
+    have a `0.9.0` or a `main`.
+
+    Run-scoped calls take an optional `repo` parameter, a repository slug. With it
+    the ref is resolved in that repository only, and an unknown slug is a 404.
+    Without it every repository resolves the ref by the rules above and the
+    candidates compete by the same rule (with results first, then the latest
+    start): so without `repo`, `latest` is the release that was run most
+    recently in any repository, not the newest version. When the server holds
+    more than one repository, always pass `repo` (the `repo` field of every run
+    object holds the slug) to get the run you mean.
+
+    ## Previous run, history and commit ranges
+
+    Each run with results is compared with its **previous** run of the same
+    repository: for a release, the release before it by release date; for a
+    nightly, the nightly of the newest earlier commit on the same branch, or its
+    parent release when there is none; for a commit run, its parent release (the
+    newest release among the ancestors of its commit). Only runs with results
+    count. Every `delta`, `faster`, `slower` and `geomeanPct` of a run, and the
+    `is:slower` and `is:faster` search filters, are against this previous run.
+
+    The **history** of a run is the releases of its repository up to it, oldest
+    first, ending with the run itself: six points for a release (it and the five
+    releases before it), and for a nightly or commit run the five releases up to
+    its parent release and then the run.
+
+    Runs store the commits between their commit and their parent release, so the
+    server knows the commits between two runs when the head descends from the base
+    along the stored releases, without git access.
+
+    ## Changes and significance
+
+    A comparison of a head sample with a base sample follows benchstat
+    (`golang.org/x/perf/benchmath`). `delta.pct` is `(head median / base median
+    - 1) * 100`, in percent: `-12.5` means the head's median is 12.5% smaller.
+    `delta.significant` is true when the Mann-Whitney U test gives `p < alpha`,
+    with `alpha` = 0.05; otherwise the change is noise and benchstat prints `~`.
+
+    Whether a positive `pct` is good depends on the unit. Cost units, which are
+    `sec/op`, `B/op`, `allocs/op` and every unit whose part after the last `/` is
+    not a unit of time, improve when they go down: a negative `pct` is better. Rate
+    units, whose part after the last `/` is a unit of time (`B/s`, `rows/s`,
+    `Mrows/cpu-s`), improve when they go up: a positive `pct` is better (see
+    `higherIsBetter` of a comparison). A benchmark counts as **faster** when its
+    change is significant and in the better direction, **slower** when it is
+    significant and in the worse direction, and **unchanged** otherwise; run
+    summaries and searches count by `sec/op`, a comparison by its `metric`. A
+    **geomean** change is the geometric mean of the ratios of the medians over
+    the benchmarks both sides have, as a percent change.
+
+    ## Conventions
+
+    - Responses are JSON (`application/json`) unless an operation says otherwise.
+    - Values are in base units: seconds, bytes, bytes per second, counts.
+    - Every field whose name ends in `Pct` is a percentage where 1 means 1%. A `p`
+      is a probability from 0 to 1. `alpha` is 0.05.
+    - Dates are RFC 3339 strings in UTC.
+    - A missing value is `null`, never 0, except the URL fields of a repository
+      without a GitHub name, which are empty strings. Arrays are never null unless
+      a field says so.
+    - Later versions of the server may add fields to any object; ignore fields you
+      do not know.
+    - Every response carries `Server: nsop/<version>`.
+
+    ## Caching
+
+    Every GET answer carries an `ETag` and `Cache-Control: no-cache`. Send the ETag
+    back in `If-None-Match` and the server answers `304 Not Modified` with no body
+    while nothing in the store changed. The ETag of a URL changes when any run of
+    the store changes and when the server restarts. Bodies of 1024 bytes or more
+    are gzip-compressed when the request sends `Accept-Encoding: gzip`. Every GET
+    path also answers `HEAD` with the same headers and no body.
+
+    ## Errors
+
+    An error is a JSON object `{"error": "<message>"}` with a 4xx or 5xx status:
+    400 for a missing or invalid parameter, 404 for an unknown run, repository,
+    benchmark, profile, function or file (and for every path under `/api/` that
+    is not described here), 401 and 413 for uploads, 500 for a failure of the
+    server, which it logs. The message says what was wrong in one line.
+
+    ## How to answer common questions
+
+    - *Which benchmarks of package X got slower between release A and release B?*
+      `compareRuns` with `base=A`, `head=B`, `repo=<slug>`: in `packages`, the
+      entry whose `pkg` equals X (packages below X, such as X/sub, are entries
+      of their own); its `rows` with `delta.significant` true and `delta.pct` >
+      0 are slower in `sec/op`. A comparison is of one metric: call again with
+      `metric=B/op` or `metric=allocs/op` for memory. `compareRunsCsv` gives
+      the same rows as CSV.
+    - *Has anything regressed in the last nightly of repository R?* `listRuns`
+      with `repo=R`; the first run with `kind` `nightly` and `status` `ok` or
+      `partial` is the last nightly. `getRun` with its `ref` and `repo=R`:
+      `summary.slower` counts the regressions against `previous`, and the
+      benchmarks in `packages[].benchmarks[]` with `delta.significant` true and
+      `delta.pct` > 0 are they. These are `sec/op` changes; for memory,
+      `compareRuns` with `base=<previous.ref>`, `head=<ref>` and `metric=B/op`.
+      A benchmark that `previous` lacks has `delta` null and is in no count, so
+      count those to see how much the comparison covers. Or `search` with
+      `q=is:slower in:<ref> repo:R`, `scope=benchmarks`, `limit=1000`.
+    - *What are the hottest functions of benchmark Y at commit Z?* `getBenchmark`
+      with `ref=Z`, `pkg`, `name` (`profiles` lists the profile types it has),
+      then `getProfile` with `type=cpu`: `functions` is sorted by `flat` (time
+      in the function itself), largest first, and `flat / total` is a function's
+      share of the CPU time of the whole profile; `cum` adds the time of its
+      callees. Values are multiples of one sample, 1/`sampleHz` seconds, so
+      small values tie often, in no defined order. For the
+      time per source line of one function, `getProfileSource` with its full
+      `name`.
+    - *Where did a function get slower between two runs?* `getProfile` of the
+      head with `base=<ref of the other run>`: every function then has `baseFlat`
+      and `baseCum`, scaled to the head's number of iterations.
+    - *How did a benchmark change across releases, and which commit did it?*
+      `getBenchmark`: `history` holds the median per release, `steps` the
+      significant changes with the commits of each range that touched the code
+      the benchmark runs.
+    - *What changed between two versions?* `compareRuns`: `commits` lists the
+      commits of the range with their type.
+    - *I only know part of a name.* `search` with the words of the name; hits
+      carry `pkg`, `name` and `run`, which the other calls take. For an exact
+      name without its package, `q=re:"^Phrase/phrase$"` with `scope=benchmarks`
+      (`re:` also matches the name without its `Benchmark` prefix).
+    - *Upload results from CI.* `uploadRun` with the gzipped tar of the bundle
+      that `nsop run --out <dir>` wrote.
+externalDocs:
+  description: Architecture of nsop, with the store format and the rules of refs, previous runs and search
+  url: https://github.com/lynxbase/nsop/blob/main/docs/architecture.md
+servers:
+  - url: /api/v1
+    description: The API of the server that serves this document.
+security:
+  - {}
+tags:
+  - name: Runs
+    description: Repositories, runs and the benchmark table of a run, with downloads of a run's output, log and table.
+  - name: Benchmarks
+    description: One benchmark of a run with its statistics, history and sub-benchmarks.
+  - name: Profiles
+    description: Profile views (call tree, functions, per-line source), profile diffs between two runs, and the pprof files.
+  - name: Source
+    description: Source files as captured with a run, at the run's commit.
+  - name: Compare
+    description: Comparison of two runs of one repository, benchmark by benchmark.
+  - name: Search
+    description: Search over benchmarks, profile functions and commits with a small query language.
+  - name: Uploads
+    description: Import of run bundles from CI.
+  - name: API description
+    description: This document.
+paths:
+  /runs:
+    get:
+      operationId: listRuns
+      tags: [Runs]
+      summary: List repositories and their runs
+      description: |
+        Returns every repository the server holds, most recently active first, and
+        every run of some of them, newest first by date (release date for a
+        release, start time otherwise), with no cap and no paging. Without `repo`,
+        the runs are those of the 20 most recently active repositories; `shown`
+        names them. Each run carries its summary against its previous run.
+
+        Use it to find runs: the newest nightly of a repository is the first run
+        of `kind` `nightly`; its releases are the runs of `kind` `release`.
+      parameters:
+        - $ref: '#/components/parameters/RepoList'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The repositories and their runs.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunsResponse'
+              examples:
+                runs:
+                  summary: Runs of a store with three repositories, trimmed to three runs
+                  value:
+                    repositories:
+                      - module: "github.com/psviderski/uncloud"
+                        github: "psviderski/uncloud"
+                        url: "https://github.com/psviderski/uncloud"
+                        slug: "psviderski/uncloud"
+                        runs: 3
+                        lastRunAt: "2026-12-05T23:41:18.07846Z"
+                      - module: "github.com/OrlovEvgeny/go-mcache"
+                        github: "OrlovEvgeny/go-mcache"
+                        url: "https://github.com/OrlovEvgeny/go-mcache"
+                        slug: "OrlovEvgeny/go-mcache"
+                        runs: 3
+                        lastRunAt: "2026-12-05T23:40:02.586722Z"
+                      - module: "github.com/lynxbase/lynxdb"
+                        github: "lynxbase/lynxdb"
+                        url: "https://github.com/lynxbase/lynxdb"
+                        slug: "lynxbase/lynxdb"
+                        runs: 8
+                        lastRunAt: "2026-12-05T21:55:23.342046Z"
+                    shown: ["psviderski/uncloud", "OrlovEvgeny/go-mcache", "lynxbase/lynxdb"]
+                    runs:
+                      - id: "20261205T234118Z-e8f2e37"
+                        ref: "e8f2e37"
+                        kind: "commit"
+                        version: null
+                        label: "main @ e8f2e37"
+                        commit: "e8f2e378d85c561925c82230e1ac296668d63525"
+                        shortCommit: "e8f2e37"
+                        branch: "main"
+                        date: "2026-12-05T23:41:18.07846Z"
+                        status: "failed"
+                        repo: "psviderski/uncloud"
+                        benchmarks: 0
+                        benchmarksExpected: 0
+                        previous: null
+                        geomeanPct: null
+                        faster: null
+                        slower: null
+                        failure: "no benchmarks found"
+                        hasLog: true
+                      - id: "20261205T205714Z-79f3788"
+                        ref: "79f3788"
+                        kind: "nightly"
+                        version: null
+                        label: "main @ 79f3788"
+                        commit: "79f3788c32f03edeea32ae8b1b1732310b602ea9"
+                        shortCommit: "79f3788"
+                        branch: "main"
+                        date: "2026-12-05T20:57:14.497759Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                        benchmarks: 277
+                        benchmarksExpected: 277
+                        previous:
+                          id: "20261205T205437Z-7c035e5"
+                          ref: "7c035e5"
+                          kind: "nightly"
+                          version: null
+                          label: "main @ 7c035e5"
+                          commit: "7c035e5fdd21bf44363d7fe2d0580e1e3f79022d"
+                          shortCommit: "7c035e5"
+                          branch: "main"
+                          date: "2026-12-05T20:54:37.371509Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        geomeanPct: -1.3489579510740812
+                        faster: 32
+                        slower: 13
+                        failure: null
+                        hasLog: true
+                      - id: "20261205T205714Z-e394d3a"
+                        ref: "26.12.2.9"
+                        kind: "release"
+                        version: "26.12.2.9"
+                        label: "26.12.2.9"
+                        commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        shortCommit: "e394d3a"
+                        branch: "main"
+                        date: "2026-12-05T12:32:36Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                        benchmarks: 277
+                        benchmarksExpected: 277
+                        previous:
+                          id: "20261205T205714Z-ee28805"
+                          ref: "26.12.1.106"
+                          kind: "release"
+                          version: "26.12.1.106"
+                          label: "26.12.1.106"
+                          commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                          shortCommit: "ee28805"
+                          branch: "main"
+                          date: "2026-12-04T20:26:37Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        geomeanPct: 2.052522291087877
+                        faster: 36
+                        slower: 67
+                        failure: null
+                        hasLog: true
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: A slug of `repo` names no repository.
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: uploadRun
+      tags: [Uploads]
+      summary: Upload a run bundle
+      description: |
+        Imports one run bundle, the directory that `nsop run --out <dir>` writes,
+        sent as a gzip-compressed tar archive, and answers with the stored run.
+        The run is visible to every other call as soon as this call returns.
+
+        The archive holds the files of the bundle directory, either at its top
+        level or inside one top-level directory: `run.json` (required), and for a
+        run with status `ok` or `partial` `benchmarks.json` with the `raw/` files
+        it names, plus optional `log.txt`, `profiles/` and `sources/`.
+        [docs/architecture.md](https://github.com/lynxbase/nsop/blob/main/docs/architecture.md#bundle)
+        describes the bundle and `internal/model` the JSON files. Absolute paths,
+        paths with `..`, links and special files are refused. A bundle with the id
+        of a stored run replaces that run.
+
+        Uploads are off unless the server was started with `NSOP_UPLOAD_TOKEN` set;
+        the request must send that token as a bearer token. The archive may be at
+        most 1 GiB compressed and at most 1 GiB and 100000 entries unpacked.
+
+        ```sh
+        tar -czf - -C <bundle dir> . | curl --data-binary @- \
+          -H "Authorization: Bearer $NSOP_UPLOAD_TOKEN" -H "Content-Type: application/gzip" \
+          https://<host>/api/v1/runs
+        ```
+      security:
+        - uploadToken: []
+      requestBody:
+        required: true
+        description: The gzip-compressed tar archive of the bundle directory. The server does not check the `Content-Type` header.
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+              contentMediaType: application/gzip
+      responses:
+        '201':
+          description: The bundle was imported.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+              examples:
+                upload:
+                  summary: A bundle of 138 benchmarks
+                  value:
+                    run:
+                      id: "20261205T233853Z-f013678"
+                      ref: "1.0.4"
+                      kind: "release"
+                      version: "1.0.4"
+                      label: "1.0.4"
+                      commit: "f013678dfad6d28679c81b193ec3983f3b208337"
+                      shortCommit: "f013678"
+                      branch: "master"
+                      date: "2026-10-06T11:19:28Z"
+                      status: "ok"
+                      repo: "OrlovEvgeny/go-mcache"
+                    benchmarks: 138
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: The body is not a gzip-compressed tar archive, the archive breaks a rule above, or the bundle is invalid. The message lists every problem, separated by `; `, each naming the file and field it is about.
+        '401':
+          description: The `Authorization` header is missing or does not carry the upload token.
+          headers:
+            WWW-Authenticate:
+              description: Always `Bearer realm="nsop"`.
+              schema:
+                type: string
+                const: Bearer realm="nsop"
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                error_token:
+                  summary: The token is missing or wrong
+                  value:
+                    error: "missing or wrong bearer token"
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: Uploads are off because the server has no upload token (message `uploads are off`).
+        '413':
+          description: The body is larger than 1 GiB (1073741824 bytes).
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                error_too_large:
+                  summary: The body is too large
+                  value:
+                    error: "archive larger than 1073741824 bytes"
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}:
+    get:
+      operationId: getRun
+      tags: [Runs]
+      summary: Get one run with its benchmark table
+      description: |
+        Returns the run `{ref}` names: its metadata, its summary against its
+        previous run, every benchmark with its medians and its `sec/op` change
+        against the previous run, grouped by package, and the runner's log. A run
+        without results (status `queued`, `running` or `failed`) has empty
+        `packages` and a null `summary`.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The run.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunDetail'
+              examples:
+                run:
+                  summary: Release 1.0.4 of go-mcache, trimmed to one package of two benchmarks
+                  value:
+                    repo:
+                      module: "github.com/OrlovEvgeny/go-mcache"
+                      github: "OrlovEvgeny/go-mcache"
+                      url: "https://github.com/OrlovEvgeny/go-mcache"
+                      slug: "OrlovEvgeny/go-mcache"
+                      runs: 3
+                      lastRunAt: "2026-12-05T23:40:02.586722Z"
+                    run:
+                      id: "20261205T233853Z-f013678"
+                      ref: "1.0.4"
+                      kind: "release"
+                      version: "1.0.4"
+                      label: "1.0.4"
+                      commit: "f013678dfad6d28679c81b193ec3983f3b208337"
+                      shortCommit: "f013678"
+                      branch: "master"
+                      date: "2026-10-06T11:19:28Z"
+                      status: "ok"
+                      repo: "OrlovEvgeny/go-mcache"
+                      tag: "v1.0.4"
+                      commitUrl: "https://github.com/OrlovEvgeny/go-mcache/commit/f013678dfad6d28679c81b193ec3983f3b208337"
+                      trigger: "manual"
+                      triggeredBy: null
+                      runner:
+                        name: "bench-mac"
+                        note: null
+                      machine:
+                        type: null
+                        cpu: "Apple M4 Pro"
+                        cores: 12
+                        memoryBytes: 25769803776
+                      go:
+                        version: "go1.27.4"
+                        goos: "darwin"
+                        goarch: "arm64"
+                      gomaxprocs: 12
+                      flags: "-benchtime 20ms -count 5 -benchmem"
+                      count: 5
+                      command: "go test -run '^$' -bench . -benchmem -count 5 -benchtime 20ms ./..."
+                      startedAt: "2026-12-05T23:38:53.692192Z"
+                      finishedAt: "2026-12-05T23:40:02.565045Z"
+                      durationSec: 68.872853
+                      packages: 6
+                      benchmarks: 138
+                      benchmarksExpected: 138
+                      failure: null
+                    previous:
+                      id: "20261205T233751Z-e9fc1cf"
+                      ref: "1.0.3"
+                      kind: "release"
+                      version: "1.0.3"
+                      label: "1.0.3"
+                      commit: "e9fc1cfea5b3ca030571bda219fe29af7c5a6254"
+                      shortCommit: "e9fc1cf"
+                      branch: "master"
+                      date: "2026-07-06T14:03:01Z"
+                      status: "ok"
+                      repo: "OrlovEvgeny/go-mcache"
+                    summary:
+                      base:
+                        id: "20261205T233751Z-e9fc1cf"
+                        ref: "1.0.3"
+                        kind: "release"
+                        version: "1.0.3"
+                        label: "1.0.3"
+                        commit: "e9fc1cfea5b3ca030571bda219fe29af7c5a6254"
+                        shortCommit: "e9fc1cf"
+                        branch: "master"
+                        date: "2026-07-06T14:03:01Z"
+                        status: "ok"
+                        repo: "OrlovEvgeny/go-mcache"
+                      alpha: 0.05
+                      geomean:
+                        secPerOp: 1.5121651774860245
+                        bytesPerOp: -0.3492223401023731
+                        allocsPerOp: 0.0055838052320122955
+                      faster: 7
+                      slower: 16
+                      unchanged: 96
+                    packages:
+                      - pkg: "."
+                        files: ["bench_test.go", "cache_bench_test.go"]
+                        geomeanPct: 2.3142213247782317
+                        faster: 3
+                        slower: 16
+                        benchmarks:
+                          - name: "BenchmarkCacheGet"
+                            procs: 12
+                            n: 2540275
+                            secPerOp: 8.843e-09
+                            ciPct: null
+                            bytesPerSec: null
+                            bytesPerOp: 0
+                            allocsPerOp: 0
+                            custom: []
+                            delta:
+                              pct: -2.114235111799878
+                              significant: false
+                            history: [9.034000000000002e-09, 8.843e-09]
+                            src:
+                              path: "github.com/OrlovEvgeny/go-mcache/cache.go"
+                              file: "cache.go"
+                              line: 144
+                              endLine: null
+                              url: "https://github.com/OrlovEvgeny/go-mcache/blob/f013678dfad6d28679c81b193ec3983f3b208337/cache.go#L144"
+                            test:
+                              path: "github.com/OrlovEvgeny/go-mcache/cache_bench_test.go"
+                              file: "cache_bench_test.go"
+                              line: 12
+                              endLine: 33
+                              url: "https://github.com/OrlovEvgeny/go-mcache/blob/f013678dfad6d28679c81b193ec3983f3b208337/cache_bench_test.go#L12-L33"
+                            profiles: ["cpu", "alloc_space", "alloc_objects", "inuse_space"]
+                          - name: "BenchmarkCacheSet"
+                            procs: 12
+                            n: 639444
+                            secPerOp: 3.556e-08
+                            ciPct: null
+                            bytesPerSec: null
+                            bytesPerOp: 49
+                            allocsPerOp: 1
+                            custom: []
+                            delta:
+                              pct: 11.613308223477725
+                              significant: true
+                            history: [3.186e-08, 3.556e-08]
+                            src:
+                              path: "github.com/OrlovEvgeny/go-mcache/cache.go"
+                              file: "cache.go"
+                              line: 167
+                              endLine: null
+                              url: "https://github.com/OrlovEvgeny/go-mcache/blob/f013678dfad6d28679c81b193ec3983f3b208337/cache.go#L167"
+                            test:
+                              path: "github.com/OrlovEvgeny/go-mcache/cache_bench_test.go"
+                              file: "cache_bench_test.go"
+                              line: 35
+                              endLine: 53
+                              url: "https://github.com/OrlovEvgeny/go-mcache/blob/f013678dfad6d28679c81b193ec3983f3b208337/cache_bench_test.go#L35-L53"
+                            profiles: ["cpu", "alloc_space", "alloc_objects", "inuse_space"]
+                    customUnits: ["entries/op", "hit%", "retained-B"]
+                    historyRuns:
+                      - id: "20261205T233751Z-e9fc1cf"
+                        ref: "1.0.3"
+                        kind: "release"
+                        version: "1.0.3"
+                        label: "1.0.3"
+                        commit: "e9fc1cfea5b3ca030571bda219fe29af7c5a6254"
+                        shortCommit: "e9fc1cf"
+                        branch: "master"
+                        date: "2026-07-06T14:03:01Z"
+                        status: "ok"
+                        repo: "OrlovEvgeny/go-mcache"
+                      - id: "20261205T233853Z-f013678"
+                        ref: "1.0.4"
+                        kind: "release"
+                        version: "1.0.4"
+                        label: "1.0.4"
+                        commit: "f013678dfad6d28679c81b193ec3983f3b208337"
+                        shortCommit: "f013678"
+                        branch: "master"
+                        date: "2026-10-06T11:19:28Z"
+                        status: "ok"
+                        repo: "OrlovEvgeny/go-mcache"
+                    log:
+                      - time: "2026-12-05T23:38:54Z"
+                        source: "git"
+                        message: "v1.0.4 is f013678dfad6d28679c81b193ec3983f3b208337; release tag v1.0.4; parent release v1.0.3, 11 commits since"
+                      - time: "2026-12-05T23:38:54Z"
+                        source: "runner"
+                        message: "go1.27.4 darwin/arm64, GOMAXPROCS 12, Apple M4 Pro, module github.com/OrlovEvgeny/go-mcache"
+                      - time: "2026-12-05T23:38:54Z"
+                        source: "runner"
+                        message: "list packages ./..."
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/RunNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/benchmark:
+    get:
+      operationId: getBenchmark
+      tags: [Benchmarks]
+      summary: Get one benchmark of a run
+      description: |
+        Returns one benchmark of the run: where it is declared and what it
+        measures, its statistics in every unit, its change against the previous
+        run and against the oldest release of its history, its history over the
+        releases with the significant steps and the commits behind them, its
+        sub-benchmark siblings, the samples of this run and of the previous run,
+        its go test output and its source.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Pkg'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The benchmark.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BenchmarkDetail'
+              examples:
+                benchmark:
+                  summary: A sub-benchmark of lynxdb 26.12.2.9, trimmed
+                  value:
+                    repo:
+                      module: "github.com/lynxbase/lynxdb"
+                      github: "lynxbase/lynxdb"
+                      url: "https://github.com/lynxbase/lynxdb"
+                      slug: "lynxbase/lynxdb"
+                      runs: 8
+                      lastRunAt: "2026-12-05T21:55:23.342046Z"
+                    run:
+                      id: "20261205T205714Z-e394d3a"
+                      ref: "26.12.2.9"
+                      kind: "release"
+                      version: "26.12.2.9"
+                      label: "26.12.2.9"
+                      commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                      shortCommit: "e394d3a"
+                      branch: "main"
+                      date: "2026-12-05T12:32:36Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    previous:
+                      id: "20261205T205714Z-ee28805"
+                      ref: "26.12.1.106"
+                      kind: "release"
+                      version: "26.12.1.106"
+                      label: "26.12.1.106"
+                      commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                      shortCommit: "ee28805"
+                      branch: "main"
+                      date: "2026-12-04T20:26:37Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    pkg: "pkg/colstore/tokenfilter"
+                    name: "BenchmarkPhrase/phrase"
+                    procs: 12
+                    parent: "BenchmarkPhrase"
+                    sub: "phrase"
+                    test:
+                      path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go"
+                      file: "phrase_test.go"
+                      line: 470
+                      endLine: 493
+                      url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase_test.go#L470-L493"
+                    measures:
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.Pattern.AppendMatches"
+                        short: "tokenfilter.Pattern.AppendMatches"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                          file: "pattern.go"
+                          line: 322
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L322"
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.(*phrase).appendMatches"
+                        short: "tokenfilter.(*phrase).appendMatches"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase.go"
+                          file: "phrase.go"
+                          line: 533
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase.go#L533"
+                    caseLine:
+                      text: "{\"phrase\", Phrase(\"expected 200 got 500\", 0)},"
+                      link:
+                        path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go"
+                        file: "phrase_test.go"
+                        line: 477
+                        endLine: null
+                        url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase_test.go#L477"
+                    loop: ["b.SetBytes", "for b.Loop()", "b.ReportMetric(values)"]
+                    inputBytes: 1139322
+                    command: "go test -run '^$' -bench '^BenchmarkPhrase$/^phrase$' -benchmem -count 10 -benchtime 100ms -cpuprofile cpu.pprof ./pkg/colstore/tokenfilter"
+                    stats:
+                      - unit: "sec/op"
+                        median: 0.0002795985
+                        lo: 0.000274606
+                        hi: 0.000283892
+                        ciPct: 1.7855961315958457
+                      - unit: "B/op"
+                        median: 0
+                        lo: 0
+                        hi: 2
+                        ciPct: null
+                    samples: 10
+                    vsPrevious:
+                      run:
+                        id: "20261205T205714Z-ee28805"
+                        ref: "26.12.1.106"
+                        kind: "release"
+                        version: "26.12.1.106"
+                        label: "26.12.1.106"
+                        commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                        shortCommit: "ee28805"
+                        branch: "main"
+                        date: "2026-12-04T20:26:37Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                      delta:
+                        pct: -3.6987988117277326
+                        significant: false
+                      p: 0.10512243174781877
+                      n: 10
+                    vsOldest:
+                      run:
+                        id: "20261205T205714Z-ee28805"
+                        ref: "26.12.1.106"
+                        kind: "release"
+                        version: "26.12.1.106"
+                        label: "26.12.1.106"
+                        commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                        shortCommit: "ee28805"
+                        branch: "main"
+                        date: "2026-12-04T20:26:37Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                      delta:
+                        pct: -3.6987988117277326
+                        significant: false
+                    siblings:
+                      - name: "BenchmarkPhrase/literal"
+                        sub: "literal"
+                        n: 726
+                        secPerOp: 0.0001656015
+                        ciPct: 0.6693779947645417
+                        bytesPerSec: 6879895000
+                        bytesPerOp: 0
+                        allocsPerOp: 0
+                        custom:
+                          - unit: "values"
+                            value: 0
+                        delta:
+                          pct: -1.3936358981076924
+                          significant: true
+                        p: 0.0003247526467340709
+                        history: [0.00016794200000000003, 0.0001656015]
+                      - name: "BenchmarkPhrase/phrase"
+                        sub: "phrase"
+                        n: 429
+                        secPerOp: 0.0002795985
+                        ciPct: 1.7855961315958457
+                        bytesPerSec: 4074850000
+                        bytesPerOp: 0
+                        allocsPerOp: 0
+                        custom:
+                          - unit: "values"
+                            value: 0
+                        delta:
+                          pct: -3.6987988117277326
+                          significant: false
+                        p: 0.10512243174781877
+                        history: [0.0002903375, 0.0002795985]
+                    historyRuns:
+                      - id: "20261205T205714Z-ee28805"
+                        ref: "26.12.1.106"
+                        kind: "release"
+                        version: "26.12.1.106"
+                        label: "26.12.1.106"
+                        commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                        shortCommit: "ee28805"
+                        branch: "main"
+                        date: "2026-12-04T20:26:37Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                      - id: "20261205T205714Z-e394d3a"
+                        ref: "26.12.2.9"
+                        kind: "release"
+                        version: "26.12.2.9"
+                        label: "26.12.2.9"
+                        commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        shortCommit: "e394d3a"
+                        branch: "main"
+                        date: "2026-12-05T12:32:36Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                    history:
+                      - run:
+                          id: "20261205T205714Z-ee28805"
+                          ref: "26.12.1.106"
+                          kind: "release"
+                          version: "26.12.1.106"
+                          label: "26.12.1.106"
+                          commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                          shortCommit: "ee28805"
+                          branch: "main"
+                          date: "2026-12-04T20:26:37Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        metrics:
+                          "B/op":
+                            median: 0
+                            lo: 0
+                            hi: 2
+                          "B/s":
+                            median: 3924265000
+                            lo: 3846790000
+                            hi: 4164069999.9999995
+                          "allocs/op":
+                            median: 0
+                            lo: 0
+                            hi: 0
+                          "sec/op":
+                            median: 0.0002903375
+                            lo: 0.00027360700000000004
+                            hi: 0.000296174
+                          values:
+                            median: 0
+                            lo: 0
+                            hi: 0
+                      - run:
+                          id: "20261205T205714Z-e394d3a"
+                          ref: "26.12.2.9"
+                          kind: "release"
+                          version: "26.12.2.9"
+                          label: "26.12.2.9"
+                          commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                          shortCommit: "e394d3a"
+                          branch: "main"
+                          date: "2026-12-05T12:32:36Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        metrics:
+                          "B/op":
+                            median: 0
+                            lo: 0
+                            hi: 2
+                          "B/s":
+                            median: 4074850000
+                            lo: 4013220000
+                            hi: 4148930000.0000005
+                          "allocs/op":
+                            median: 0
+                            lo: 0
+                            hi: 0
+                          "sec/op":
+                            median: 0.0002795985
+                            lo: 0.000274606
+                            hi: 0.000283892
+                          values:
+                            median: 0
+                            lo: 0
+                            hi: 0
+                    steps: []
+                    distributions:
+                      - unit: "sec/op"
+                        base: [0.000301717, 0.000294263, 0.000288596, 0.000269201, 0.00029342400000000003, 0.00027360700000000004, 0.000292079, 0.000288378, 0.00027492600000000004, 0.000296174]
+                        head: [0.000283892, 0.000280079, 0.000281396, 0.000274606, 0.000275154, 0.000282363, 0.000273822, 0.000285493, 0.000279118, 0.00027816900000000004]
+                    output: "goos: darwin\ngoarch: arm64\npkg: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter\ncpu: Apple M4 Pro\nBenchmarkPhrase/phrase-12         \t     416\t    283892 ns/op\t4013.22 MB/s\t         0 values\t      39 B/op\t       0 allocs/op\nBenchmarkPhrase/phrase-12         \t     418\t    280079 ns/op\t4067.85 MB/s\t         0 values\t       0 B/op\t       0 allocs/op\n"
+                    source:
+                      link:
+                        path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go"
+                        file: "phrase_test.go"
+                        line: 470
+                        endLine: 493
+                        url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase_test.go#L470-L493"
+                      startLine: 470
+                      lines: ["func BenchmarkPhrase(b *testing.B) {", "\toffsets, data := benchValues(16384)", "\tfor _, c := range []struct {", "\t\tname string", "\t\tp    Pattern", "\t}{", "\t\t{\"literal\", Word(\"expected 200 got 500\").IgnoreCase()},", "\t\t{\"phrase\", Phrase(\"expected 200 got 500\", 0)},"]
+                    profiles: ["cpu", "alloc_space", "alloc_objects", "inuse_space"]
+                    githubSearchUrl: "https://github.com/search?q=repo%3Alynxbase%2Flynxdb+BenchmarkPhrase&type=code"
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`pkg` or `name` is missing (message `missing parameter name`).'
+        '404':
+          $ref: '#/components/responses/BenchmarkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/profile:
+    get:
+      operationId: getProfile
+      tags: [Profiles]
+      summary: Get a profile view of a benchmark, or a diff with another run
+      description: |
+        Returns the call tree and the function table of one sample type of one
+        benchmark's profile: what a flame graph and pprof's top view show. Values
+        are in `unit`: nanoseconds of CPU time for `cpu` (the profile covers every
+        sample, so `total` is the CPU time of all `runs` repetitions), bytes or
+        objects for the heap types, nanoseconds of delay for `mutex`.
+
+        With `base`, the profile of the same benchmark in the run `base` names is
+        merged in: every function and node then also has its base value. The base
+        values are multiplied by `baseScale` so that both sides stand for the
+        head's number of iterations; compare `flat` with `baseFlat` directly. The
+        base is a run of the head's repository; `repo` does not apply to it.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Pkg'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/SampleType'
+        - name: base
+          in: query
+          required: false
+          description: |
+            A ref of another run of the same repository to diff with, by the rules
+            of `{ref}`. Usually the head's previous run (`previous.ref` of
+            `getBenchmark`). Omit it for the head's profile alone.
+          schema:
+            type: string
+          example: 26.12.1.106
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The profile view.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+              examples:
+                profile:
+                  summary: CPU profile of a benchmark, trimmed to the heaviest path
+                  value:
+                    run:
+                      id: "20261205T205714Z-e394d3a"
+                      ref: "26.12.2.9"
+                      kind: "release"
+                      version: "26.12.2.9"
+                      label: "26.12.2.9"
+                      commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                      shortCommit: "e394d3a"
+                      branch: "main"
+                      date: "2026-12-05T12:32:36Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    base: null
+                    pkg: "pkg/colstore/tokenfilter"
+                    name: "BenchmarkPhrase/phrase"
+                    type: "cpu"
+                    unit: "nanoseconds"
+                    total: 1020000000
+                    baseTotal: null
+                    iterations: null
+                    baseIterations: null
+                    baseScale: null
+                    durationNs: 1318948041
+                    sampleHz: 100
+                    runs: 10
+                    file: "cpu.pprof"
+                    downloadUrl: "/api/v1/runs/26.12.2.9/pprof?name=BenchmarkPhrase%2Fphrase&pkg=pkg%2Fcolstore%2Ftokenfilter&repo=lynxbase%2Flynxdb&type=cpu"
+                    functions:
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.BenchmarkPhrase.func1"
+                        short: "tokenfilter.BenchmarkPhrase.func1"
+                        pkg: "tokenfilter"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go"
+                          file: "phrase_test.go"
+                          line: 484
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase_test.go#L484"
+                        origin: "repo"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: null
+                        baseCum: null
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.Pattern.AppendMatches"
+                        short: "tokenfilter.Pattern.AppendMatches"
+                        pkg: "tokenfilter"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                          file: "pattern.go"
+                          line: 322
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L322"
+                        origin: "repo"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: null
+                        baseCum: null
+                      - name: "testing.(*B).run1.func1"
+                        short: "testing.(*B).run1.func1"
+                        pkg: "testing"
+                        link:
+                          path: "testing/benchmark.go"
+                          file: "benchmark.go"
+                          line: 238
+                          endLine: null
+                          url: "https://github.com/golang/go/blob/go1.27.4/src/testing/benchmark.go#L238"
+                        origin: "std"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: null
+                        baseCum: null
+                      - name: "testing.(*B).runN"
+                        short: "testing.(*B).runN"
+                        pkg: "testing"
+                        link:
+                          path: "testing/benchmark.go"
+                          file: "benchmark.go"
+                          line: 197
+                          endLine: null
+                          url: "https://github.com/golang/go/blob/go1.27.4/src/testing/benchmark.go#L197"
+                        origin: "std"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: null
+                        baseCum: null
+                    root:
+                      f: -1
+                      v: 1020000000
+                      s: 0
+                      c:
+                        - f: 2
+                          v: 980000000
+                          s: 0
+                          c:
+                            - f: 3
+                              v: 980000000
+                              s: 0
+                              c:
+                                - f: 0
+                                  v: 980000000
+                                  s: 0
+                                  c:
+                                    - f: 1
+                                      v: 980000000
+                                      s: 0
+                profile_diff:
+                  summary: The same against the release before, trimmed
+                  value:
+                    run:
+                      id: "20261205T205714Z-e394d3a"
+                      ref: "26.12.2.9"
+                      kind: "release"
+                      version: "26.12.2.9"
+                      label: "26.12.2.9"
+                      commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                      shortCommit: "e394d3a"
+                      branch: "main"
+                      date: "2026-12-05T12:32:36Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    base:
+                      id: "20261205T205714Z-ee28805"
+                      ref: "26.12.1.106"
+                      kind: "release"
+                      version: "26.12.1.106"
+                      label: "26.12.1.106"
+                      commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                      shortCommit: "ee28805"
+                      branch: "main"
+                      date: "2026-12-04T20:26:37Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    pkg: "pkg/colstore/tokenfilter"
+                    name: "BenchmarkPhrase/phrase"
+                    type: "cpu"
+                    unit: "nanoseconds"
+                    total: 1020000000
+                    baseTotal: 1065237866
+                    iterations: 4263
+                    baseIterations: 4162
+                    baseScale: 1.0242671792407496
+                    durationNs: 1318948041
+                    sampleHz: 100
+                    runs: 10
+                    file: "cpu.pprof"
+                    downloadUrl: "/api/v1/runs/26.12.2.9/pprof?name=BenchmarkPhrase%2Fphrase&pkg=pkg%2Fcolstore%2Ftokenfilter&repo=lynxbase%2Flynxdb&type=cpu"
+                    functions:
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.BenchmarkPhrase.func1"
+                        short: "tokenfilter.BenchmarkPhrase.func1"
+                        pkg: "tokenfilter"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase_test.go"
+                          file: "phrase_test.go"
+                          line: 484
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase_test.go#L484"
+                        origin: "repo"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: 0
+                        baseCum: 1014024507
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.Pattern.AppendMatches"
+                        short: "tokenfilter.Pattern.AppendMatches"
+                        pkg: "tokenfilter"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                          file: "pattern.go"
+                          line: 322
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L322"
+                        origin: "repo"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: 0
+                        baseCum: 1014024507
+                      - name: "testing.(*B).run1.func1"
+                        short: "testing.(*B).run1.func1"
+                        pkg: "testing"
+                        link:
+                          path: "testing/benchmark.go"
+                          file: "benchmark.go"
+                          line: 238
+                          endLine: null
+                          url: "https://github.com/golang/go/blob/go1.27.4/src/testing/benchmark.go#L238"
+                        origin: "std"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: 0
+                        baseCum: 1014024507
+                      - name: "testing.(*B).runN"
+                        short: "testing.(*B).runN"
+                        pkg: "testing"
+                        link:
+                          path: "testing/benchmark.go"
+                          file: "benchmark.go"
+                          line: 197
+                          endLine: null
+                          url: "https://github.com/golang/go/blob/go1.27.4/src/testing/benchmark.go#L197"
+                        origin: "std"
+                        flat: 0
+                        cum: 980000000
+                        baseFlat: 0
+                        baseCum: 1014024507
+                    root:
+                      f: -1
+                      v: 1020000000
+                      s: 0
+                      bv: 1065237866
+                      c:
+                        - f: 2
+                          v: 980000000
+                          s: 0
+                          bv: 1014024507
+                          c:
+                            - f: 3
+                              v: 980000000
+                              s: 0
+                              bv: 1014024507
+                              c:
+                                - f: 0
+                                  v: 980000000
+                                  s: 0
+                                  bv: 1014024507
+                                  c:
+                                    - f: 1
+                                      v: 980000000
+                                      s: 0
+                                      bv: 1014024507
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`pkg` or `name` is missing, or `type` is not a sample type.'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/profile/source:
+    get:
+      operationId: getProfileSource
+      tags: [Profiles]
+      summary: Get the source lines of one profiled function with their values
+      description: |
+        Returns the lines of one function of a benchmark's profile, from its
+        first line to the end of its declaration, each with its flat and
+        cumulative value of the sample type, as `go tool pprof -list` shows them.
+        The source is the file captured with the run, at the run's commit.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Pkg'
+        - $ref: '#/components/parameters/Name'
+        - $ref: '#/components/parameters/SampleType'
+        - name: func
+          in: query
+          required: true
+          description: The full symbol of the function, as `name` of a `ProfileFunction` of `getProfile`.
+          schema:
+            type: string
+            minLength: 1
+          example: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.equalFold
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The function's lines.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileSourceResponse'
+              examples:
+                profile_source:
+                  summary: A function's lines, trimmed to six
+                  value:
+                    function:
+                      name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.equalFold"
+                      short: "tokenfilter.equalFold"
+                      pkg: "tokenfilter"
+                      link:
+                        path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                        file: "pattern.go"
+                        line: 219
+                        endLine: null
+                        url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L219"
+                      origin: "repo"
+                      flat: 50000000
+                      cum: 50000000
+                      baseFlat: null
+                      baseCum: null
+                    link:
+                      path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                      file: "pattern.go"
+                      line: 219
+                      endLine: 233
+                      url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L219-L233"
+                    lines:
+                      - n: 219
+                        flat: 0
+                        cum: 0
+                        text: "func equalFold(text, needle, mask []byte) bool {"
+                      - n: 220
+                        flat: 0
+                        cum: 0
+                        text: "\ti := 0"
+                      - n: 221
+                        flat: 30000000
+                        cum: 30000000
+                        text: "\tfor ; i+8 <= len(needle); i += 8 {"
+                      - n: 222
+                        flat: 0
+                        cum: 0
+                        text: "\t\tif binary.LittleEndian.Uint64(text[i:])|binary.LittleEndian.Uint64(mask[i:]) != binary.LittleEndian.Uint64(needle[i:]) {"
+                      - n: 223
+                        flat: 0
+                        cum: 0
+                        text: "\t\t\treturn false"
+                      - n: 224
+                        flat: 0
+                        cum: 0
+                        text: "\t\t}"
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`pkg`, `name` or `func` is missing, or `type` is not a sample type.'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+          description: |
+            As for `getProfile`, and when the profile has no function `func` or the
+            run did not capture the function's file.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/source:
+    get:
+      operationId: getSourceFile
+      tags: [Source]
+      summary: Get lines of a source file at the run's commit
+      description: |
+        Returns a range of lines of a source file captured with the run: a file of
+        the benchmarked module, of a dependency or of the standard library that a
+        profile names, or a test file of a package with benchmarks. Without
+        `start` and `end` it returns the first 400 lines; with only `start`, 400
+        lines from it; with only `end`, the lines up to it. A range past the end of
+        the file is cut at the end, and a range that starts after it gives no
+        lines.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - name: path
+          in: query
+          required: true
+          description: |
+            The source path as the run stores it, which is `path` of a
+            `SourceLink`: the import path of the file's package and the file name
+            for a module (`github.com/lynxbase/lynxdb/pkg/vec/hash.go`), with
+            `@<version>` after the module path for a dependency, or the path under
+            `GOROOT/src` for the standard library (`runtime/proc.go`).
+          schema:
+            type: string
+            minLength: 1
+          example: github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go
+        - name: start
+          in: query
+          required: false
+          description: First line, counted from 1. Values below 1 read as 1.
+          schema:
+            type: integer
+            default: 1
+          example: 219
+        - name: end
+          in: query
+          required: false
+          description: Last line, included. Must not be before `start`. Default `start` + 399.
+          schema:
+            type: integer
+          example: 224
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The lines.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceResponse'
+              examples:
+                source:
+                  summary: Lines 219 to 224 of a file
+                  value:
+                    link:
+                      path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go"
+                      file: "pattern.go"
+                      line: 219
+                      endLine: 224
+                      url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/pattern.go#L219-L224"
+                    startLine: 219
+                    lines: ["func equalFold(text, needle, mask []byte) bool {", "\ti := 0", "\tfor ; i+8 <= len(needle); i += 8 {", "\t\tif binary.LittleEndian.Uint64(text[i:])|binary.LittleEndian.Uint64(mask[i:]) != binary.LittleEndian.Uint64(needle[i:]) {", "\t\t\treturn false", "\t\t}"]
+                    totalLines: 521
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`path` is missing, `start` or `end` is not an integer, or `end` is before `start`.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run did not capture the file (message `run <ref> has no source <path>`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/raw:
+    get:
+      operationId: downloadRunOutput
+      tags: [Runs]
+      summary: Download all go test output of a run
+      description: |
+        Returns the go test output of every go test call of the run, in the order
+        the runner made them, as plain text (UTF-8). It is sent as the download
+        `nsop-<ref>-raw.txt` unless `inline=1`. A run whose runner wrote no
+        output files gives an empty body.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Inline'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The output.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDispositionText'
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                goos: darwin
+                goarch: arm64
+                pkg: github.com/OrlovEvgeny/go-mcache
+                cpu: Apple M4 Pro
+                BenchmarkCacheGet-12    	 2540275	         8.843 ns/op	       0 B/op	       0 allocs/op
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run has no `benchmarks.json` (message `run <ref> has no output`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/log:
+    get:
+      operationId: downloadRunLog
+      tags: [Runs]
+      summary: Download the runner's log of a run
+      description: |
+        Returns the runner's log as plain text (UTF-8), one event per line as
+        `<RFC 3339 time> <source> <message>`; `getRun` returns the same entries
+        parsed in `log`. It is sent as the download `nsop-<ref>-log.txt` unless
+        `inline=1`.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Inline'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The log.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDispositionText'
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                2026-12-05T23:38:54Z git v1.0.4 is f013678dfad6d28679c81b193ec3983f3b208337; release tag v1.0.4; parent release v1.0.3, 11 commits since
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run has no log (message `run <ref> has no log`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/csv:
+    get:
+      operationId: downloadRunCsv
+      tags: [Runs]
+      summary: Download the benchmark table of a run as CSV
+      description: |
+        Returns one CSV row per benchmark, sent as the download `nsop-<ref>.csv`.
+        The columns are `package`, `name`, `procs`, `n` (median b.N), `sec/op`,
+        `ci_pct` (of sec/op, in percent), `B/s`, `B/op`, `allocs/op`, one column
+        per custom unit of the run (sorted by name), `delta_pct` (sec/op change
+        against the previous run, in percent) and `significant` (`true` or
+        `false`). Values are medians in base units; an empty cell is a value the
+        benchmark does not have, and `delta_pct` and `significant` are empty for
+        a benchmark the previous run lacks or when there is no previous run.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The table.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDispositionText'
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: |
+                package,name,procs,n,sec/op,ci_pct,B/s,B/op,allocs/op,entries/op,hit%,retained-B,delta_pct,significant
+                .,BenchmarkCacheGet,12,2540275,8.843e-09,,,0,0,,,,-2.114235111799878,false
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run has no results (message `run <ref> has no results (status failed)`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/profiles.zip:
+    get:
+      operationId: downloadRunProfiles
+      tags: [Profiles]
+      summary: Download every profile file of a run as a zip archive
+      description: |
+        Streams a zip archive, sent as the download `nsop-<ref>-profiles.zip`, with
+        one entry per profile file: `<pkg>/<benchmark>.<kind>.pprof`, where `/` in
+        the benchmark name is written `__` and `kind` is `cpu`, `mem` or `mutex`
+        (`pkg/colstore/tokenfilter/BenchmarkPhrase__phrase.cpu.pprof`). Each entry is
+        a gzip-compressed pprof file, stored without further compression. A run
+        without profiles gives an empty archive. The response is not compressed.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The archive.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+                contentMediaType: application/zip
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The run or repository is unknown, or the run has no `benchmarks.json` (message `run <ref> has no profiles`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /runs/{ref}/pprof:
+    get:
+      operationId: downloadProfile
+      tags: [Profiles]
+      summary: Download one profile file of a benchmark
+      description: |
+        Returns one pprof file of a benchmark as the runner wrote it (a
+        gzip-compressed protocol buffer that `go tool pprof` reads), sent as the
+        download `<benchmark>.<type>.pprof` with `/` in the name written `__`.
+        `downloadUrl` of `getProfile` is this call for the profile shown.
+      parameters:
+        - $ref: '#/components/parameters/Ref'
+        - $ref: '#/components/parameters/Pkg'
+        - $ref: '#/components/parameters/Name'
+        - name: type
+          in: query
+          required: true
+          description: |
+            The profile file: `cpu` the CPU profile, `mem` the heap profile (which
+            holds the sample types `alloc_space`, `alloc_objects` and
+            `inuse_space`), `mutex` the mutex profile. These are file kinds, not
+            the sample types of `getProfile`.
+          schema:
+            $ref: '#/components/schemas/ProfileFileKind'
+          example: cpu
+        - $ref: '#/components/parameters/Repo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The pprof file.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+                contentMediaType: application/octet-stream
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`pkg` or `name` is missing, or `type` is not `cpu`, `mem` or `mutex`.'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /compare:
+    get:
+      operationId: compareRuns
+      tags: [Compare]
+      summary: Compare two runs of one repository in one metric
+      description: |
+        Compares every benchmark that both runs have in `metric`: the medians,
+        intervals and samples of both sides, the change and its p-value, grouped
+        by package in the head's order, with counts, geomeans, the benchmarks only
+        one side has, and the commits between the two runs.
+
+        Any two runs with results of one repository can be compared, in either
+        order; `base` is the side the change is measured from. For a release
+        against the one before it, `delta` is what `getRun` shows.
+      parameters:
+        - name: base
+          in: query
+          required: true
+          description: Ref of the run to compare from, by the rules of `{ref}`.
+          schema:
+            type: string
+            minLength: 1
+          example: 26.12.1.106
+        - name: head
+          in: query
+          required: true
+          description: Ref of the run to compare, by the rules of `{ref}`.
+          schema:
+            type: string
+            minLength: 1
+          example: 26.12.2.9
+        - $ref: '#/components/parameters/Metric'
+        - $ref: '#/components/parameters/CompareRepo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The comparison.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompareResponse'
+              examples:
+                compare:
+                  summary: Two releases of lynxdb in sec/op, trimmed to one package and two commits
+                  value:
+                    repo:
+                      module: "github.com/lynxbase/lynxdb"
+                      github: "lynxbase/lynxdb"
+                      url: "https://github.com/lynxbase/lynxdb"
+                      slug: "lynxbase/lynxdb"
+                      runs: 8
+                      lastRunAt: "2026-12-05T21:55:23.342046Z"
+                    base:
+                      id: "20261205T205714Z-ee28805"
+                      ref: "26.12.1.106"
+                      kind: "release"
+                      version: "26.12.1.106"
+                      label: "26.12.1.106"
+                      commit: "ee2880531a688111b91395b79a20afa1d498b8dd"
+                      shortCommit: "ee28805"
+                      branch: "main"
+                      date: "2026-12-04T20:26:37Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    head:
+                      id: "20261205T205714Z-e394d3a"
+                      ref: "26.12.2.9"
+                      kind: "release"
+                      version: "26.12.2.9"
+                      label: "26.12.2.9"
+                      commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                      shortCommit: "e394d3a"
+                      branch: "main"
+                      date: "2026-12-05T12:32:36Z"
+                      status: "ok"
+                      repo: "lynxbase/lynxdb"
+                    metric: "sec/op"
+                    metrics: ["sec/op", "B/op", "allocs/op", "B/s", "B-heap-free", "B-heap-peak"]
+                    higherIsBetter: false
+                    alpha: 0.05
+                    summary:
+                      benchmarks: 277
+                      geomeanPct: 2.052522291087877
+                      faster: 36
+                      slower: 67
+                      unchanged: 174
+                    packages:
+                      - pkg: "pkg/api/rest"
+                        geomeanPct: 1.7069756313279782
+                        changed: 0
+                        unchanged: 3
+                        rows:
+                          - name: "BenchmarkIngestEvents/identity"
+                            procs: 12
+                            base:
+                              median: 0.059875125
+                              ciPct: 63.56382053482146
+                              values: [0.113381751, 0.09793404200000001, 0.091619772, 0.05984475, 0.056777396, 0.0599055, 0.055405833, 0.05899316600000001, 0.075592, 0.057738875]
+                            head:
+                              median: 0.0668577115
+                              ciPct: 52.725152729764034
+                              values: [0.041664125, 0.051961438000000006, 0.055556272000000004, 0.06378136100000001, 0.098039583, 0.063649562, 0.09008616700000001, 0.11847658300000001, 0.069934062, 0.10210854200000001]
+                            delta:
+                              pct: 11.661915528360067
+                              significant: false
+                            p: 0.7959362618805346
+                            test:
+                              path: "github.com/lynxbase/lynxdb/pkg/api/rest/ingest_bench_test.go"
+                              file: "ingest_bench_test.go"
+                              line: 21
+                              endLine: 57
+                              url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/api/rest/ingest_bench_test.go#L21-L57"
+                            profiles: ["cpu", "alloc_space", "alloc_objects", "inuse_space"]
+                    geomean:
+                      base: 9.582260020441758e-05
+                      head: 9.778938043351333e-05
+                      pct: 2.052522291087877
+                    onlyBase: []
+                    onlyHead: []
+                    range: "ee28805..e394d3a"
+                    rangeUrl: "https://github.com/lynxbase/lynxdb/compare/ee2880531a688111b91395b79a20afa1d498b8dd...e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                    commits:
+                      - sha: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        short: "e394d3a"
+                        subject: "Check shredded member columns for nested object presence (#277)"
+                        type: "fix"
+                        label: "Bug fix"
+                        date: "2026-12-05T11:47:21Z"
+                        url: "https://github.com/lynxbase/lynxdb/commit/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                      - sha: "c117dc571716b0835ea8c472812211f01dd9e43e"
+                        short: "c117dc5"
+                        subject: "Address result string offsets past 4 GiB (#258)"
+                        type: "fix"
+                        label: "Bug fix"
+                        date: "2026-12-05T10:41:55Z"
+                        url: "https://github.com/lynxbase/lynxdb/commit/c117dc571716b0835ea8c472812211f01dd9e43e"
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/CompareBadRequest'
+        '404':
+          $ref: '#/components/responses/CompareNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /compare/benchstat:
+    get:
+      operationId: compareRunsBenchstat
+      tags: [Compare]
+      summary: Compare two runs as benchstat text
+      description: |
+        Returns the comparison of the two runs in benchstat's text format, every
+        unit as a table, as `benchstat base.txt head.txt` prints it: medians with
+        `±` intervals, the change, `~` for a change that is not significant, and
+        `(p=… n=…)`. The columns are named by the runs' labels.
+      parameters:
+        - name: base
+          in: query
+          required: true
+          description: Ref of the run to compare from.
+          schema:
+            type: string
+            minLength: 1
+          example: 1.0.3
+        - name: head
+          in: query
+          required: true
+          description: Ref of the run to compare.
+          schema:
+            type: string
+            minLength: 1
+          example: 1.0.4
+        - $ref: '#/components/parameters/CompareRepo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The benchstat text (UTF-8).
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                goos: darwin
+                goarch: arm64
+                pkg: github.com/OrlovEvgeny/go-mcache/.
+                cpu: Apple M4 Pro
+                                │    1.0.3     │                1.0.4                 │
+                                │    sec/op    │    sec/op      vs base               │
+                CacheGet-12       9.034n ± ∞ ¹    8.843n ± ∞ ¹        ~ (p=0.222 n=5)
+                CacheSet-12       31.86n ± ∞ ¹    35.56n ± ∞ ¹  +11.61% (p=0.008 n=5)
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`base` or `head` is missing, or the two runs are of different repositories (message `Compare works within one repository`).'
+        '404':
+          $ref: '#/components/responses/CompareNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /compare/csv:
+    get:
+      operationId: compareRunsCsv
+      tags: [Compare]
+      summary: Compare two runs in one metric as CSV
+      description: |
+        Returns the rows of `compareRuns` as CSV, sent as the download
+        `nsop-<base>-vs-<head>-<metric>.csv` (with `/` in the metric written `-`).
+        Columns: `package`, `name`, `procs`, `unit`, `base` and `head` (medians in
+        base units), `base_ci_pct` and `head_ci_pct` (empty without an interval),
+        `delta_pct` (empty when the base median is zero), `p` and `significant`
+        (`true` or `false`). Only benchmarks both runs have are listed.
+      parameters:
+        - name: base
+          in: query
+          required: true
+          description: Ref of the run to compare from.
+          schema:
+            type: string
+            minLength: 1
+          example: 1.0.3
+        - name: head
+          in: query
+          required: true
+          description: Ref of the run to compare.
+          schema:
+            type: string
+            minLength: 1
+          example: 1.0.4
+        - $ref: '#/components/parameters/Metric'
+        - $ref: '#/components/parameters/CompareRepo'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The rows.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDispositionText'
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: |
+                package,name,procs,unit,base,base_ci_pct,head,head_ci_pct,delta_pct,p,significant
+                .,BenchmarkCacheGet,12,sec/op,9.034000000000002e-09,,8.843e-09,,-2.114235111799878,0.22222222222222227,false
+                .,BenchmarkCacheSet,12,sec/op,3.186e-08,,3.556e-08,,11.613308223477725,0.007936507936507938,true
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/CompareBadRequest'
+        '404':
+          $ref: '#/components/responses/CompareNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /search:
+    get:
+      operationId: search
+      tags: [Search]
+      summary: Search benchmarks, profile functions and commits
+      description: |
+        Finds benchmarks, functions of the run's profiles and captured source, and
+        commits that match a query, in one run per repository in scope, and
+        returns the best hits of each group, best first, with the number of hits
+        of every group. The query language is described at the `q` parameter.
+
+        Repositories in scope: those whose slug contains the value of a `repo:`
+        filter of the query; else those of the `repo` parameter; else all. Run
+        searched: the run of the query's `in:` filter or else of the `in`
+        parameter, looked up in the repositories in scope (the newest by the rules
+        of `{ref}` wins, and the scope narrows to its repository); without either,
+        the newest release with results of each repository in scope (its newest
+        run with results when it has no release, else its newest run). Benchmarks
+        and functions are those of that run; commits are those of the run's
+        history that the store knows: its own range and the ranges of the releases
+        along its parent chain. Hits of all repositories are ranked together.
+
+        A query that cannot be applied (an unknown `is:` value, a regular
+        expression that does not compile) is not an error: the answer is 200
+        with `parsed.error` set and no hits.
+      parameters:
+        - $ref: '#/components/parameters/SearchQuery'
+        - name: scope
+          in: query
+          required: false
+          description: |
+            Which groups of hits to return. `counts` always counts every group.
+            `systems` returns no hits: suites are searched by the web app.
+          schema:
+            $ref: '#/components/schemas/SearchScope'
+          example: benchmarks
+        - name: limit
+          in: query
+          required: false
+          description: Most hits returned per group. 0 returns only `counts`.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+            default: 20
+          example: 50
+        - name: in
+          in: query
+          required: false
+          description: Ref of the run to search instead of the default run, by the rules of `{ref}`. An `in:` filter in `q` wins over it.
+          schema:
+            type: string
+          example: 79f3788
+        - $ref: '#/components/parameters/RepoList'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The hits.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+              examples:
+                search:
+                  summary: The query phrase over three repositories, one hit per group
+                  value:
+                    query: "phrase"
+                    parsed:
+                      terms: ["phrase"]
+                      filters: []
+                      error: null
+                    repositories: ["psviderski/uncloud", "OrlovEvgeny/go-mcache", "lynxbase/lynxdb"]
+                    runs:
+                      - id: "20261205T234118Z-e8f2e37"
+                        ref: "e8f2e37"
+                        kind: "commit"
+                        version: null
+                        label: "main @ e8f2e37"
+                        commit: "e8f2e378d85c561925c82230e1ac296668d63525"
+                        shortCommit: "e8f2e37"
+                        branch: "main"
+                        date: "2026-12-05T23:41:18.07846Z"
+                        status: "failed"
+                        repo: "psviderski/uncloud"
+                      - id: "20261205T233853Z-f013678"
+                        ref: "1.0.4"
+                        kind: "release"
+                        version: "1.0.4"
+                        label: "1.0.4"
+                        commit: "f013678dfad6d28679c81b193ec3983f3b208337"
+                        shortCommit: "f013678"
+                        branch: "master"
+                        date: "2026-10-06T11:19:28Z"
+                        status: "ok"
+                        repo: "OrlovEvgeny/go-mcache"
+                      - id: "20261205T205714Z-e394d3a"
+                        ref: "26.12.2.9"
+                        kind: "release"
+                        version: "26.12.2.9"
+                        label: "26.12.2.9"
+                        commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        shortCommit: "e394d3a"
+                        branch: "main"
+                        date: "2026-12-05T12:32:36Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                    counts:
+                      benchmarks: 7
+                      functions: 34
+                      commits: 4
+                    benchmarks:
+                      - pkg: "pkg/colstore/tokenfilter"
+                        name: "BenchmarkPhrase/phrase"
+                        secPerOp: 0.0002795985
+                        delta:
+                          pct: -3.6987988117277326
+                          significant: false
+                        matches: [[9, 15]]
+                        run:
+                          id: "20261205T205714Z-e394d3a"
+                          ref: "26.12.2.9"
+                          kind: "release"
+                          version: "26.12.2.9"
+                          label: "26.12.2.9"
+                          commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                          shortCommit: "e394d3a"
+                          branch: "main"
+                          date: "2026-12-05T12:32:36Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                    functions:
+                      - name: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.(*phrase).appendMatches"
+                        short: "tokenfilter.(*phrase).appendMatches"
+                        link:
+                          path: "github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/phrase.go"
+                          file: "phrase.go"
+                          line: 533
+                          endLine: null
+                          url: "https://github.com/lynxbase/lynxdb/blob/e394d3ab395c9349a2d738b6d3d7fcd45acdf3be/pkg/colstore/tokenfilter/phrase.go#L533"
+                        benchmarks: 6
+                        maxCumPct: 97.83
+                        top:
+                          pkg: "pkg/colstore/tokenfilter"
+                          name: "BenchmarkPhrase/slop"
+                        matches: [[14, 20]]
+                        run:
+                          id: "20261205T205714Z-e394d3a"
+                          ref: "26.12.2.9"
+                          kind: "release"
+                          version: "26.12.2.9"
+                          label: "26.12.2.9"
+                          commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                          shortCommit: "e394d3a"
+                          branch: "main"
+                          date: "2026-12-05T12:32:36Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                    commits:
+                      - commit:
+                          sha: "54ffafcb74fe643dbcd534b6a60c77f4bb6c1f39"
+                          short: "54ffafc"
+                          subject: "Time token, phrase, prefix, substring and equality searches"
+                          type: "other"
+                          label: null
+                          date: "2026-11-16T23:11:03Z"
+                          url: "https://github.com/lynxbase/lynxdb/commit/54ffafcb74fe643dbcd534b6a60c77f4bb6c1f39"
+                        release:
+                          id: "20261205T205714Z-7c88422"
+                          ref: "26.11.1.896"
+                          kind: "release"
+                          version: "26.11.1.896"
+                          label: "26.11.1.896"
+                          commit: "7c88422eb2f3f0ccddb57bf412728d1843b09fae"
+                          shortCommit: "7c88422"
+                          branch: "main"
+                          date: "2026-11-23T14:46:26Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        before:
+                          id: "20261205T215523Z-ce3bc10"
+                          ref: "0.2.5"
+                          kind: "release"
+                          version: "0.2.5"
+                          label: "0.2.5"
+                          commit: "ce3bc1090732830f7c0f92b6d927ecd9cc63b9b6"
+                          shortCommit: "ce3bc10"
+                          branch: "main"
+                          date: "2026-06-09T20:43:48Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                        matches: [[12, 18]]
+                        repo: "lynxbase/lynxdb"
+                search_slower:
+                  summary: Benchmarks of pkg/vec slower than in the previous run
+                  value:
+                    query: "is:slower pkg:vec"
+                    parsed:
+                      terms: []
+                      filters:
+                        - key: "is"
+                          value: "slower"
+                        - key: "pkg"
+                          value: "vec"
+                      error: null
+                    repositories: ["lynxbase/lynxdb"]
+                    runs:
+                      - id: "20261205T205714Z-e394d3a"
+                        ref: "26.12.2.9"
+                        kind: "release"
+                        version: "26.12.2.9"
+                        label: "26.12.2.9"
+                        commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        shortCommit: "e394d3a"
+                        branch: "main"
+                        date: "2026-12-05T12:32:36Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                    counts:
+                      benchmarks: 10
+                      functions: 0
+                      commits: 0
+                    benchmarks:
+                      - pkg: "pkg/vec"
+                        name: "BenchmarkMaskEq8"
+                        secPerOp: 1.67605e-05
+                        delta:
+                          pct: 2.030194192487955
+                          significant: true
+                        matches: []
+                        run:
+                          id: "20261205T205714Z-e394d3a"
+                          ref: "26.12.2.9"
+                          kind: "release"
+                          version: "26.12.2.9"
+                          label: "26.12.2.9"
+                          commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                          shortCommit: "e394d3a"
+                          branch: "main"
+                          date: "2026-12-05T12:32:36Z"
+                          status: "ok"
+                          repo: "lynxbase/lynxdb"
+                    functions: []
+                    commits: []
+                search_error:
+                  summary: A query with a filter that cannot be applied
+                  value:
+                    query: "is:worse pkg:vec"
+                    parsed:
+                      terms: []
+                      filters:
+                        - key: "is"
+                          value: "worse"
+                        - key: "pkg"
+                          value: "vec"
+                      error: "is:worse: want is:slower or is:faster"
+                    repositories: ["psviderski/uncloud", "OrlovEvgeny/go-mcache", "lynxbase/lynxdb"]
+                    runs:
+                      - id: "20261205T234118Z-e8f2e37"
+                        ref: "e8f2e37"
+                        kind: "commit"
+                        version: null
+                        label: "main @ e8f2e37"
+                        commit: "e8f2e378d85c561925c82230e1ac296668d63525"
+                        shortCommit: "e8f2e37"
+                        branch: "main"
+                        date: "2026-12-05T23:41:18.07846Z"
+                        status: "failed"
+                        repo: "psviderski/uncloud"
+                      - id: "20261205T233853Z-f013678"
+                        ref: "1.0.4"
+                        kind: "release"
+                        version: "1.0.4"
+                        label: "1.0.4"
+                        commit: "f013678dfad6d28679c81b193ec3983f3b208337"
+                        shortCommit: "f013678"
+                        branch: "master"
+                        date: "2026-10-06T11:19:28Z"
+                        status: "ok"
+                        repo: "OrlovEvgeny/go-mcache"
+                      - id: "20261205T205714Z-e394d3a"
+                        ref: "26.12.2.9"
+                        kind: "release"
+                        version: "26.12.2.9"
+                        label: "26.12.2.9"
+                        commit: "e394d3ab395c9349a2d738b6d3d7fcd45acdf3be"
+                        shortCommit: "e394d3a"
+                        branch: "main"
+                        date: "2026-12-05T12:32:36Z"
+                        status: "ok"
+                        repo: "lynxbase/lynxdb"
+                    counts:
+                      benchmarks: 0
+                      functions: 0
+                      commits: 0
+                    benchmarks: []
+                    functions: []
+                    commits: []
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: '`scope` is not one of the values, or `limit` is not an integer from 0 to 1000.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: A slug of the `repo` parameter names no repository, or the run of `in` or `in:` is not in the repositories in scope (message `unknown run "<ref>"`).
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /openapi.yaml:
+    get:
+      operationId: getOpenAPIDocument
+      tags: [API description]
+      summary: Get this document
+      description: The OpenAPI 3.1 description of this API, as YAML, from the server's own build.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The OpenAPI document.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/yaml:
+              schema:
+                type: object
+                description: An OpenAPI 3.1 document, this one.
+                required: [openapi, info, paths]
+                properties:
+                  openapi:
+                    type: string
+                    const: 3.1.0
+                  info:
+                    type: object
+                  paths:
+                    type: object
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    uploadToken:
+      type: http
+      scheme: bearer
+      description: |
+        The value of `NSOP_UPLOAD_TOKEN` in the server's environment, sent as
+        `Authorization: Bearer <token>`. Only uploads need it; every GET is open.
+  parameters:
+    Ref:
+      name: ref
+      in: path
+      required: true
+      description: |
+        The run: a run id, `latest`, a release version or tag, a full commit hash
+        or a prefix of 7 hex digits or more, or a branch name, resolved as the
+        section "Addressing a run" describes. Pass the `ref` (or `id`) of a run
+        object. Percent-encode a `/`.
+      schema:
+        type: string
+        minLength: 1
+      examples:
+        version:
+          summary: A release version
+          value: 26.12.2.9
+        commit:
+          summary: A short commit hash
+          value: 79f3788
+        latest:
+          summary: The newest release with results
+          value: latest
+        id:
+          summary: A run id
+          value: 20261205T205714Z-e394d3a
+        branch:
+          summary: The head of a branch
+          value: main
+    Repo:
+      name: repo
+      in: query
+      required: false
+      description: |
+        Slug of the repository to resolve `{ref}` in, compared without regard to
+        case. Without it the ref is resolved in every repository, and among the
+        runs it names a run with results wins over one without, then the one
+        started last, as within one repository (see "Addressing a run" in the
+        API description). An unknown slug is a 404.
+      schema:
+        type: string
+      example: lynxbase/lynxdb
+    CompareRepo:
+      name: repo
+      in: query
+      required: false
+      description: |
+        Slug of the repository to resolve both `base` and `head` in, compared
+        without regard to case. Without it each ref is resolved in every
+        repository, and two refs that resolve to runs of different repositories
+        are a 400. An unknown slug is a 404.
+      schema:
+        type: string
+      example: lynxbase/lynxdb
+    RepoList:
+      name: repo
+      in: query
+      required: false
+      description: |
+        Comma-separated slugs of repositories, compared without regard to case.
+        An unknown slug is a 404.
+      schema:
+        type: string
+      example: lynxbase/lynxdb,OrlovEvgeny/go-mcache
+    Pkg:
+      name: pkg
+      in: query
+      required: true
+      description: Package of the benchmark, the import path below the module root, `.` for the root package. As `pkg` of a `PackageGroup` or a hit.
+      schema:
+        type: string
+        minLength: 1
+      example: pkg/colstore/tokenfilter
+    Name:
+      name: name
+      in: query
+      required: true
+      description: Name of the benchmark as go test prints it, without the `-<procs>` suffix, sub-benchmarks joined with `/`. Matched exactly. A name holds whatever the benchmark's code gave it, quotes, braces and dots included (`BenchmarkFind/{"timest`), so percent-encode it.
+      schema:
+        type: string
+        minLength: 1
+      example: BenchmarkPhrase/phrase
+    SampleType:
+      name: type
+      in: query
+      required: false
+      description: |
+        Sample type to show. `cpu` reads the CPU profile; `alloc_space`,
+        `alloc_objects` and `inuse_space` the heap profile; `mutex` the mutex
+        profile. `profiles` of a benchmark lists the types it has.
+      schema:
+        $ref: '#/components/schemas/ProfileType'
+        default: cpu
+      example: cpu
+    Metric:
+      name: metric
+      in: query
+      required: false
+      description: |
+        Unit to compare in: `sec/op`, `B/op`, `allocs/op`, `B/s` or a custom unit.
+        The answer's `metrics` lists the units either run has. A unit neither run
+        has is a 400.
+      schema:
+        type: string
+        default: sec/op
+      example: B/op
+    Inline:
+      name: inline
+      in: query
+      required: false
+      description: '`1` sends the text without `Content-Disposition`, so a browser shows it instead of saving it. Any other value is ignored.'
+      schema:
+        type: string
+        enum: ['1']
+      example: '1'
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: |
+        An `ETag` of an earlier answer of the same URL. When it is still current
+        the server answers 304 with no body. Several ETags separated by commas,
+        weak ETags (`W/"..."`) and `*` are accepted.
+      schema:
+        type: string
+      example: '"c28b4c0fdf1b9b817e462e21de14c109"'
+    SearchQuery:
+      name: q
+      in: query
+      required: false
+      description: |
+        The query: words and filters separated by white space. Every word and
+        every filter must match. A query with neither matches nothing.
+
+        **Words.** A word matches a name split into parts: at every character
+        that is not a letter or a digit, where a lower-case letter is followed by
+        an upper-case one, before the last of several upper-case letters followed
+        by a lower-case one, and between letters and digits (`HashSet128Add` is
+        Hash, Set, 128, Add; `JSONParse` is JSON, Parse). Matching ignores case. A
+        word matches when it starts a part (`set` finds HashSet), or when it can
+        be cut into pieces of two letters or more that start parts in order
+        (`hsadd` and `setadd` find HashSet128Add). A word with separators, such as
+        `hash.add` or `phrase/slop`, matches when each of its segments matches a
+        part in that order. A word matches:
+        - a benchmark by its name, its package path or the name of its test file
+          without `_test.go`;
+        - a function by its short name (`tokenfilter.(*phrase).appendMatches`) or
+          its full symbol;
+        - a commit by its subject, the version it shipped in, or, for a word of 4
+          hex digits or more, a prefix of its hash.
+
+        **Filters** are `key:value` tokens with one of the keys below and a value
+        that is not empty; any other token, `pkg:` alone included, is a word.
+        Values cannot hold white space, except in `re:"..."`. Filters with the
+        same key all apply, except `repo:`, of which any may match.
+        - `pkg:<word>` keeps benchmarks whose package path matches the word, and
+          functions of packages whose import path does. Commits are left out.
+        - `func:<word>` keeps benchmarks whose CPU profile holds a function that
+          matches the word, and those functions. Commits are left out.
+        - `is:slower` or `is:faster` keeps benchmarks whose `sec/op` changed
+          significantly for the worse or the better against the previous run of
+          the run searched. Functions and commits are left out. Any other value
+          is an error.
+        - `in:<ref>` searches that run instead of the default one (see the
+          operation's description); it wins over the `in` parameter.
+        - `repo:<text>` limits the search to repositories whose slug contains the
+          text, ignoring case (`repo:lynxdb`); it wins over the `repo` parameter.
+        - `re:<expr>` or `re:"<expr with spaces>"` keeps what a Go (RE2) regular
+          expression matches, case-sensitively unless it starts with `(?i)`. It is
+          matched against the displayed name: a benchmark's name with or without
+          its `Benchmark` prefix, a function's short name with or without its
+          package qualifier, a commit's subject. The quoted form takes everything
+          up to the next `"`; a quote cannot be escaped.
+        - `suite:<key>` is for suite queries, which the web app answers. The
+          server returns no hits for a query with it.
+
+        `parsed` in the answer shows how the query was split and `parsed.error`
+        the first filter that cannot be applied; such a query matches nothing.
+
+        **Ranking.** Hits whose words matched the displayed name come before hits
+        that matched another field, then whole parts before prefixes before
+        pieces, then fewer skipped parts. Ties go to benchmarks with more parts
+        equal to a word and then shorter names, to functions with samples and a
+        higher `maxCumPct`, and to newer commits.
+      schema:
+        type: string
+        default: ''
+      examples:
+        words:
+          summary: Words
+          description: Benchmarks, functions and commits whose names hold parts starting with "phrase" and "slop", such as BenchmarkPhrase/slop.
+          value: phrase slop
+        pieces:
+          summary: A word cut into pieces
+          description: Finds BenchmarkHashSet128Add and functions such as vec.(*HashSet128).Add.
+          value: setadd
+        regressions:
+          summary: Regressions of a package in a nightly
+          description: Benchmarks under packages with a part starting with "vec" that are significantly slower in run 79f3788 than in the run before it.
+          value: is:slower pkg:vec in:79f3788
+        function:
+          summary: Benchmarks that spend time in a function
+          description: Benchmarks whose CPU profile holds a function matching "appendMatches", and those functions.
+          value: func:appendMatches
+        regexp:
+          summary: A regular expression
+          description: Benchmarks whose name, with or without the Benchmark prefix, ends in "/phrase", in repositories whose slug contains "lynxdb".
+          value: re:"/phrase$" repo:lynxdb
+        commit:
+          summary: A commit by hash prefix
+          description: The commit whose hash starts with e394d3ab, with the release it shipped in.
+          value: e394d3ab
+  headers:
+    ETag:
+      description: |
+        Entity tag of the answer: a hash of the store's state, the server process
+        and the request URL. Send it in `If-None-Match` to revalidate.
+      required: true
+      schema:
+        type: string
+        pattern: ^"[0-9a-f]{32}"$
+      example: '"c28b4c0fdf1b9b817e462e21de14c109"'
+    CacheControl:
+      description: Always `no-cache`; revalidate with `If-None-Match` before reuse.
+      required: true
+      schema:
+        type: string
+        const: no-cache
+    ContentDisposition:
+      description: Names the file the answer is saved as, `attachment; filename=<name>`.
+      required: true
+      schema:
+        type: string
+        pattern: ^attachment; filename=
+      example: attachment; filename=nsop-26.12.2.9-profiles.zip
+    ContentDispositionText:
+      description: Names the file the answer is saved as, `attachment; filename=<name>`; absent with `inline=1`.
+      required: false
+      schema:
+        type: string
+        pattern: ^attachment; filename=
+      example: attachment; filename=nsop-1.0.4.csv
+  responses:
+    NotModified:
+      description: The `If-None-Match` header holds the current ETag of the URL. No body.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+    BadRequest:
+      description: A parameter is missing or invalid; the message names it.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_missing:
+              summary: A required parameter is missing
+              value:
+                error: "missing parameter name"
+    NotFound:
+      description: What the request names does not exist; the message says what.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_run:
+              summary: The ref names no run
+              value:
+                error: "unknown run \"nope\""
+            error_repo:
+              summary: The repo parameter names no repository
+              value:
+                error: "unknown repository \"x/y\""
+    RunNotFound:
+      description: |
+        `{ref}` names no run (in the repository of `repo` when given), or `repo`
+        names no repository.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_run:
+              summary: The ref names no run
+              value:
+                error: "unknown run \"nope\""
+            error_repo:
+              summary: The repo parameter names no repository
+              value:
+                error: "unknown repository \"x/y\""
+    BenchmarkNotFound:
+      description: |
+        The run or repository is unknown, the run has no results, or it has no
+        benchmark `pkg` `name`.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_benchmark:
+              summary: The run has no such benchmark
+              value:
+                error: "run 1.0.4 has no benchmark pkg/vec BenchmarkNope"
+            error_no_results:
+              summary: The run has no results
+              value:
+                error: "run 0.21.0 has no results (status failed)"
+    ProfileNotFound:
+      description: |
+        The run, the repository or the benchmark is unknown (also for `base`), the
+        run has no results, the benchmark has no profile of the type's kind
+        (message `benchmark <pkg> <name> has no <kind> profile in run <ref>`), the
+        profile file is missing from the store, or the profile has no samples of
+        the type.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_benchmark:
+              summary: The run has no such benchmark
+              value:
+                error: "run 1.0.4 has no benchmark pkg/vec BenchmarkNope"
+    CompareBadRequest:
+      description: |
+        `base` or `head` is missing, the two runs are of different repositories
+        (message `Compare works within one repository`), or `metric` is a unit
+        neither run has.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_repositories:
+              summary: The runs are of two repositories
+              value:
+                error: "Compare works within one repository"
+            error_metric:
+              summary: The metric is not a unit of the runs
+              value:
+                error: "bad parameter metric: \"ns/op\" is not one of sec/op, B/op, allocs/op, B/s, entries/op, hit%, retained-B"
+    CompareNotFound:
+      description: A ref names no run, `repo` names no repository, or one of the runs has no results.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            error_run:
+              summary: The ref names no run
+              value:
+                error: "unknown run \"nope\""
+            error_no_results:
+              summary: The run has no results
+              value:
+                error: "run 0.21.0 has no results (status failed)"
+    InternalError:
+      description: The server failed; it logs the cause. The message is always `internal server error`.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CacheControl'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: internal server error
+  schemas:
+    Error:
+      type: object
+      description: The body of every 4xx and 5xx answer.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: What went wrong, in one line.
+    RunKind:
+      type: string
+      description: |
+        `release` for a commit a release tag points at, `nightly` for a scheduled
+        run on a branch, `commit` for any other run.
+      enum: [release, nightly, commit]
+    RunStatus:
+      type: string
+      description: |
+        `ok`: every benchmark finished. `partial`: some did not (`failure` says
+        why). `failed`: no usable results. `queued` and `running`: not finished.
+        Only `ok` and `partial` runs have results.
+      enum: [queued, running, ok, partial, failed]
+    RunRef:
+      type: object
+      description: Identity of a run, enough to name it in another call and to label it.
+      required: [id, ref, kind, version, label, commit, shortCommit, branch, date, status, repo]
+      properties:
+        id:
+          type: string
+          description: Store id of the run, the UTC start time and the short commit. Unique in the store; always accepted as `{ref}`.
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
+          examples: [20261205T205714Z-e394d3a]
+        ref:
+          type: string
+          description: |
+            What to pass as `{ref}` (with `repo` set to this object's `repo`): the
+            version of a release, otherwise the short commit, or the id when that
+            would name another run of the repository. Unique within the repository.
+          examples: [26.12.2.9, 79f3788]
+        kind:
+          $ref: '#/components/schemas/RunKind'
+        version:
+          type: [string, 'null']
+          description: Release version, the tag without `v` and a `-stable` or `-lts` suffix; null unless `kind` is `release`.
+          examples: [26.12.2.9]
+        label:
+          type: string
+          description: How the site names the run, the version of a release, otherwise `<branch> @ <short commit>` with `main` for a run that names no branch.
+          examples: [26.12.2.9, main @ 79f3788]
+        commit:
+          type: string
+          description: Full commit hash of the run.
+          examples: [e394d3ab395c9349a2d738b6d3d7fcd45acdf3be]
+        shortCommit:
+          type: string
+          description: First seven characters of `commit`.
+          examples: [e394d3a]
+        branch:
+          type: [string, 'null']
+          description: Branch the run was on, as the runner recorded it; null when it recorded none.
+          examples: [main]
+        date:
+          type: string
+          format: date-time
+          description: Release date (the tag's date) for a release, start of the run otherwise. Runs are ordered by it.
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        repo:
+          type: string
+          description: Slug of the run's repository; pass it as `repo` with `ref`.
+          examples: [lynxbase/lynxdb]
+    Delta:
+      type: object
+      description: |
+        Change of a head sample against a base sample, as benchstat computes it.
+        Whether a positive change is good depends on the unit (see "Changes and
+        significance").
+      required: [pct, significant]
+      properties:
+        pct:
+          type: [number, 'null']
+          description: '`(head median / base median - 1) * 100`, in percent; 0 when the medians are equal, null when only the base median is 0 (benchstat prints `?`).'
+          examples: [-3.6987988117277326]
+        significant:
+          type: boolean
+          description: True when the Mann-Whitney U test gives p < 0.05. False means the change is within noise (benchstat prints `~`).
+    Repository:
+      type: object
+      description: A repository with runs on the server.
+      required: [module, github, url, slug, runs, lastRunAt]
+      properties:
+        module:
+          type: string
+          description: Go module path of its newest run.
+          examples: [github.com/lynxbase/lynxdb]
+        github:
+          type: string
+          description: GitHub `owner/name`; empty when the runs name no GitHub repository.
+          examples: [lynxbase/lynxdb]
+        url:
+          type: string
+          description: The repository on GitHub; empty when `github` is.
+          examples: [https://github.com/lynxbase/lynxdb]
+        slug:
+          type: string
+          description: What the `repo` parameter takes and run objects carry in `repo`.
+          examples: [lynxbase/lynxdb]
+        runs:
+          type: integer
+          minimum: 1
+          description: Runs of the repository in the store, of every status.
+        lastRunAt:
+          type: string
+          format: date-time
+          description: Start of its newest run. Repositories are ordered by it, newest first.
+    SourceLink:
+      type: object
+      description: A place in a source file captured with the run, at the run's commit.
+      required: [path, file, line, endLine, url]
+      properties:
+        path:
+          type: string
+          description: Source path as the run stores it, what `getSourceFile` takes as `path`. Import path and file name for a module, with `@<version>` for a dependency, the path under `GOROOT/src` for the standard library.
+          examples: [github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter/pattern.go, runtime/proc.go]
+        file:
+          type: string
+          description: File name for display.
+          examples: [pattern.go]
+        line:
+          type: integer
+          description: Line, counted from 1.
+        endLine:
+          type: [integer, 'null']
+          description: Last line of a range, included; null for a single line.
+        url:
+          type: [string, 'null']
+          description: The line on GitHub at the exact commit (or tag, for a dependency or the Go standard library), or on pkg.go.dev for a module outside GitHub; null when unknown.
+    RunsResponse:
+      type: object
+      required: [repositories, shown, runs]
+      properties:
+        repositories:
+          type: array
+          description: Every repository on the server, most recently active first.
+          items:
+            $ref: '#/components/schemas/Repository'
+        shown:
+          type: array
+          description: Slugs of the repositories whose runs `runs` holds, those of the `repo` parameter, else the 20 most recently active.
+          items:
+            type: string
+        runs:
+          type: array
+          description: Every run of the repositories in `shown`, newest first by `date`.
+          items:
+            $ref: '#/components/schemas/RunSummary'
+    RunSummary:
+      description: A run with its summary against its previous run.
+      allOf:
+        - $ref: '#/components/schemas/RunRef'
+        - type: object
+          required: [benchmarks, benchmarksExpected, previous, geomeanPct, faster, slower, failure, hasLog]
+          properties:
+            benchmarks:
+              type: integer
+              minimum: 0
+              description: Benchmarks with results; 0 for a run without results.
+            benchmarksExpected:
+              type: integer
+              minimum: 0
+              description: Benchmarks the runner found; larger than `benchmarks` for a partial run.
+            previous:
+              description: The run this one is compared with (see "Previous run, history and commit ranges"); null when there is none.
+              oneOf:
+                - $ref: '#/components/schemas/RunRef'
+                - type: 'null'
+            geomeanPct:
+              type: [number, 'null']
+              description: Geomean change of `sec/op` against `previous`, in percent; null without results, without a previous run, or when no benchmark has a ratio.
+            faster:
+              type: [integer, 'null']
+              description: Benchmarks significantly faster in `sec/op` than in `previous`; null without results or without a previous run.
+            slower:
+              type: [integer, 'null']
+              description: Benchmarks significantly slower in `sec/op` than in `previous`; null like `faster`.
+            failure:
+              type: [string, 'null']
+              description: One line on why a run failed or is partial; null otherwise.
+            hasLog:
+              type: boolean
+              description: Whether the run has a runner log (`downloadRunLog`).
+    RunDetail:
+      type: object
+      required: [repo, run, previous, summary, packages, customUnits, historyRuns, log]
+      properties:
+        repo:
+          $ref: '#/components/schemas/Repository'
+        run:
+          $ref: '#/components/schemas/RunMeta'
+        previous:
+          description: The run this one is compared with; null when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        summary:
+          description: The run against `previous`; null without a previous run or without results.
+          oneOf:
+            - $ref: '#/components/schemas/RunComparison'
+            - type: 'null'
+        packages:
+          type: array
+          description: Packages with benchmarks in the order the runner ran them; empty without results.
+          items:
+            $ref: '#/components/schemas/PackageGroup'
+        customUnits:
+          type: array
+          description: Custom units of the run's benchmarks, sorted by name; every unit but `sec/op`, `B/op`, `allocs/op` and `B/s`.
+          items:
+            type: string
+          examples: [[entries/op, hit%, retained-B]]
+        historyRuns:
+          type: array
+          description: The runs the `history` of each benchmark row covers, oldest first, ending with this run (see "Previous run, history").
+          items:
+            $ref: '#/components/schemas/RunRef'
+        log:
+          type: array
+          description: The runner's log; empty when the run has none.
+          items:
+            $ref: '#/components/schemas/LogEntry'
+    RunMeta:
+      description: A run with what was run, where and how.
+      allOf:
+        - $ref: '#/components/schemas/RunRef'
+        - type: object
+          required: [tag, commitUrl, trigger, triggeredBy, runner, machine, go, gomaxprocs, flags, count, command, startedAt, finishedAt, durationSec, packages, benchmarks, benchmarksExpected, failure]
+          properties:
+            tag:
+              type: [string, 'null']
+              description: Release tag; null when the run has none.
+              examples: [v1.0.4]
+            commitUrl:
+              type: string
+              description: The commit on GitHub; empty when the repository has no GitHub name.
+            trigger:
+              type: [string, 'null']
+              description: What started the run, as the runner recorded it (`tag push`, `schedule`, `manual`); null when unknown.
+            triggeredBy:
+              type: [string, 'null']
+              description: Who or what triggered it (a workflow name); null when unknown.
+            runner:
+              $ref: '#/components/schemas/Runner'
+            machine:
+              $ref: '#/components/schemas/RunMachine'
+            go:
+              $ref: '#/components/schemas/GoToolchain'
+            gomaxprocs:
+              type: integer
+              description: GOMAXPROCS of the run.
+            flags:
+              type: string
+              description: The go test flags that shape the numbers.
+              examples: [-benchtime 20ms -count 5 -benchmem]
+            count:
+              type: integer
+              description: Samples per benchmark (`go test -count`).
+            command:
+              type: string
+              description: The go test command of the whole run.
+              examples: [go test -run '^$' -bench . -benchmem -count 5 -benchtime 20ms ./...]
+            startedAt:
+              type: string
+              format: date-time
+              description: Start of the run.
+            finishedAt:
+              type: [string, 'null']
+              format: date-time
+              description: End of the run; null while it runs or when unknown.
+            durationSec:
+              type: [number, 'null']
+              description: '`finishedAt - startedAt` in seconds; null with `finishedAt`.'
+            packages:
+              type: integer
+              minimum: 0
+              description: Packages with benchmark results; 0 without results.
+            benchmarks:
+              type: integer
+              minimum: 0
+              description: Benchmarks with results; 0 without results.
+            benchmarksExpected:
+              type: integer
+              minimum: 0
+              description: Benchmarks the runner found.
+            failure:
+              type: [string, 'null']
+              description: One line on why a run failed or is partial; null otherwise.
+    Runner:
+      type: object
+      description: The machine that ran the benchmarks, as its operator named it.
+      required: [name, note]
+      properties:
+        name:
+          type: string
+          description: Runner name (`--runner-name`, default the host name).
+        note:
+          type: [string, 'null']
+          description: Operator's note (`--runner-note`), such as `dedicated, turbo off`; null without one.
+    RunMachine:
+      type: object
+      description: Hardware the run measured on.
+      required: [type, cpu, cores, memoryBytes]
+      properties:
+        type:
+          type: [string, 'null']
+          description: Machine type (`--machine-type`), such as a cloud instance type; null when not given.
+          examples: [c7a.4xlarge]
+        cpu:
+          type: string
+          description: CPU model.
+          examples: [Apple M4 Pro]
+        cores:
+          type: integer
+          description: Logical CPUs.
+        memoryBytes:
+          type: [integer, 'null']
+          description: Memory in bytes; null when unknown.
+    GoToolchain:
+      type: object
+      description: The Go toolchain and target of the run.
+      required: [version, goos, goarch]
+      properties:
+        version:
+          type: string
+          examples: [go1.27.4]
+        goos:
+          type: string
+          examples: [linux, darwin]
+        goarch:
+          type: string
+          examples: [amd64, arm64]
+    RunComparison:
+      type: object
+      description: Summary of a run against its previous run.
+      required: [base, alpha, geomean, faster, slower, unchanged]
+      properties:
+        base:
+          $ref: '#/components/schemas/RunRef'
+        alpha:
+          type: number
+          description: Significance level of the comparison, 0.05.
+        geomean:
+          $ref: '#/components/schemas/GeomeanChanges'
+        faster:
+          type: integer
+          description: Benchmarks significantly faster in `sec/op`.
+        slower:
+          type: integer
+          description: Benchmarks significantly slower in `sec/op`.
+        unchanged:
+          type: integer
+          description: Benchmarks both runs have whose `sec/op` did not change significantly.
+    GeomeanChanges:
+      type: object
+      description: Geomean change per standard unit, in percent; a unit is null when the runs lack it or no benchmark has a ratio in it.
+      required: [secPerOp, bytesPerOp, allocsPerOp]
+      properties:
+        secPerOp:
+          type: [number, 'null']
+          description: '`sec/op`, in percent; negative is faster.'
+        bytesPerOp:
+          type: [number, 'null']
+          description: '`B/op`, in percent; negative is less memory.'
+        allocsPerOp:
+          type: [number, 'null']
+          description: '`allocs/op`, in percent; negative is fewer allocations.'
+    PackageGroup:
+      type: object
+      description: The benchmarks of one package in a run.
+      required: [pkg, files, geomeanPct, faster, slower, benchmarks]
+      properties:
+        pkg:
+          type: string
+          description: Import path below the module root, `.` for the root package. What `pkg` parameters take.
+          examples: [pkg/colstore/tokenfilter]
+        files:
+          type: array
+          description: Test files that declare its benchmarks.
+          items:
+            type: string
+          examples: [[phrase_test.go]]
+        geomeanPct:
+          type: [number, 'null']
+          description: Geomean `sec/op` change of the package against the previous run, in percent; null without one.
+        faster:
+          type: integer
+          description: Its benchmarks significantly faster in `sec/op`; 0 without a previous run.
+        slower:
+          type: integer
+          description: Its benchmarks significantly slower in `sec/op`; 0 without a previous run.
+        benchmarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BenchmarkRow'
+    BenchmarkRow:
+      type: object
+      description: One benchmark of a run's table, medians of its samples.
+      required: [name, procs, n, secPerOp, ciPct, bytesPerSec, bytesPerOp, allocsPerOp, custom, delta, history, src, test, profiles]
+      properties:
+        name:
+          type: string
+          description: Benchmark name without the `-<procs>` suffix; what `name` parameters take.
+          examples: [BenchmarkPhrase/phrase]
+        procs:
+          type: integer
+          description: GOMAXPROCS of the benchmark, from the suffix go test prints; 1 when absent.
+        n:
+          type: integer
+          description: Median b.N, the iterations of one sample.
+        secPerOp:
+          type: number
+          description: Median seconds per operation.
+          examples: [0.0002795985]
+        ciPct:
+          type: [number, 'null']
+          description: Half-width of the 95% interval of `secPerOp`, in percent of it; null with fewer than 6 samples.
+        bytesPerSec:
+          type: [number, 'null']
+          description: Median bytes per second (`B/s`, from `b.SetBytes`); null when the benchmark does not report it.
+        bytesPerOp:
+          type: [number, 'null']
+          description: Median bytes allocated per operation (`B/op`); null without `-benchmem` or `b.ReportAllocs`.
+        allocsPerOp:
+          type: [number, 'null']
+          description: Median allocations per operation (`allocs/op`); null like `bytesPerOp`.
+        custom:
+          type: array
+          description: Medians of the benchmark's custom units, sorted by unit.
+          items:
+            $ref: '#/components/schemas/CustomValue'
+        delta:
+          description: '`sec/op` against the previous run; null when there is no previous run or it lacks the benchmark.'
+          oneOf:
+            - $ref: '#/components/schemas/Delta'
+            - type: 'null'
+        history:
+          type: array
+          description: Median `sec/op` in each run of `RunDetail.historyRuns`, same order; null where a run lacks the benchmark.
+          items:
+            type: [number, 'null']
+        src:
+          description: The function under test, the first of `BenchmarkDetail.measures`; null without a CPU profile.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        test:
+          description: The Benchmark function's declaration; null when not found.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        profiles:
+          type: array
+          description: Profile sample types the benchmark has, for `getProfile`.
+          items:
+            $ref: '#/components/schemas/ProfileType'
+    CustomValue:
+      type: object
+      description: The median of one custom unit.
+      required: [unit, value]
+      properties:
+        unit:
+          type: string
+          description: Unit as the benchmark reported it with `b.ReportMetric`.
+          examples: [rows/s]
+        value:
+          type: number
+          description: Median value in that unit.
+    LogEntry:
+      type: object
+      description: One event of the runner's log.
+      required: [time, source, message]
+      properties:
+        time:
+          type: string
+          format: date-time
+        source:
+          type: string
+          description: What wrote it (`git`, `runner`, `go`); empty for text the log has before its first event.
+          examples: [runner]
+        message:
+          type: string
+          description: The message; lines of the log that do not start an event are appended with newlines.
+    BenchmarkDetail:
+      type: object
+      description: One benchmark of a run.
+      required: [repo, run, previous, pkg, name, procs, parent, sub, test, measures, caseLine, loop, inputBytes, command, stats, samples, vsPrevious, vsOldest, siblings, historyRuns, history, steps, distributions, output, source, profiles, githubSearchUrl]
+      properties:
+        repo:
+          $ref: '#/components/schemas/Repository'
+        run:
+          $ref: '#/components/schemas/RunRef'
+        previous:
+          description: The run's previous run; null when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        pkg:
+          type: string
+          description: Package, as the `pkg` parameter.
+        name:
+          type: string
+          description: Name, as the `name` parameter.
+        procs:
+          type: integer
+          description: GOMAXPROCS of the benchmark.
+        parent:
+          type: string
+          description: Top-level Benchmark function.
+          examples: [BenchmarkPhrase]
+        sub:
+          type: [string, 'null']
+          description: Sub-benchmark path after the parent; null for a benchmark without sub-benchmarks.
+          examples: [phrase]
+        test:
+          description: The Benchmark function's declaration; null when not found.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        measures:
+          type: array
+          description: |
+            Functions under test, outermost first: the call chain below the
+            benchmark's timed loop in its CPU profile, followed through the
+            heaviest callee while it stays in the benchmarked module. Empty
+            without a CPU profile.
+          items:
+            $ref: '#/components/schemas/FunctionLink'
+        caseLine:
+          description: The line of the test table that declares this sub-benchmark; null when none is found.
+          oneOf:
+            - $ref: '#/components/schemas/CaseLine'
+            - type: 'null'
+        loop:
+          type: array
+          description: How the benchmark is written, as found in its source.
+          items:
+            type: string
+          examples: [[b.SetBytes, for b.Loop(), b.ReportMetric(values)]]
+        inputBytes:
+          type: [number, 'null']
+          description: Bytes per operation set with `b.SetBytes` (median `B/s` times median `sec/op`, rounded); null without it.
+        command:
+          type: string
+          description: The go test command that reproduces this benchmark with a CPU profile, run from the module root.
+          examples: ["go test -run '^$' -bench '^BenchmarkPhrase$/^phrase$' -benchmem -count 10 -benchtime 100ms -cpuprofile cpu.pprof ./pkg/colstore/tokenfilter"]
+        stats:
+          type: array
+          description: One entry per unit the benchmark has, `sec/op` first, then `B/op`, `allocs/op`, `B/s` and custom units by name.
+          items:
+            $ref: '#/components/schemas/MetricStat'
+        samples:
+          type: integer
+          description: Samples of the benchmark in this run.
+        vsPrevious:
+          description: '`sec/op` against the previous run; null when there is none or it lacks the benchmark.'
+          oneOf:
+            - $ref: '#/components/schemas/VsPrevious'
+            - type: 'null'
+        vsOldest:
+          description: '`sec/op` against the oldest run of `history` that has the benchmark; null when only this run has it.'
+          oneOf:
+            - $ref: '#/components/schemas/VsOldest'
+            - type: 'null'
+        siblings:
+          type: array
+          description: Sub-benchmarks of the same parent in this run, this one included; empty for a benchmark without sub-benchmarks.
+          items:
+            $ref: '#/components/schemas/SiblingRow'
+        historyRuns:
+          type: array
+          description: Runs that `SiblingRow.history` covers, the same as the runs of `history`.
+          items:
+            $ref: '#/components/schemas/RunRef'
+        history:
+          type: array
+          description: The benchmark in each run of the run's history, oldest first, ending with this run.
+          items:
+            $ref: '#/components/schemas/BenchmarkHistoryPoint'
+        steps:
+          type: array
+          description: Significant `sec/op` changes between neighbouring points of `history` that have the benchmark, oldest first.
+          items:
+            $ref: '#/components/schemas/HistoryStep'
+        distributions:
+          type: array
+          description: Samples of this run and of the previous run, per unit, in the order of `stats`.
+          items:
+            $ref: '#/components/schemas/Distribution'
+        output:
+          type: string
+          description: Output of the go test call that produced this benchmark, without the lines that only name a benchmark.
+        source:
+          description: Code of the Benchmark function; null when the test file was not captured.
+          oneOf:
+            - $ref: '#/components/schemas/SourceSnippet'
+            - type: 'null'
+        profiles:
+          type: array
+          description: Profile sample types the benchmark has.
+          items:
+            $ref: '#/components/schemas/ProfileType'
+        githubSearchUrl:
+          type: string
+          description: A GitHub code search for the parent function in the repository; empty without a GitHub name.
+    CaseLine:
+      type: object
+      description: The line of a test table that declares a sub-benchmark.
+      required: [text, link]
+      properties:
+        text:
+          type: string
+          description: The line, trimmed.
+        link:
+          $ref: '#/components/schemas/SourceLink'
+    VsPrevious:
+      type: object
+      description: The benchmark's `sec/op` against the previous run.
+      required: [run, delta, p, n]
+      properties:
+        run:
+          $ref: '#/components/schemas/RunRef'
+        delta:
+          $ref: '#/components/schemas/Delta'
+        p:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: p-value of the Mann-Whitney U test; 1 when every value of both samples is equal.
+        n:
+          type: integer
+          description: The smaller sample size of the two.
+    VsOldest:
+      type: object
+      description: The benchmark's `sec/op` against the oldest run of its history that has it.
+      required: [run, delta]
+      properties:
+        run:
+          $ref: '#/components/schemas/RunRef'
+        delta:
+          $ref: '#/components/schemas/Delta'
+    Distribution:
+      type: object
+      description: The samples of one unit.
+      required: [unit, base, head]
+      properties:
+        unit:
+          type: string
+          description: Unit of the values.
+        base:
+          type: [array, 'null']
+          description: Values in the previous run, in sample order; null when there is none or it lacks the benchmark.
+          items:
+            type: number
+        head:
+          type: array
+          description: Values in this run, in sample order.
+          items:
+            type: number
+    FunctionLink:
+      type: object
+      description: A function and where it is declared.
+      required: [name, short, link]
+      properties:
+        name:
+          type: string
+          description: Full symbol.
+          examples: [github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.(*phrase).appendMatches]
+        short:
+          type: string
+          description: The symbol qualified by the last element of its package path.
+          examples: [tokenfilter.(*phrase).appendMatches]
+        link:
+          description: Where the function starts; null when the profile names no file.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+    MetricStat:
+      type: object
+      description: The median of one unit with its 95% interval, in the unit's base units.
+      required: [unit, median, lo, hi, ciPct]
+      properties:
+        unit:
+          type: string
+          description: '`sec/op`, `B/op`, `allocs/op`, `B/s` or a custom unit.'
+        median:
+          type: number
+        lo:
+          type: number
+          description: Lower bound of the interval; equal to `median` with fewer than 6 samples.
+        hi:
+          type: number
+          description: Upper bound of the interval; equal to `median` with fewer than 6 samples.
+        ciPct:
+          type: [number, 'null']
+          description: The larger distance from the median to a bound, in percent of the median; null without an interval or when a bound has another sign than the median.
+    SiblingRow:
+      type: object
+      description: A sub-benchmark of the same parent, with medians in this run.
+      required: [name, sub, n, secPerOp, ciPct, bytesPerSec, bytesPerOp, allocsPerOp, custom, delta, p, history]
+      properties:
+        name:
+          type: string
+          description: Full benchmark name.
+        sub:
+          type: string
+          description: Sub-benchmark path after the parent.
+        n:
+          type: integer
+          description: Median b.N.
+        secPerOp:
+          type: number
+          description: Median seconds per operation.
+        ciPct:
+          type: [number, 'null']
+          description: Half-width of the interval of `secPerOp` in percent; null with fewer than 6 samples.
+        bytesPerSec:
+          type: [number, 'null']
+        bytesPerOp:
+          type: [number, 'null']
+        allocsPerOp:
+          type: [number, 'null']
+        custom:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomValue'
+        delta:
+          description: '`sec/op` against the previous run; null when there is none or it lacks the benchmark.'
+          oneOf:
+            - $ref: '#/components/schemas/Delta'
+            - type: 'null'
+        p:
+          type: [number, 'null']
+          description: p-value of that comparison; null with `delta`.
+        history:
+          type: array
+          description: Median `sec/op` in each run of `BenchmarkDetail.historyRuns`; null where a run lacks it.
+          items:
+            type: [number, 'null']
+    BenchmarkHistoryPoint:
+      type: object
+      description: A benchmark in one run of a history.
+      required: [run, metrics]
+      properties:
+        run:
+          $ref: '#/components/schemas/RunRef'
+        metrics:
+          type: object
+          description: Median and interval per unit, keyed by unit (`sec/op`); empty when the run lacks the benchmark, and a unit is absent where the run lacks it.
+          additionalProperties:
+            $ref: '#/components/schemas/Interval'
+    Interval:
+      type: object
+      description: A median with its 95% interval, in base units; `lo` and `hi` equal the median with fewer than 6 samples.
+      required: [median, lo, hi]
+      properties:
+        median:
+          type: number
+        lo:
+          type: number
+        hi:
+          type: number
+    HistoryStep:
+      type: object
+      description: A significant change of `sec/op` between two neighbouring points of a history that have the benchmark.
+      required: [ref, pct, commits, rangeSize]
+      properties:
+        ref:
+          type: string
+          description: Ref of the run where the new level starts.
+        pct:
+          type: number
+          description: Change of the median from the point before, in percent.
+        commits:
+          type: array
+          description: Commits of the range between the two points that changed files of the benchmarked module that the head's CPU profile runs; all commits of the range when none did or when that is unknown. Empty when the range is unknown.
+          items:
+            $ref: '#/components/schemas/CommitInfo'
+        rangeSize:
+          type: integer
+          description: Commits in the range in all.
+    SourceSnippet:
+      type: object
+      description: Lines of a source file.
+      required: [link, startLine, lines]
+      properties:
+        link:
+          $ref: '#/components/schemas/SourceLink'
+        startLine:
+          type: integer
+          description: Number of the first line of `lines`.
+        lines:
+          type: array
+          description: The lines, without line ends.
+          items:
+            type: string
+    SourceResponse:
+      type: object
+      description: A range of lines of a source file.
+      required: [link, startLine, lines, totalLines]
+      properties:
+        link:
+          $ref: '#/components/schemas/SourceLink'
+        startLine:
+          type: integer
+          description: Number of the first line of `lines`.
+        lines:
+          type: array
+          description: The lines, without line ends; empty when the range starts after the end of the file.
+          items:
+            type: string
+        totalLines:
+          type: integer
+          description: Lines in the whole file.
+    ProfileType:
+      type: string
+      description: |
+        Sample type of a profile view. `cpu`: CPU time in nanoseconds, from the
+        CPU profile. `alloc_space`: bytes allocated, `alloc_objects`: objects
+        allocated, `inuse_space`: bytes live when the profile was written, all
+        from the heap profile. `mutex`: nanoseconds goroutines waited on
+        contended locks, from the mutex profile.
+      enum: [cpu, alloc_space, alloc_objects, inuse_space, mutex]
+    ProfileFileKind:
+      type: string
+      description: 'Profile file of a benchmark: `cpu`, `mem` (heap) or `mutex`.'
+      enum: [cpu, mem, mutex]
+    ProfileResponse:
+      type: object
+      description: A profile view, or with a base a diff of two profiles.
+      required: [run, base, pkg, name, type, unit, total, baseTotal, iterations, baseIterations, baseScale, durationNs, sampleHz, runs, file, downloadUrl, functions, root]
+      properties:
+        run:
+          $ref: '#/components/schemas/RunRef'
+        base:
+          description: The run of the `base` parameter; null without it, and then every `base*` field is null.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        pkg:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/ProfileType'
+        unit:
+          type: string
+          description: Unit of every value of the view.
+          enum: [nanoseconds, bytes, count]
+        total:
+          type: integer
+          description: Sum of all samples, in `unit`; for `cpu` the CPU time of every repetition of the benchmark.
+        baseTotal:
+          type: [integer, 'null']
+          description: The base's total, multiplied by `baseScale`; null without a base.
+        iterations:
+          type: [integer, 'null']
+          description: Iterations the head's profile covers, the sum of b.N over the benchmark's samples; 0 when the results do not say; null without a base.
+        baseIterations:
+          type: [integer, 'null']
+          description: The same for the base profile; null without a base.
+        baseScale:
+          type: [number, 'null']
+          description: Factor every base value was multiplied by, `iterations / baseIterations`; 1 when either count is 0 and for `inuse_space`; null without a base.
+        durationNs:
+          type: [integer, 'null']
+          description: Wall time the head's profile covers, in nanoseconds; null when the file does not say.
+        sampleHz:
+          type: [integer, 'null']
+          description: Sampling rate of a `cpu` profile in Hz; null for other types.
+        runs:
+          type: integer
+          description: '`count` of the run: the repetitions the profile covers.'
+        file:
+          type: string
+          description: File name to save the profile as.
+          examples: [cpu.pprof]
+        downloadUrl:
+          type: string
+          description: Path of the `downloadProfile` call for the head's profile file, from the server root.
+          examples: [/api/v1/runs/26.12.2.9/pprof?name=BenchmarkPhrase%2Fphrase&pkg=pkg%2Fcolstore%2Ftokenfilter&repo=lynxbase%2Flynxdb&type=cpu]
+        functions:
+          type: array
+          description: Every function of the view, sorted by `flat` largest first (by the larger of `flat` and `baseFlat` in a diff). `FlameNode.f` indexes this array.
+          items:
+            $ref: '#/components/schemas/ProfileFunction'
+        root:
+          $ref: '#/components/schemas/FlameNode'
+    ProfileFunction:
+      type: object
+      description: One function of a profile with its values in the profile's unit.
+      required: [name, short, pkg, link, origin, flat, cum, baseFlat, baseCum]
+      properties:
+        name:
+          type: string
+          description: Full symbol; what `getProfileSource` takes as `func`.
+          examples: [github.com/lynxbase/lynxdb/pkg/colstore/tokenfilter.(*phrase).span]
+        short:
+          type: string
+          description: The symbol qualified by the last element of its package path.
+          examples: [tokenfilter.(*phrase).span]
+        pkg:
+          type: string
+          description: Package for display, the last element of the import path for the benchmarked module and dependencies, the full import path for the standard library.
+          examples: [tokenfilter, internal/bytealg, runtime]
+        link:
+          description: Where the function starts; null when the profile names no file.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        origin:
+          type: string
+          description: '`repo` for the benchmarked module, `std` for the standard library (and symbols without a package), `dep` for another module.'
+          enum: [repo, std, dep]
+        flat:
+          type: integer
+          description: Samples where the function is the leaf, in `unit`.
+        cum:
+          type: integer
+          description: Samples that hold the function anywhere in the stack, counted once under recursion, in `unit`.
+        baseFlat:
+          type: [integer, 'null']
+          description: '`flat` in the base profile, scaled by `baseScale`; null without a base.'
+        baseCum:
+          type: [integer, 'null']
+          description: '`cum` in the base profile, scaled by `baseScale`; null without a base.'
+    FlameNode:
+      type: object
+      description: |
+        A function under one chain of callers in the call tree, callers above
+        callees. The root has `f` -1 and holds the whole profile.
+      required: [f, v, s]
+      properties:
+        f:
+          type: integer
+          minimum: -1
+          description: Index into `ProfileResponse.functions`; -1 for the root.
+        v:
+          type: integer
+          description: Value of the node with its children, in `unit`.
+        s:
+          type: integer
+          description: Value of the node alone (samples where it is the leaf), in `unit`.
+        bv:
+          type: integer
+          description: '`v` in the base profile, scaled; present in a diff when not 0.'
+        bs:
+          type: integer
+          description: '`s` in the base profile, scaled; present in a diff when not 0.'
+        c:
+          type: array
+          description: Children, by the larger of `v` and `bv`, largest first; absent for a leaf.
+          items:
+            $ref: '#/components/schemas/FlameNode'
+    ProfileSourceResponse:
+      type: object
+      required: [function, link, lines]
+      properties:
+        function:
+          $ref: '#/components/schemas/ProfileFunction'
+        link:
+          $ref: '#/components/schemas/SourceLink'
+        lines:
+          type: array
+          description: The function's lines in order.
+          items:
+            $ref: '#/components/schemas/ProfileSourceLine'
+    ProfileSourceLine:
+      type: object
+      description: One source line with the samples spent on it, in the profile's unit.
+      required: [n, flat, cum, text]
+      properties:
+        n:
+          type: integer
+          description: Line number.
+        flat:
+          type: integer
+          description: Samples whose leaf is this line.
+        cum:
+          type: integer
+          description: Samples that pass through this line, counted once per sample.
+        text:
+          type: string
+          description: The line, without its line end.
+    CompareResponse:
+      type: object
+      required: [repo, base, head, metric, metrics, higherIsBetter, alpha, summary, packages, geomean, onlyBase, onlyHead, range, rangeUrl, commits]
+      properties:
+        repo:
+          $ref: '#/components/schemas/Repository'
+        base:
+          $ref: '#/components/schemas/RunRef'
+        head:
+          $ref: '#/components/schemas/RunRef'
+        metric:
+          type: string
+          description: The unit compared, the `metric` parameter.
+          examples: [sec/op]
+        metrics:
+          type: array
+          description: Units either run has, `sec/op`, `B/op`, `allocs/op`, `B/s` first, then custom units by name.
+          items:
+            type: string
+        higherIsBetter:
+          type: boolean
+          description: True when `metric` is a rate (the part after its last `/` is a unit of time, as in `B/s`), so that a positive `pct` is an improvement.
+        alpha:
+          type: number
+          description: Significance level, 0.05.
+        summary:
+          $ref: '#/components/schemas/CompareSummary'
+        packages:
+          type: array
+          description: Packages with benchmarks both runs have in `metric`, in the head's order.
+          items:
+            $ref: '#/components/schemas/ComparePackage'
+        geomean:
+          description: Geometric means of the medians of both sides over the benchmarks both have; null when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/CompareGeomean'
+            - type: 'null'
+        onlyBase:
+          type: array
+          description: Benchmarks only the base has in `metric`, as `<pkg> <name>`.
+          items:
+            type: string
+        onlyHead:
+          type: array
+          description: Benchmarks only the head has in `metric`, as `<pkg> <name>`.
+          items:
+            type: string
+          examples: [[pkg/vec BenchmarkHashSet128Add]]
+        range:
+          type: string
+          description: The short commits, `<base>..<head>`.
+          examples: [ee28805..e394d3a]
+        rangeUrl:
+          type: string
+          description: The GitHub compare page of the two commits; empty without a GitHub name.
+        commits:
+          type: [array, 'null']
+          description: Commits in `base..head`, newest first; null when the head does not descend from the base in the stored history. Empty for runs of one commit.
+          items:
+            $ref: '#/components/schemas/CommitInfo'
+    CompareSummary:
+      type: object
+      description: Counts over the benchmarks both runs have in `metric`.
+      required: [benchmarks, geomeanPct, faster, slower, unchanged]
+      properties:
+        benchmarks:
+          type: integer
+          description: Benchmarks compared.
+        geomeanPct:
+          type: [number, 'null']
+          description: Geomean change in percent; null when no benchmark has a ratio.
+        faster:
+          type: integer
+          description: Benchmarks significantly better in `metric` (lower for a cost, higher for a rate).
+        slower:
+          type: integer
+          description: Benchmarks significantly worse in `metric`.
+        unchanged:
+          type: integer
+          description: The rest.
+    CompareGeomean:
+      type: object
+      required: [base, head, pct]
+      properties:
+        base:
+          type: number
+          description: Geometric mean of the base medians, in the metric's base unit.
+        head:
+          type: number
+          description: Geometric mean of the head medians.
+        pct:
+          type: number
+          description: Geomean of the ratios as a change, in percent.
+    ComparePackage:
+      type: object
+      required: [pkg, geomeanPct, changed, unchanged, rows]
+      properties:
+        pkg:
+          type: string
+          description: Package, as the `pkg` parameter.
+        geomeanPct:
+          type: [number, 'null']
+          description: Geomean change of the package in percent; null when no row has a ratio.
+        changed:
+          type: integer
+          description: Rows with a significant change in either direction.
+        unchanged:
+          type: integer
+          description: Rows without one.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompareRow'
+    CompareRow:
+      type: object
+      description: One benchmark in both runs.
+      required: [name, procs, base, head, delta, p, test, profiles]
+      properties:
+        name:
+          type: string
+          description: Benchmark name, as the `name` parameter.
+        procs:
+          type: integer
+          description: GOMAXPROCS of the head.
+        base:
+          $ref: '#/components/schemas/SampleStat'
+        head:
+          $ref: '#/components/schemas/SampleStat'
+        delta:
+          $ref: '#/components/schemas/Delta'
+        p:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: p-value of the Mann-Whitney U test.
+        test:
+          description: The Benchmark function's declaration at the head; null when not found.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        profiles:
+          type: array
+          description: Profile sample types the head has.
+          items:
+            $ref: '#/components/schemas/ProfileType'
+    SampleStat:
+      type: object
+      description: One side of a comparison row, in the metric's base unit.
+      required: [median, ciPct, values]
+      properties:
+        median:
+          type: number
+        ciPct:
+          type: [number, 'null']
+          description: Half-width of the 95% interval in percent of the median; null with fewer than 6 samples.
+        values:
+          type: array
+          description: The samples, in sample order.
+          items:
+            type: number
+    CommitType:
+      type: string
+      description: |
+        Type of a commit from its subject, as a changelog sorts it: `breaking`
+        (`type!:`), `feat`, `perf`, `fix`, or `other`.
+      enum: [breaking, feat, perf, fix, other]
+    CommitInfo:
+      type: object
+      description: A commit of the repository.
+      required: [sha, short, subject, type, label, date, url]
+      properties:
+        sha:
+          type: string
+          description: Full hash.
+        short:
+          type: string
+          description: First seven characters of the hash.
+        subject:
+          type: string
+          description: Subject as a changelog shows it, the conventional commit prefix dropped and the first letter upper case.
+          examples: [Address result string offsets past 4 GiB (#258)]
+        type:
+          $ref: '#/components/schemas/CommitType'
+        label:
+          type: [string, 'null']
+          description: 'Label of the type: `Backward incompatible`, `New feature`, `Performance`, `Bug fix`; null for `other`.'
+          enum: [Backward incompatible, New feature, Performance, Bug fix, null]
+        date:
+          type: string
+          format: date-time
+          description: Commit date.
+        url:
+          type: string
+          description: The commit on GitHub; empty without a GitHub name.
+    SearchScope:
+      type: string
+      description: Groups of hits to return.
+      enum: [all, benchmarks, functions, commits, systems]
+      default: all
+    SearchFilterKey:
+      description: The key of a filter of a search query; the `q` parameter describes each.
+      oneOf:
+        - const: repo
+          description: '`repo:<text>`: repositories whose slug contains the text, ignoring case.'
+        - const: pkg
+          description: '`pkg:<word>`: benchmarks and functions whose package path matches the word.'
+        - const: func
+          description: '`func:<word>`: functions that match the word, and benchmarks whose CPU profile holds one.'
+        - const: is
+          description: '`is:slower` or `is:faster`: benchmarks significantly slower or faster in `sec/op` than in the previous run.'
+        - const: in
+          description: '`in:<ref>`: the run to search.'
+        - const: suite
+          description: '`suite:<key>`: suite queries; the server returns no hits.'
+        - const: re
+          description: '`re:<expr>` or `re:"<expr>"`: a Go regular expression the displayed name must match.'
+    SearchResponse:
+      type: object
+      required: [query, parsed, repositories, runs, counts, benchmarks, functions, commits]
+      properties:
+        query:
+          type: string
+          description: The `q` parameter as given.
+        parsed:
+          $ref: '#/components/schemas/ParsedQuery'
+        repositories:
+          type: array
+          description: Slugs of the repositories in scope.
+          items:
+            type: string
+        runs:
+          type: array
+          description: The runs searched for benchmarks and functions, one per repository in scope, in the order of `repositories`.
+          items:
+            $ref: '#/components/schemas/RunRef'
+        counts:
+          $ref: '#/components/schemas/SearchCounts'
+        benchmarks:
+          type: array
+          description: Benchmark hits, best first, at most `limit`; empty when the scope leaves them out.
+          items:
+            $ref: '#/components/schemas/BenchmarkHit'
+        functions:
+          type: array
+          description: Function hits, best first, at most `limit`; empty when the scope leaves them out.
+          items:
+            $ref: '#/components/schemas/FunctionHit'
+        commits:
+          type: array
+          description: Commit hits, best first, at most `limit`; empty when the scope leaves them out.
+          items:
+            $ref: '#/components/schemas/CommitHit'
+    ParsedQuery:
+      type: object
+      description: The query split as the server read it.
+      required: [terms, filters, error]
+      properties:
+        terms:
+          type: array
+          description: The words, as typed, in query order.
+          items:
+            type: string
+        filters:
+          type: array
+          description: The filters in query order.
+          items:
+            $ref: '#/components/schemas/QueryFilter'
+        error:
+          type: [string, 'null']
+          description: The first filter that cannot be applied and why; null when there is none. A query with an error has no hits.
+          examples: ['is:worse: want is:slower or is:faster']
+    QueryFilter:
+      type: object
+      required: [key, value]
+      properties:
+        key:
+          $ref: '#/components/schemas/SearchFilterKey'
+        value:
+          type: string
+          description: The value; for `re:"..."` without the quotes.
+    SearchCounts:
+      type: object
+      description: Hits of every group in all, whatever `scope` and `limit` are.
+      required: [benchmarks, functions, commits]
+      properties:
+        benchmarks:
+          type: integer
+        functions:
+          type: integer
+        commits:
+          type: integer
+    MatchRange:
+      type: array
+      description: A matched part of a displayed string, `[start, end)` in UTF-16 code units.
+      prefixItems:
+        - type: integer
+          description: Start, included.
+        - type: integer
+          description: End, excluded.
+      minItems: 2
+      maxItems: 2
+      examples: [[9, 15]]
+    BenchmarkHit:
+      type: object
+      description: A benchmark that matches.
+      required: [pkg, name, secPerOp, delta, matches, run]
+      properties:
+        pkg:
+          type: string
+        name:
+          type: string
+        secPerOp:
+          type: number
+          description: Median seconds per operation in `run`.
+        delta:
+          description: '`sec/op` against the previous run of `run`; null when there is none or it lacks the benchmark.'
+          oneOf:
+            - $ref: '#/components/schemas/Delta'
+            - type: 'null'
+        matches:
+          type: array
+          description: Matched ranges of `name`; empty when it matched through another field only.
+          items:
+            $ref: '#/components/schemas/MatchRange'
+        run:
+          $ref: '#/components/schemas/RunRef'
+    FunctionHit:
+      type: object
+      description: A function of the run's profiles or captured source that matches.
+      required: [name, short, link, benchmarks, maxCumPct, top, matches, run]
+      properties:
+        name:
+          type: string
+          description: Full symbol.
+        short:
+          type: string
+          description: The symbol qualified by the last element of its package path.
+        link:
+          description: Where it is declared; null when unknown.
+          oneOf:
+            - $ref: '#/components/schemas/SourceLink'
+            - type: 'null'
+        benchmarks:
+          type: integer
+          description: Benchmarks whose CPU profile holds the function; 0 for a function only declared in captured source.
+        maxCumPct:
+          type: [number, 'null']
+          description: The largest share of a benchmark's CPU time spent in the function and its callees, in percent; null with no samples.
+        top:
+          description: The benchmark where that share is largest; null with no samples.
+          oneOf:
+            - $ref: '#/components/schemas/BenchmarkName'
+            - type: 'null'
+        matches:
+          type: array
+          description: Matched ranges of `short`.
+          items:
+            $ref: '#/components/schemas/MatchRange'
+        run:
+          $ref: '#/components/schemas/RunRef'
+    BenchmarkName:
+      type: object
+      description: A benchmark, as the `pkg` and `name` parameters name it.
+      required: [pkg, name]
+      properties:
+        pkg:
+          type: string
+        name:
+          type: string
+    CommitHit:
+      type: object
+      description: A commit that matches.
+      required: [commit, release, before, matches, repo]
+      properties:
+        commit:
+          $ref: '#/components/schemas/CommitInfo'
+        release:
+          description: The release the commit first shipped in; null when it is in no release of the store yet.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        before:
+          description: The release before `release` (or, for an unreleased commit, the parent release of the run searched), to compare with; null when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/RunRef'
+            - type: 'null'
+        matches:
+          type: array
+          description: Matched ranges of `commit.subject`.
+          items:
+            $ref: '#/components/schemas/MatchRange'
+        repo:
+          type: string
+          description: Slug of the commit's repository.
+    UploadResponse:
+      type: object
+      description: The run an upload stored.
+      required: [run, benchmarks]
+      properties:
+        run:
+          $ref: '#/components/schemas/RunRef'
+        benchmarks:
+          type: integer
+          description: Benchmarks with results in the run.

@@ -1,5 +1,6 @@
 // Package api serves the JSON API under /api/v1 and the embedded web app.
-// docs/architecture.md lists the endpoints; types.go holds the Go side of
+// openapi.yaml at the repository root describes the endpoints and
+// openapi_test.go holds the server to it; types.go holds the Go side of
 // web/src/lib/api/types.ts.
 package api
 
@@ -47,6 +48,9 @@ type Server struct {
 	// whose responses may have another shape.
 	etagSalt string
 	mux      *http.ServeMux
+	// routes are the patterns of the API endpoints, "GET /api/v1/runs", in
+	// the order they were registered. openapi.yaml describes each.
+	routes []string
 }
 
 // New returns the server over cat, which reads st. uploadToken enables
@@ -60,8 +64,13 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 		etagSalt:    rand.Text(),
 		mux:         http.NewServeMux(),
 	}
+	route := func(method, pattern string, h http.Handler) {
+		p := method + " " + Prefix + pattern
+		s.routes = append(s.routes, p)
+		s.mux.Handle(p, h)
+	}
 	get := func(pattern string, h handlerFunc) {
-		s.mux.Handle("GET "+Prefix+pattern, s.cached(h))
+		route(http.MethodGet, pattern, s.cached(h))
 	}
 	get("/runs", s.listRuns)
 	get("/runs/{ref}", s.runDetail)
@@ -78,7 +87,8 @@ func New(cat *catalog.Catalog, st *store.Store, log *slog.Logger, uploadToken st
 	get("/compare/benchstat", s.benchstat)
 	get("/compare/csv", s.compareCSV)
 	get("/search", s.search)
-	s.mux.Handle("POST "+Prefix+"/runs", s.handle(s.upload))
+	get("/openapi.yaml", s.openAPI)
+	route(http.MethodPost, "/runs", s.handle(s.upload))
 	s.mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
 		return notFound("no API endpoint %s %s", r.Method, r.URL.Path)
 	}))
@@ -238,6 +248,12 @@ func writeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 		return err
 	}
 	writeBody(w, r, "application/json", b)
+	return nil
+}
+
+// openAPI serves openapi.yaml, the description of this API.
+func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) error {
+	writeBody(w, r, "application/yaml", nsop.OpenAPI)
 	return nil
 }
 
