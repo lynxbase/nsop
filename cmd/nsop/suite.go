@@ -320,6 +320,10 @@ func printAdded(a *suite.Added, st *store.Store) {
 		fmt.Printf("nsop: %s is stored already in %s; skipped\n", a.ID, st)
 		return
 	}
+	if len(a.Rewritten) > 0 {
+		fmt.Printf("nsop: replaced %s in %s; %s differed\n", a.ID, st, strings.Join(a.Rewritten, ", "))
+		return
+	}
 	fmt.Printf("nsop: stored %s in %s\n", a.ID, st)
 }
 

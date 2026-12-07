@@ -339,3 +339,71 @@ func TestSearchBenchScoring(t *testing.T) {
 		}
 	}
 }
+
+// TestReplaceSameID imports a stored result again with only its suite.json
+// changed: skipped without --replace, rewritten in place with it, and the
+// catalog then scores the suite by the new suite.json.
+func TestReplaceSameID(t *testing.T) {
+	st, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "result")
+	if err := os.CopyFS(dir, os.DirFS("../../docs/suites/examples/results/lynxdb-26.12.2.9")); err != nil {
+		t.Fatal(err)
+	}
+	first, err := suite.Add(st, dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoring := func() suite.Scoring {
+		t.Helper()
+		snap, err := cat.Reload()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap.SuiteRepository("lynxbase/lynxdb").Suite("jsonbench").Scoring()
+	}
+	if s := scoring(); s != suite.ScoringNsop {
+		t.Fatalf("scoring before = %q", s)
+	}
+
+	defPath := filepath.Join(dir, suite.DefinitionFile)
+	var def map[string]any
+	b, err := os.ReadFile(defPath)
+	if err == nil {
+		err = json.Unmarshal(b, &def)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	def["scoring"] = "searchbench"
+	if b, err = json.Marshal(def); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(defPath, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := suite.Add(st, dir, false)
+	if err != nil || !a.Existed || a.ID != first.ID {
+		t.Fatalf("Add without replace = %+v, %v; want %s skipped", a, err, first.ID)
+	}
+	if s := scoring(); s != suite.ScoringNsop {
+		t.Errorf("scoring after Add without replace = %q", s)
+	}
+	a, err = suite.Add(st, dir, true)
+	if err != nil || a.Existed || a.ID != first.ID || strings.Join(a.Rewritten, ",") != suite.DefinitionFile || len(a.Replaced) != 0 {
+		t.Fatalf("Add with replace = %+v, %v; want %s rewritten for suite.json", a, err, first.ID)
+	}
+	if s := scoring(); s != suite.ScoringSearchBench {
+		t.Errorf("scoring after the replace = %q, want searchbench", s)
+	}
+	if a, err := suite.Add(st, dir, true); err != nil || !a.Existed {
+		t.Errorf("Add with replace of an equal result = %+v, %v; want it skipped", a, err)
+	}
+}

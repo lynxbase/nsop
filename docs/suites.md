@@ -914,6 +914,20 @@ same date, and says so; with `--replace` it stores the new result and then
 deletes the old one. That is how a wrong import is corrected, and the only
 way nsop deletes a result.
 
+A directory whose `result.json` is stored already has the same ID, and the
+import skips it: `stored already; skipped`. With `--replace` the import
+compares its other files with the stored ones, and when one differs, as a
+`suite.json` that gained `scoring` does, it writes the result again under
+the same ID: every file, `result.json` last, files the directory no longer
+holds removed, and `changes.txt` rewritten, so a running server rereads the
+result at its next poll without a restart. It prints which files differed:
+
+```
+nsop: replaced 20261207-searchbench-lynxdb-1b-89bafdb7 in s3://nsop/data; suite.json differed
+```
+
+Uploads to the server never rewrite a stored result.
+
 The server stores uploads one at a time, so two uploads of one slot and
 date at once give one result and a `409`. Two writers of one store, such as
 `nsop suite import` and a server, do not wait for each other: both can
@@ -956,9 +970,9 @@ The rules of runs apply:
 | Complete results | A result is present when its `result.json` exists. Writers write it last; readers skip a directory without it |
 | Writing to a directory | Under a dot name in `suites/`, then renamed into place, replacing an incomplete result of that ID |
 | Writing to a bucket | The files of an incomplete result of that ID deleted, then every other file, then `result.json`, each whole (one PUT or a completed multipart upload) |
-| Write once | No file of a result is rewritten. A result is replaced only by `--replace`, which stores the new result and then deletes the old one, its `result.json` first |
+| Write once | A result is replaced only by `--replace`: a result of the same slot and date and another ID is stored and the old one deleted, its `result.json` first; a result of the same ID whose other files differ is written again in place, on a bucket its `result.json` deleted first and written last |
 | `changes.txt` | Rewritten after every result written or deleted, so a server over a bucket notices it with one HEAD request |
-| Change detection | On disk, the token covers every complete result and the version of its `result.json`; a store without results has the token it had before suites. A bucket without `changes.txt` is listed, one request per thousand files of `suites/` |
+| Change detection | On disk, the token covers every complete result and the version of its files; a store without results has the token it had before suites. A bucket without `changes.txt` is listed, one request per thousand files of `suites/`. The server rereads a result when the version of any of its files changed |
 | `nsop sync` | Copies, after the blobs and runs, every complete result that the target lacks or has without `result.json`, `result.json` last; files are compared by size, as they are written once, and a result the target has complete is skipped whole. `--result <id>`, repeated, limits the copy, as `--run` limits runs; with only `--result`, no run or blob is copied. Sync never deletes |
 | `nsop import --reindex` | Leaves `suites/` alone: nothing in it is derived |
 | Uploads | `POST /api/v1/suites/results` takes a gzip tar of a result directory, up to 1 GiB, with the bearer token of run uploads |
@@ -989,7 +1003,7 @@ is answered as missing, with a line in the server's log.
 | `--queries` | Comma-separated query keys to run; only with `--out` and without `--data`, so the store holds whole suites | all |
 | `--binary` | A built binary of the revision, passed as `NSOP_BINARY` | none |
 | `--timeout` | Overrides the suite's `timeout` | the suite's, else 6h |
-| `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
+| `--replace` | Store the result although its slot holds one of the same date, and delete that one; rewrite a stored result of the same ID whose other files differ | off |
 | `--machine-type`, `--env-name`, `--runner-note`, `--disk` | Environment facts nsop cannot read | none |
 | `--release-tag`, `--github`, `--branch`, `--workdir` | As for `nsop run` | as for `nsop run` |
 
@@ -1012,7 +1026,7 @@ nsop removes.
 | `--url`, `--license` | Where the file was published and its licence | none, `CC-BY-NC-SA-4.0` for ClickBench and JSONBench |
 | `--commit`, `--tag` | Make the result one of the own system at that revision: a full commit hash, a release tag. `system.version` is then the tag's version, else the short commit, unless the file or `--system-version` gives one. With `--repo`, a result of another repository's own system gets this revision alone (see [Run a suite kept in another repository](#run-a-suite-kept-in-another-repository)) | none |
 | `--env-from-run <ref>` | Record the environment of the newest complete run of the store with that id, tag or version as the result's | none |
-| `--replace` | Store the result although its slot holds one of the same date, and delete that one | off |
+| `--replace` | Store the result although its slot holds one of the same date, and delete that one; rewrite a stored result of the same ID whose other files differ | off |
 
 A directory is a result directory as `nsop suite run --out` writes it: it
 holds `result.json` and may hold `suite.json`, `log.txt`, `original.json`

@@ -20,7 +20,7 @@ import (
 
 // Names of the files of a result directory besides result.json.
 const (
-	DefinitionFile = "suite.json"
+	DefinitionFile = store.DefinitionFile
 	LogFile        = "log.txt"
 	FilesDir       = "files"
 )
@@ -119,6 +119,9 @@ type Added struct {
 	// Existed is set when the store held the same result, which Add then
 	// left alone.
 	Existed bool
+	// Rewritten are the files other than result.json by which the stored
+	// result of the same ID differed, when replace rewrote it in place.
+	Rewritten []string
 	// Replaced are the IDs of the results of the same slot and date that
 	// Add deleted.
 	Replaced []string
@@ -157,9 +160,11 @@ func (ad *Adder) Stored() ([]Stored, error) {
 // Add stores the result directory dir: result.json and the files next to
 // it (docs/suites.md, "Store layout"). The result is validated, and every
 // file it names must be in dir. It is stored encoded as Encode does, under
-// ResultID. A store that holds the same result already is left alone. A
-// result of the same slot and date is refused with ErrSlotTaken unless
-// replace is set; then the new result is stored and the old one deleted.
+// ResultID. A store that holds the same result already is left alone,
+// unless replace is set and another file of the stored result differs:
+// then every file is written again. A result of the same slot and date is
+// refused with ErrSlotTaken unless replace is set; then the new result is
+// stored and the old one deleted.
 func (ad *Adder) Add(dir string, replace bool) (*Added, error) {
 	b, err := os.ReadFile(filepath.Join(dir, store.ResultFile))
 	if err != nil {
@@ -185,7 +190,9 @@ func (ad *Adder) Add(dir string, replace bool) (*Added, error) {
 	var taken []string
 	for _, s := range stored {
 		if s.ID == a.ID {
-			a.Existed = true
+			if err := ad.rewrite(a, dir, data, replace); err != nil {
+				return nil, err
+			}
 			return a, nil
 		}
 		if s.Result.Slot() == slot && s.Result.Date == r.Date {
@@ -207,6 +214,24 @@ func (ad *Adder) Add(dir string, replace bool) (*Added, error) {
 		a.Replaced = append(a.Replaced, id)
 	}
 	return a, nil
+}
+
+// rewrite writes the result a, stored already under its ID, again when
+// replace is set and its other files differ from those of dir.
+func (ad *Adder) rewrite(a *Added, dir string, data []byte, replace bool) error {
+	a.Existed = true
+	if !replace {
+		return nil
+	}
+	diff, err := ad.st.ResultDiff(a.ID, dir)
+	if err != nil || len(diff) == 0 {
+		return err
+	}
+	if err := ad.st.RewriteResult(a.ID, dir, data); err != nil {
+		return err
+	}
+	a.Existed, a.Rewritten = false, diff
+	return nil
 }
 
 func describeRevision(r *Result) string {

@@ -66,6 +66,33 @@ func TestResults(t *testing.T) {
 				t.Errorf("second AddResult = %v, want ErrResultExists", err)
 			}
 
+			// A rewrite in place keeps result.json; the listed version
+			// still changes, and files the new directory lacks go.
+			before, err := st.SuiteResults()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir2 := resultDir(t, map[string]string{"log.txt": "log\n", DefinitionFile: "{}"})
+			if diff, err := st.ResultDiff(id, dir2); err != nil || !slices.Equal(diff, []string{"files/q2.explain.txt", DefinitionFile}) {
+				t.Errorf("ResultDiff = %q, %v", diff, err)
+			}
+			if err := st.RewriteResult(id, dir2, []byte(`{"schema":1}`)); err != nil {
+				t.Fatal(err)
+			}
+			if diff, err := st.ResultDiff(id, dir2); err != nil || len(diff) != 0 {
+				t.Errorf("ResultDiff after the rewrite = %q, %v", diff, err)
+			}
+			if _, err := st.ReadResultFile(id, "files/q2.explain.txt"); err == nil {
+				t.Error("a file the rewritten result lacks survived")
+			}
+			after, err := st.SuiteResults()
+			if err != nil || after[id].Version == before[id].Version {
+				t.Errorf("version after a rewrite = %q, %v; was %q", after[id].Version, err, before[id].Version)
+			}
+			if tok, err := st.Changes(); err != nil || tok == tok1 {
+				t.Errorf("Changes after a rewrite = %q, %v", tok, err)
+			}
+
 			if err := st.DeleteResult(id); err != nil {
 				t.Fatal(err)
 			}
