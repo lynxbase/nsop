@@ -2,6 +2,28 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## Unreleased
+
+### New Feature
+
+- Accept a missing rule in a suite declaration ([ee63206](https://github.com/lynxbase/nsop/commit/ee63206da970179f7cd608f3fbf998d0ea5290fd))
+- Rank suite results by completed queries under the coverage rule ([e190b48](https://github.com/lynxbase/nsop/commit/e190b48a95a3f01cfcf40ce18c982347d94a3b31))
+- Show completed queries and coverage gaps on the Systems screen ([25df0c7](https://github.com/lynxbase/nsop/commit/25df0c78616f8724e9ecdceded90292b70e8fe66))
+
+### Documentation
+
+- Describe the missing rule of a suite ([a62d552](https://github.com/lynxbase/nsop/commit/a62d55246ba9c4fcc3da658dc98e14be4c86d44f))
+
+## 0.4.3 (2026-12-07)
+
+### Bug Fix
+
+- Show n/a for a suite cell without a successful attempt ([2deb548](https://github.com/lynxbase/nsop/commit/2deb548821a86988d046f47e3b7e00a94071e38d))
+
+### Documentation
+
+- Record the 0.4.2 changelog ([04f1b99](https://github.com/lynxbase/nsop/commit/04f1b99d6167abedca48957cb466b81d967c0a2d))
+
 ## 0.4.2 (2026-12-07)
 
 ### Bug Fix
