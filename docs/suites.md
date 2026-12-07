@@ -435,7 +435,7 @@ suite:
 
 | The run and the store | Cell |
 |---|---|
-| A matching result, ok | `×1.83`, linked to the Systems screen at that version and machine, then `2 of 9` in grey |
+| A matching result, ok | `×1.83`, linked to the Systems screen at that version and machine, then `2 of 9` in grey; `hot ×12.17` for a suite scored as SearchBench, which has no combined score |
 | A matching result, partial | `×1.83`, `2 of 9` and the chip `partial`, whose title names the failure |
 | A matching result, failed | the chip `failed`, whose title names the failure |
 | Results of the run's revision exist, in other environments only | `on m6i.8xlarge` in grey, linked to the Systems screen at that version and machine, titled "measured in another environment than this run" |
@@ -453,7 +453,8 @@ text instead of a link to the Release page.
 ### Release
 
 The meta block of a Release page lists every result that matches the run, at
-every scale: "JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge", each linked to
+every scale: "JSONBench 1000m ×1.83, 2 of 9 on m6i.8xlarge" ("SearchBench 1b
+hot ×12.17, 7 of 17" for a suite scored as SearchBench), each linked to
 the Systems screen. Results of the run's revision in other environments are
 listed as "JSONBench 1000m measured on m6i.8xlarge, another environment".
 The Benchmark page shows nothing of suites: a micro benchmark and a suite
@@ -510,7 +511,7 @@ to the run's.
 | `suites[].command` | list of strings | yes | The harness: program and arguments, run in `dir` without a shell |
 | `suites[].timeout` | duration | no | `12h`; nsop stops the harness after it. Default `6h` |
 | `suites[].default-scale` | key | no | The scale of the Releases columns and of search. Default the last scale |
-| `suites[].missing` | `penalty` or `coverage` | no | How a query without a successful attempt is scored; see [Derived figures](#derived-figures). Default `penalty` |
+| `suites[].scoring` | `clickbench` or `searchbench` | no | Score the suite by that benchmark's published rules; see [Derived figures](#derived-figures). Default nsop's own |
 | `suites[].settings` | string | no | What the own system's setup changes from its defaults, shown in the runs table |
 | `suites[].scales[]` | `{ key, rows }` | yes | Each scale: key and number of rows |
 | `suites[].queries[]` | `{ key, title, kind }` | see above | Each query in order; `title` and `kind` (`aggregation query`) are optional |
@@ -647,7 +648,7 @@ spaces and a final newline; the examples are in that encoding.
 
 `nsop suite run` writes the suite as declared at the revision next to the own
 system's result: the keys of `nsop.yaml` for that suite (`key`, `title`,
-`dataset`, `methodology`, `dir`, `command`, `defaultScale`, `missing` when
+`dataset`, `methodology`, `dir`, `command`, `defaultScale`, `scoring` when
 declared, `scales`, `system`, `systems`, `queries`, `measures`) and `texts`, every query text
 read from `queries/`:
 
@@ -659,9 +660,9 @@ read from `queries/`:
 | `text` | The text, trimmed |
 
 The site takes a suite's titles, queries and texts from the `suite.json` of
-the own result it shows, and the suite's catalogue and its `missing` rule from
+the own result it shows, and the suite's catalogue and its `scoring` from
 the newest own result by commit date that has a `suite.json`, at any scale and
-machine. A `suite.json` without `missing` means `penalty`.
+machine. A `suite.json` without `scoring` is scored by nsop's own rules.
 [suites/examples/results/lynxdb-26.12.2.9/suite.json](suites/examples/results/lynxdb-26.12.2.9/suite.json)
 is what the example declaration gives.
 
@@ -802,32 +803,57 @@ type, as imports are.
 
 The server computes these figures (`internal/suite/score.go`); the
 formulas reproduce the mockups' figures (LynxDB 26.12.2.9 on JSONBench
-1000m: ×1.83, 2 of 9), with ClickBench's penalty for missing times added.
-A suite's `missing` key picks how a query without a successful attempt of a
-kind, or absent from the result, is scored: `penalty`, the default, as
-ClickBench does, or `coverage`, as SearchBench does.
+1000m: ×1.83, 2 of 9), with a penalty for missing times taken from
+ClickBench's. A suite's `scoring` key replaces them with the published rules
+of a benchmark: `clickbench`, as ClickBench's page (`index.html`) computes its
+summary, or `searchbench`, as SearchBench's site ranks engines.
+
+nsop's own rules, without `scoring`:
 
 | Figure | Formula |
 |---|---|
 | Hot time of a query | The smallest successful hot attempt |
 | Cold time of a query | The smallest successful cold attempt |
 | Time ratio | `(t + 0.01) / (best + 0.01)` in seconds, `best` the smallest time of that query among the results compared; 10 ms keeps a few milliseconds from making a large ratio |
-| Missing time, `penalty` | Counts as `2 × max(300 s, the largest time of that kind among the result's queries)`, and its cell reads n/a, with the time it counts as in the score in its tooltip. A penalty never sets the best value of a row unless every result has one |
-| Missing time, `coverage` | Has no time and no ratio, is no term of any score and never sets a best value; its cell reads n/a |
-| Completed queries | The suite's queries with a successful cold attempt, and those with a successful hot attempt, shown as `62/67` |
+| Missing time | A query with no successful attempt of a kind, or absent from the result, counts as `2 × max(300 s, the largest time of that kind among the result's queries)`, and its cell reads n/a, with the time it counts as in the score in its tooltip. A penalty never sets the best value of a row unless every result has one; a row where every result has one stays a term of the scores, unlike on ClickBench's page |
+| Completed queries | The suite's queries with a time of each kind, shown as `62/67` |
 | Load ratio | Time ratio of `load.seconds`; left out when absent |
 | Storage ratio | `bytes / best`, `best` the smallest non-zero size compared; left out when absent |
-| Cold score, hot score | Geometric mean of the cold or hot ratios over the suite's queries; under `coverage` over the queries with a time, and none without one |
-| Combined score | Geometric mean of the load ratio, the storage ratio and the hot ratios of every query, each one term; under `coverage` of the queries with a hot time, and none without one |
-| Order | The smaller score first, a result without one last. Under `coverage` more completed queries come first for the cold, hot and combined scores (cold ones for the cold score, hot ones for the others), then the smaller score |
+| Cold score, hot score | Geometric mean of the cold or hot ratios over the suite's queries |
+| Combined score | Geometric mean of the load ratio, the storage ratio and the hot ratios of every query, each one term |
+| Order | The smaller score first |
 | Place | 1 plus the number of compared results strictly before in the order of the combined score |
 | Data quality | `load.rows / scale.rows`, in percent |
+
+`scoring: searchbench` changes these:
+
+| Figure | Formula |
+|---|---|
+| Missing time | Has no time and no ratio, is no term of any score and never sets a best value; its cell reads n/a |
+| Cold score, hot score | Over the queries with a time; none without one |
+| Combined score | None: the API gives none, and the Systems screen has no Combined metric and opens on Hot |
+| Order | More completed queries first (cold ones for the cold score, hot ones for the hot score), then the smaller score, a result without one last; load time and storage size by the smaller ratio |
+| Place, the figure on the Releases and Release pages | By the hot score in that order |
+
+`scoring: clickbench` changes these:
+
+| Figure | Formula |
+|---|---|
+| Hot time of a query | The smallest hot attempt when every hot attempt succeeded, else none; a cell missing for that reason says so in its tooltip |
+| Cold time of a query | The first cold attempt |
+| Ranked by | Each metric ranks only some results, as ClickBench's `metricExcludes` does: cold run not those tagged `in-memory` or `no-cold`; load time those with at least 5 s that are not tagged `stateless` or `in-memory`; storage size those with at least 10⁹ bytes; combined not those tagged `in-memory`; hot run every result. A result a metric does not rank has no score in it, no ratio in its cells and sets no best value; ClickBench's page hides it, nsop lists it last |
+| Best value of a hot row | The smallest successful hot attempt of any ranked result, even of one whose hot time is missing |
+| Missing time | Counts as `2 × max(300 s, the largest time of that kind among the result's queries)`; a row no ranked result has a value in is no term of any score, and its missing cells have no penalty |
+| Load ratio, storage ratio | `value / best`, `best` the smallest of the results the metric ranks; no 10 ms term |
+| Cold score, hot score | Geometric mean of the time ratios over the rows with a best value |
+| Combined score | `exp(0.6 ln hot + 0.2 ln cold + 0.1 ln load + 0.1 ln storage)`, hot and cold being the scores and load and storage the ratios against best values taken only over the results combined ranks, so its hot term can differ from the hot score when an `in-memory` result is compared. Without a cold run (`no-cold`) the cold share goes to hot; without a load or storage ratio that term is left out and the sum is divided by 1 minus the shares left out. None when the result has no hot score, or no cold score though it is ranked by cold run (ClickBench's page would show 0) |
+| Order, place | As nsop's, by the combined score, a result without one last |
 
 The results compared are, at one suite, scale and machine, one own result
 and the newest `ok` or `partial` result of each other system, filtered by the
 System and Type filters of the Systems screen. "2 of 9" counts them. A second
 own row ("and show ... as a second row") is ratioed against the same best
-values and sets none, under the same rule; its load time or storage size is
+values and sets none, under the same rules; its load time or storage size is
 left out when no compared result has one. Failed results are not compared. With only the three
 example results, LynxDB 26.12.2.9 scores ×1.80 and is 2 of 3.
 
@@ -840,8 +866,9 @@ second row) are parameters of the request; the metric only reorders, so the
 response carries all five scores and the completed queries of each kind.
 
 The score on the Releases page is the combined score of the matching result
-at the suite's default scale, compared with every other system on its
-machine; its place is among them, in the order of the Systems screen.
+at the suite's default scale, the hot score under `scoring: searchbench`,
+compared with every other system on its machine; its place is among them, in
+the order of the Systems screen.
 
 ### Which result counts
 

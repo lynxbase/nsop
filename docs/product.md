@@ -198,11 +198,16 @@ scripts, the result file, the original file of an import, and the log. When a fi
 scale, machine or version has no result, the screen says so and links to the
 suite at its default.
 
-A suite declares how a query without a successful attempt counts. By default it
-counts as a penalty time, as ClickBench scores. Under `missing: coverage` it is
-left out of the scores, and results with more completed queries rank first, as
-SearchBench ranks; the count next to each score explains an order that is not
-by score alone.
+A suite is scored by nsop's own rules unless it names a benchmark whose
+published rules it follows. `scoring: clickbench` scores as ClickBench's page
+does: hot times only where every hot attempt succeeded, a weighted Combined
+score (hot 60%, cold 20%, load 10%, storage 10%), and each metric ranking
+only the systems ClickBench ranks by it, the others listed last.
+`scoring: searchbench` ranks as SearchBench does: a missing time is left out of
+the scores, results with more completed queries rank first, and there is no
+Combined score, so the screen opens on Hot and the Releases page shows the hot
+score. The count next to each score explains an order that is not by score
+alone.
 
 Use cases: see where LynxDB ranks on a suite; see which queries hold it back;
 check the settings and scripts behind any number; follow a LynxDB version to its
