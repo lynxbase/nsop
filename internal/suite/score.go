@@ -12,7 +12,7 @@ import (
 const timeFloor = 0.01
 
 // minPenalty is the least time in seconds a missing time counts as, before
-// it is doubled.
+// it is doubled, unless a page's rules say otherwise.
 const minPenalty = 300
 
 // TimeRatio is how many times slower t is than best, in seconds.
@@ -27,11 +27,11 @@ type Cell struct {
 	Best bool
 	// Penalty is set when Value is the penalty of a missing time.
 	Penalty bool
-	// Unranked is set when the value has no ratio: under ScoringClickBench
+	// Unranked is set when the value has no ratio: under a page's rules
 	// the result is not eligible for the metric, or no eligible result has
 	// a value in the row.
 	Unranked bool
-	// AttemptFailed is set, under ScoringClickBench, on the penalty of a hot
+	// AttemptFailed is set, under a page's rules, on the penalty of a hot
 	// time that is missing because one hot attempt failed while another
 	// succeeded.
 	AttemptFailed bool
@@ -88,7 +88,10 @@ type times struct {
 func timesOf(qs []*QueryResult, hot bool, scoring Scoring) times {
 	n := len(qs)
 	t := times{value: make([]float64, n), penalty: make([]bool, n), failed: make([]bool, n), attempts: make([][]float64, n)}
-	largest := 0.0
+	largest, floor := 0.0, float64(minPenalty)
+	if p := pageRulesOf(scoring); p != nil {
+		floor = p.penaltyFloor
+	}
 	for i, q := range qs {
 		v, ok := 0.0, false
 		if q != nil {
@@ -113,17 +116,17 @@ func timesOf(qs []*QueryResult, hot bool, scoring Scoring) times {
 	}
 	for i := range qs {
 		if t.penalty[i] {
-			t.value[i] = 2 * max(minPenalty, largest)
+			t.value[i] = 2 * max(floor, largest)
 		}
 	}
 	return t
 }
 
 // timeOf is the time of a query from its attempts of one kind: the
-// smallest successful one, or under ScoringClickBench the first cold
+// smallest successful one, or under a page's rules the first cold
 // attempt and the smallest hot one when every hot attempt succeeded.
 func timeOf(attempts []*float64, hot bool, scoring Scoring) (float64, bool) {
-	if scoring != ScoringClickBench {
+	if pageRulesOf(scoring) == nil {
 		return bestAttempt(attempts)
 	}
 	if !hot {
@@ -179,8 +182,8 @@ func Compare(compared, extra []*Result, queries []string, scoring Scoring) (scor
 		}
 		cold[i], hot[i] = timesOf(qs, false, scoring), timesOf(qs, true, scoring)
 	}
-	if scoring == ScoringClickBench {
-		return compareClickBench(compared, extra, cold, hot, len(queries))
+	if p := pageRulesOf(scoring); p != nil {
+		return p.compare(compared, extra, cold, hot, len(queries))
 	}
 
 	bestCold, bestHot := bestTimes(cold[:len(compared)], len(queries)), bestTimes(hot[:len(compared)], len(queries))

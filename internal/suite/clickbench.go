@@ -5,62 +5,92 @@ import (
 	"slices"
 )
 
-// ClickBench's scoring, as its index.html computes the summary: which
-// results each metric ranks (metricExcludes) and the weights of the
-// combined score.
-const (
-	cbMinLoad    = 5   // seconds; a faster load is no real load step
-	cbMinStorage = 1e9 // bytes; a smaller size is not reported
+// pageRules are the rules of a benchmark's page that nsop reproduces: how
+// ClickBench's index.html computes the summary. Each metric ranks only
+// some results (metricExcludes), and the combined score is a weighted
+// geometric mean.
+type pageRules struct {
+	scoring Scoring
+	// penaltyFloor is the least time in seconds a missing time counts as,
+	// before it is doubled.
+	penaltyFloor float64
+	// loadRanked and storageRanked say whether a load time in seconds or a
+	// storage size in bytes is ranked.
+	loadRanked, storageRanked func(float64) bool
+}
 
-	cbLoadShare    = 0.1
-	cbStorageShare = 0.1
-	cbColdShare    = 0.2
-	cbHotShare     = 0.6
+// The shares of the combined score.
+const (
+	pageLoadShare    = 0.1
+	pageStorageShare = 0.1
+	pageColdShare    = 0.2
+	pageHotShare     = 0.6
 )
 
-type cbMetric int
-
-const (
-	cbCold cbMetric = iota
-	cbHot
-	cbLoad
-	cbStorage
-	cbCombined
+var (
+	// clickBenchRules: a load under 5 s is no real load step, a size
+	// under 1e9 bytes is not reported.
+	clickBenchRules = &pageRules{
+		scoring:       ScoringClickBench,
+		penaltyFloor:  300,
+		loadRanked:    func(s float64) bool { return s >= 5 },
+		storageRanked: func(b float64) bool { return b >= 1e9 },
+	}
 )
 
-// cbEligible reports whether ClickBench ranks r by metric m: an in-memory
-// system has no cold run, no load and no combined score, a lukewarm one
-// (no-cold) no cold run, a stateless one no load.
-func cbEligible(r *Result, m cbMetric) bool {
+// pageRulesOf returns the page rules of scoring; nil for nsop's own and
+// SearchBench's.
+func pageRulesOf(scoring Scoring) *pageRules {
+	switch scoring {
+	case ScoringClickBench:
+		return clickBenchRules
+	}
+	return nil
+}
+
+type pageMetric int
+
+const (
+	pageCold pageMetric = iota
+	pageHot
+	pageLoad
+	pageStorage
+	pageCombined
+)
+
+// ranks reports whether the page ranks r by metric m: an in-memory system
+// has no cold run, no load and no combined score, a lukewarm one (no-cold)
+// no cold run, a stateless one no load.
+func (p *pageRules) ranks(r *Result, m pageMetric) bool {
 	inMemory := slices.Contains(r.System.Tags, "in-memory")
 	switch m {
-	case cbCold:
+	case pageCold:
 		return !inMemory && !slices.Contains(r.System.Tags, "no-cold")
-	case cbLoad:
+	case pageLoad:
 		v, ok := loadSeconds(r)
-		return ok && v >= cbMinLoad && !inMemory && !slices.Contains(r.System.Tags, "stateless")
-	case cbStorage:
+		return ok && p.loadRanked(v) && !inMemory && !slices.Contains(r.System.Tags, "stateless")
+	case pageStorage:
 		b, ok := storageBytes(r)
-		return ok && b >= cbMinStorage
-	case cbCombined:
+		return ok && p.storageRanked(b)
+	case pageCombined:
 		return !inMemory
 	}
 	return true
 }
 
-// cbBaseline holds the best values of one set of results: the best time of
+// pageBaseline holds the best values of one set of results: the best time of
 // each query of each kind, infinite where no result has one, and the
 // smallest load time and storage size.
-type cbBaseline struct {
+type pageBaseline struct {
 	cold, hot     []float64
 	load, storage float64
 }
 
-// cbBaselineOf takes the best values over the results of all whose index
+// pageBaselineOf takes the best values over the results of all whose index
 // in passes: a cold time of a result eligible for cold runs, any successful
 // hot attempt, a load or a size of a result eligible for it.
-func cbBaselineOf(all []*Result, cold, hot []times, n int, in func(int) bool) cbBaseline {
-	b := cbBaseline{cold: make([]float64, n), hot: make([]float64, n), load: math.Inf(1), storage: math.Inf(1)}
+func (p *pageRules) baselineOf(all []*Result, cold, hot []times, n int, in func(int) bool) pageBaseline {
+	b := pageBaseline{cold: make([]float64, n), hot: make([]float64, n), load: math.Inf(1), storage: math.Inf(1)}
 	for q := range n {
 		b.cold[q], b.hot[q] = math.Inf(1), math.Inf(1)
 	}
@@ -69,26 +99,26 @@ func cbBaselineOf(all []*Result, cold, hot []times, n int, in func(int) bool) cb
 			continue
 		}
 		for q := range n {
-			if cbEligible(r, cbCold) && !cold[i].penalty[q] {
+			if p.ranks(r, pageCold) && !cold[i].penalty[q] {
 				b.cold[q] = min(b.cold[q], cold[i].value[q])
 			}
 			for _, a := range hot[i].attempts[q] {
 				b.hot[q] = min(b.hot[q], a)
 			}
 		}
-		if v, ok := loadSeconds(r); ok && cbEligible(r, cbLoad) {
+		if v, ok := loadSeconds(r); ok && p.ranks(r, pageLoad) {
 			b.load = min(b.load, v)
 		}
-		if v, ok := storageBytes(r); ok && cbEligible(r, cbStorage) {
+		if v, ok := storageBytes(r); ok && p.ranks(r, pageStorage) {
 			b.storage = min(b.storage, v)
 		}
 	}
 	return b
 }
 
-// cbScore is the geometric mean of the time ratios of t to best over the
+// pageScore is the geometric mean of the time ratios of t to best over the
 // queries with a best value; nil when none has one.
-func cbScore(t times, best []float64) *float64 {
+func pageScore(t times, best []float64) *float64 {
 	var rs []float64
 	for q, b := range best {
 		if !math.IsInf(b, 1) {
@@ -101,10 +131,10 @@ func cbScore(t times, best []float64) *float64 {
 	return ptr(geomean(rs))
 }
 
-// cbCells ratios t to best. A missing time is a penalty cell where it is a
+// pageCells ratios t to best. A missing time is a penalty cell where it is a
 // term of the score and has no cell elsewhere; a time of a result not
 // eligible, or of a row without a best value, has no ratio.
-func cbCells(t times, best []float64, eligible bool) []*Cell {
+func pageCells(t times, best []float64, eligible bool) []*Cell {
 	c := make([]*Cell, len(t.value))
 	for q, v := range t.value {
 		ranked := eligible && !math.IsInf(best[q], 1)
@@ -120,89 +150,89 @@ func cbCells(t times, best []float64, eligible bool) []*Cell {
 	return c
 }
 
-// cbValueCell is a load time or storage size cell: value over the smallest
+// pageValueCell is a load time or storage size cell: value over the smallest
 // of the eligible results, without the 10 ms of a time ratio.
-func cbValueCell(v, best float64, eligible bool) *Cell {
+func pageValueCell(v, best float64, eligible bool) *Cell {
 	if !eligible || math.IsInf(best, 1) {
 		return &Cell{Value: v, Unranked: true}
 	}
 	return &Cell{Value: v, Ratio: v / best, Best: v == best}
 }
 
-func compareClickBench(compared, extra []*Result, cold, hot []times, n int) (scored, extraScored []Scored) {
+func (p *pageRules) compare(compared, extra []*Result, cold, hot []times, n int) (scored, extraScored []Scored) {
 	all := append(append([]*Result{}, compared...), extra...)
 	isCompared := func(i int) bool { return i < len(compared) }
 	// The matrix and the cold, hot, load and storage scores take their
 	// best values over every compared result; the combined score over
-	// those it ranks, as ClickBench's page filters by the metric shown.
-	general := cbBaselineOf(all, cold, hot, n, isCompared)
-	combinedSet := cbBaselineOf(all, cold, hot, n, func(i int) bool { return isCompared(i) && cbEligible(all[i], cbCombined) })
+	// those it ranks, as the page filters by the metric shown.
+	general := p.baselineOf(all, cold, hot, n, isCompared)
+	combinedSet := p.baselineOf(all, cold, hot, n, func(i int) bool { return isCompared(i) && p.ranks(all[i], pageCombined) })
 
 	out := make([]Scored, len(all))
 	for i, r := range all {
 		s := &out[i]
-		s.scoring = ScoringClickBench
+		s.scoring = p.scoring
 		s.Completed = Completed{Cold: completed(cold[i]), Hot: completed(hot[i]), Of: n}
-		coldEligible := cbEligible(r, cbCold)
-		s.Cold = cbCells(cold[i], general.cold, coldEligible)
-		s.Hot = cbCells(hot[i], general.hot, true)
+		coldEligible := p.ranks(r, pageCold)
+		s.Cold = pageCells(cold[i], general.cold, coldEligible)
+		s.Hot = pageCells(hot[i], general.hot, true)
 		if coldEligible {
-			s.Scores.Cold = cbScore(cold[i], general.cold)
+			s.Scores.Cold = pageScore(cold[i], general.cold)
 		}
-		s.Scores.Hot = cbScore(hot[i], general.hot)
+		s.Scores.Hot = pageScore(hot[i], general.hot)
 		if v, ok := loadSeconds(r); ok {
-			s.Load = cbValueCell(v, general.load, cbEligible(r, cbLoad))
+			s.Load = pageValueCell(v, general.load, p.ranks(r, pageLoad))
 			if !s.Load.Unranked {
 				s.Scores.Load = &s.Load.Ratio
 			}
 		}
 		if v, ok := storageBytes(r); ok {
-			s.Storage = cbValueCell(v, general.storage, cbEligible(r, cbStorage))
+			s.Storage = pageValueCell(v, general.storage, p.ranks(r, pageStorage))
 			if !s.Storage.Unranked {
 				s.Scores.Storage = &s.Storage.Ratio
 			}
 		}
-		if cbEligible(r, cbCombined) {
-			s.Scores.Combined = cbCombinedScore(r, cold[i], hot[i], combinedSet)
+		if p.ranks(r, pageCombined) {
+			s.Scores.Combined = p.combinedScore(r, cold[i], hot[i], combinedSet)
 		}
 	}
 	return out[:len(compared)], out[len(compared):]
 }
 
-// cbCombinedScore is ClickBench's combined score of r against the best
-// values b of the results it ranks: the weighted geometric mean of the hot
-// and cold scores, the load ratio and the storage ratio. Without a cold
-// run its share goes to hot; without a load or a size that term is left
-// out and the rest is divided by the shares that remain. It is nil when r
-// has no hot score, or no cold score where it has a cold run.
-func cbCombinedScore(r *Result, cold, hot times, b cbBaseline) *float64 {
-	hotScore := cbScore(hot, b.hot)
+// combinedScore is the page's combined score of r against the best values
+// b of the results it ranks: the weighted geometric mean of the hot and
+// cold scores, the load ratio and the storage ratio. Without a cold run
+// its share goes to hot; without a load or a size that term is left out
+// and the rest is divided by the shares that remain. It is nil when r has
+// no hot score, or no cold score where it has a cold run.
+func (p *pageRules) combinedScore(r *Result, cold, hot times, b pageBaseline) *float64 {
+	hotScore := pageScore(hot, b.hot)
 	if hotScore == nil {
 		return nil
 	}
-	share := cbHotShare
+	hotShare := pageHotShare
 	coldScore := (*float64)(nil)
-	if cbEligible(r, cbCold) {
-		if coldScore = cbScore(cold, b.cold); coldScore == nil {
+	if p.ranks(r, pageCold) {
+		if coldScore = pageScore(cold, b.cold); coldScore == nil {
 			return nil
 		}
 	} else {
-		share += cbColdShare
+		hotShare += pageColdShare
 	}
-	sum := share * math.Log(*hotScore)
+	sum := hotShare * math.Log(*hotScore)
 	if coldScore != nil {
-		sum += cbColdShare * math.Log(*coldScore)
+		sum += pageColdShare * math.Log(*coldScore)
 	}
 	dropped := 0.0
-	if v, ok := loadSeconds(r); ok && cbEligible(r, cbLoad) && !math.IsInf(b.load, 1) {
-		sum += cbLoadShare * math.Log(v/b.load)
+	if v, ok := loadSeconds(r); ok && p.ranks(r, pageLoad) && !math.IsInf(b.load, 1) {
+		sum += pageLoadShare * math.Log(v/b.load)
 	} else {
-		dropped += cbLoadShare
+		dropped += pageLoadShare
 	}
-	if v, ok := storageBytes(r); ok && cbEligible(r, cbStorage) && !math.IsInf(b.storage, 1) {
-		sum += cbStorageShare * math.Log(v/b.storage)
+	if v, ok := storageBytes(r); ok && p.ranks(r, pageStorage) && !math.IsInf(b.storage, 1) {
+		sum += pageStorageShare * math.Log(v/b.storage)
 	} else {
-		dropped += cbStorageShare
+		dropped += pageStorageShare
 	}
 	return ptr(math.Exp(sum / (1 - dropped)))
 }
