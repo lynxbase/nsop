@@ -28,6 +28,7 @@
 		metrics,
 		qualityColor,
 		ratioColor,
+		resultMachineTitle,
 		ratioLegend,
 		queriesText,
 		sentence,
@@ -446,7 +447,9 @@
 			>
 				<div class="bname">
 					<span style:font-weight={isOwn(r.result) ? 500 : 400}>{rowName(r)}</span>
-					<span class="muted">({machineLabel})</span>
+					<span class="muted" title={resultMachineTitle(r.result.environment)}>
+						({machineLabel})
+					</span>
 				</div>
 				{#if score === null}
 					<div class="reason">
@@ -517,6 +520,7 @@
 							{@const id = rowId(r)}
 							<th
 								class="col"
+								title={resultMachineTitle(r.result.environment)}
 								class:lx={isOwn(r.result) && !r.second}
 								class:hl={hovered === id}
 								onmouseenter={() => (hovered = id)}

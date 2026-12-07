@@ -4,6 +4,7 @@
 // (docs/suites.md, "Derived figures"); nothing here does.
 
 import type {
+	EnvironmentInfo,
 	MachineInfo,
 	ProfileType,
 	RunSummary,
@@ -14,6 +15,7 @@ import type {
 	SystemInfo
 } from '#lib/api/types.ts';
 import { formatRatio } from '#lib/format.ts';
+import { machineDetails, machineSize } from '#lib/release/machine.ts';
 
 // --- colours ---------------------------------------------------------------------
 
@@ -111,6 +113,16 @@ export function queriesText(labels: string[]): string {
 		return `${labels[0]}–${labels[labels.length - 1]}`;
 	}
 	return `${labels.length} ${labels.length === 1 ? 'query' : 'queries'}`;
+}
+
+/**
+ * The hardware of one result, one fact per line, for the title of its row:
+ * its CPUs and memory, then its environment, CPU, platform, disk and note.
+ * The machine's spec states only what every result on it shares.
+ */
+export function resultMachineTitle(env: EnvironmentInfo): string {
+	const size = machineSize(env);
+	return [...(size ? [size] : []), ...machineDetails(env).map(([t, v]) => `${t}: ${v}`)].join('\n');
 }
 
 /**

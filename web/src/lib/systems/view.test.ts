@@ -5,6 +5,7 @@ import {
 	figureCell,
 	figureText,
 	machineText,
+	resultMachineTitle,
 	profileTypeOf,
 	profileWords,
 	queriesText,
@@ -183,6 +184,30 @@ describe('machineText', () => {
 			})
 		).toBe('Apple M4 Pro, 12 cores, 24 GiB');
 		expect(machineText({ key: 'm', label: 'm', spec: null })).toBe('m');
+	});
+});
+
+describe('resultMachineTitle', () => {
+	it("names a result's own hardware, note and disk", () => {
+		const env = {
+			id: '1c0a2f3e4d5b',
+			machine: '32vcpu-128gb',
+			name: '32vcpu-128gb',
+			machineType: null,
+			cpu: null,
+			cores: 32,
+			memoryBytes: 128 * 2 ** 30,
+			os: null,
+			arch: null,
+			nodes: 1,
+			osVersion: null,
+			kernel: null,
+			disk: null,
+			note: 'GCP n2-standard-32, 3 TB pd-ssd'
+		};
+		expect(resultMachineTitle(env)).toBe(
+			'32 vCPU · 128 GiB\nEnvironment: 32vcpu-128gb, ID 1c0a2f3e4d5b\nNote: GCP n2-standard-32, 3 TB pd-ssd'
+		);
 	});
 });
 
