@@ -187,15 +187,22 @@ system, with an option to show a second version as its own row.
 
 The server computes every score, place and ratio; the metric reorders the bars
 by the scores it sent. Shows a relative bar per system (the same score at 1x,
-10x and 100x zoom, so small differences stay visible), failed systems with the
-reason, a matrix of load time, storage size, data quality and each query with
-the ratio to the best system (n/a where a system had no successful attempt,
-which the score counts as a penalty), and a table of runs: version (the date for an
+10x and 100x zoom, so small differences stay visible) with the queries it
+completed ("62/67"), failed systems with the reason, a matrix of load time,
+storage size, data quality, completed queries and each query with the ratio to
+the best system (n/a where a system had no successful attempt), and a table of
+runs: version (the date for an
 imported result that records none), type, settings, date, source (run by nsop,
 with nsop linked to its repository, or imported with its source and licence),
 scripts, the result file, the original file of an import, and the log. When a filter leaves no system, or the
 scale, machine or version has no result, the screen says so and links to the
 suite at its default.
+
+A suite declares how a query without a successful attempt counts. By default it
+counts as a penalty time, as ClickBench scores. Under `missing: coverage` it is
+left out of the scores, and results with more completed queries rank first, as
+SearchBench ranks; the count next to each score explains an order that is not
+by score alone.
 
 Use cases: see where LynxDB ranks on a suite; see which queries hold it back;
 check the settings and scripts behind any number; follow a LynxDB version to its
