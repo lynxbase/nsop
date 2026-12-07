@@ -252,8 +252,11 @@ func CheckDir(dir string, r *Result) error {
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, DefinitionFile)); err == nil {
-		if err := decodeStrict(b, new(Definition)); err != nil {
+		var def Definition
+		if err := decodeStrict(b, &def); err != nil {
 			p.add(DefinitionFile, "%v", err)
+		} else {
+			checkMissing(&p, DefinitionFile+": missing", def.Missing)
 		}
 	}
 	return p.err()

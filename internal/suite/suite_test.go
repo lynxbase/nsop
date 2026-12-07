@@ -235,6 +235,7 @@ suites:
 		{"{ key: 1m, rows: 1000000 }", "{ key: 1m, rows: 1 }\n      - { key: 1m, rows: 2 }", `suites[0].scales[1].key: "1m" is declared twice`},
 		{"rows: 1000000", "rows: a million", `suites[0].scales[0].rows: is "a million", want a whole number`},
 		{"command: [./run.sh]", "command: [./run.sh]\n    timeout: soon", `suites[0].timeout: "soon" is not a duration`},
+		{"command: [./run.sh]", "command: [./run.sh]\n    missing: skip", `suites[0].missing: "skip" is neither penalty nor coverage`},
 		{"schema: 1\n", "", "schema: missing; write schema: 1"},
 		{"  name: LynxDB", "\tname: LynxDB", "line 4: a tab in the indentation"},
 		{"schema: 1", "schema: 1\n---\nschema: 1", "line 2: a second document starts here"},
