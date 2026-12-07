@@ -174,7 +174,9 @@
 				combined:
 					suite.scoring === 'clickbench'
 						? `Relative time and storage, ClickBench's weighted geometric mean: hot run 60%, cold run 20%, load time 10%, storage size 10%, over ${queryRange}`
-						: `Relative time and storage, geometric mean over load, storage and ${queryRange}`,
+						: suite.scoring === 'jsonbench'
+							? `Relative time and storage, JSONBench's weighted geometric mean: hot run 60%, cold run 20%, load time 10%, storage size 10%, over ${queryRange}, divided by the share of the documents loaded`
+							: `Relative time and storage, geometric mean over load, storage and ${queryRange}`,
 				cold: `Relative cold run time, geometric mean over ${queryRange}`,
 				hot: `Relative hot run time, geometric mean over ${queryRange}`,
 				load: 'Relative load time',
@@ -247,7 +249,7 @@
 	const hasPenalty = $derived(
 		ranked.some((r) => [r.load, r.storage, ...Object.values(r[timesShown])].some((c) => c?.penalty))
 	);
-	/** Under searchbench and clickbench scoring a missing time that is no term of the score has no cell. */
+	/** Under searchbench, clickbench and jsonbench scoring a missing time that is no term of the score has no cell. */
 	const scoring = $derived(view?.suite.scoring ?? suite.scoring);
 	/** Whether a query cell of the matrix shows such a time, for the legend. */
 	const hasMissing = $derived(
@@ -742,7 +744,7 @@
 		{:else if c}
 			<span style:font-weight={c.best ? 500 : null}>{format(c.value)}</span>
 			{#if c.ratio !== null}<span class="rt">({formatRatio(c.ratio)})</span>{/if}
-		{:else if missing === 'searchbench' || missing === 'clickbench'}
+		{:else if missing !== null && missing !== 'nsop'}
 			<span
 				class="muted pen"
 				title={missing === 'searchbench'
