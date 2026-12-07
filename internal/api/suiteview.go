@@ -369,7 +369,7 @@ func suiteInfo(st *catalog.Suite) SuiteInfo {
 		Dataset:      optString(st.Dataset),
 		Methodology:  optString(st.Methodology),
 		DefaultScale: st.DefaultScale,
-		Missing:      string(st.Missing()),
+		Scoring:      st.Scoring().Name(),
 		Scales:       []ScaleInfo{},
 		Machines:     []SuiteMachine{},
 		Queries:      []QueryInfo{},
@@ -502,7 +502,11 @@ func cell(c *suite.Cell) *Cell {
 	if c == nil {
 		return nil
 	}
-	return &Cell{Value: c.Value, Ratio: c.Ratio, Best: c.Best, Penalty: c.Penalty}
+	out := &Cell{Value: c.Value, Best: c.Best, Penalty: c.Penalty, AttemptFailed: c.AttemptFailed}
+	if !c.Unranked {
+		out.Ratio = &c.Ratio
+	}
+	return out
 }
 
 func attempts(as []*float64) []*float64 {
@@ -536,7 +540,10 @@ func queryText(v *catalog.QueryView, t suite.Text) QueryText {
 func suiteFigures(rss []catalog.RunSuite) []SuiteFigure {
 	var out []SuiteFigure
 	for _, rs := range rss {
-		f := SuiteFigure{Suite: rs.Suite.Key, Title: rs.Suite.Title, Scale: rs.Scale, State: rs.State()}
+		f := SuiteFigure{Suite: rs.Suite.Key, Title: rs.Suite.Title, Scale: rs.Scale, State: rs.State(), Metric: "combined"}
+		if rs.Suite.Scoring() == suite.ScoringSearchBench {
+			f.Metric = "hot"
+		}
 		if r := rs.Result; r != nil {
 			f.Result = &r.ID
 			m := suiteMachine(r.Machine)

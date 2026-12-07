@@ -41,7 +41,7 @@ type SuiteDecl struct {
 	// Timeout bounds the harness; nsop stops it after that long.
 	Timeout      duration      `yaml:"timeout"`
 	DefaultScale string        `yaml:"default-scale"`
-	Missing      string        `yaml:"missing"` // a Missing rule; empty for penalty
+	Scoring      Scoring       `yaml:"scoring"`
 	Settings     string        `yaml:"settings"`
 	Scales       []Scale       `yaml:"scales"`
 	Queries      []QueryDecl   `yaml:"queries"`
@@ -144,7 +144,7 @@ func (s *SuiteDecl) validate(p *problems, sp, own string) {
 	if s.DefaultScale != "" && !scales[s.DefaultScale] {
 		p.add(sp+".default-scale", "%q is not a declared scale", s.DefaultScale)
 	}
-	checkMissing(p, sp+".missing", s.Missing)
+	checkScoring(p, sp+".scoring", s.Scoring)
 	queries := make(map[string]bool)
 	for j, q := range s.Queries {
 		qp := index(sp+".queries", j)
@@ -198,7 +198,7 @@ type Definition struct {
 	Dir          string        `json:"dir"`
 	Command      []string      `json:"command"`
 	DefaultScale string        `json:"defaultScale"`
-	Missing      string        `json:"missing,omitempty"` // as declared; empty for penalty, as before the key
+	Scoring      Scoring       `json:"scoring,omitempty"`
 	Scales       []Scale       `json:"scales"`
 	System       SystemDecl    `json:"system"` // the repository's own
 	Systems      []OtherSystem `json:"systems,omitempty"`
@@ -207,31 +207,28 @@ type Definition struct {
 	Texts        []Text        `json:"texts"`
 }
 
-// Missing is how a suite scores a query of a result without a successful
-// attempt of a kind, the suite's missing key.
-type Missing string
+// Scoring names the rules a suite is scored by (docs/suites.md, "Derived
+// figures"). Empty is nsop's own.
+type Scoring string
 
 const (
-	// MissingPenalty counts it as a penalty time, as ClickBench does.
-	MissingPenalty Missing = "penalty"
-	// MissingCoverage leaves it out of the scores, and ranks results with
-	// more completed queries first, as SearchBench does.
-	MissingCoverage Missing = "coverage"
+	ScoringNsop        Scoring = ""
+	ScoringClickBench  Scoring = "clickbench"
+	ScoringSearchBench Scoring = "searchbench"
 )
 
-// MissingRule returns the rule a declared missing value names; an empty
-// or unknown value is the penalty.
-func MissingRule(declared string) Missing {
-	if Missing(declared) == MissingCoverage {
-		return MissingCoverage
+// Name is the scoring as the API names it: "nsop" for the empty one.
+func (s Scoring) Name() string {
+	if s == ScoringNsop {
+		return "nsop"
 	}
-	return MissingPenalty
+	return string(s)
 }
 
-// checkMissing adds a problem unless missing is empty or names a rule.
-func checkMissing(p *problems, field, missing string) {
-	if missing != "" && missing != string(MissingPenalty) && missing != string(MissingCoverage) {
-		p.add(field, "%q is neither penalty nor coverage", missing)
+// checkScoring adds a problem unless s is empty or names a rule set.
+func checkScoring(p *problems, field string, s Scoring) {
+	if s != ScoringNsop && s != ScoringClickBench && s != ScoringSearchBench {
+		p.add(field, "%q is neither clickbench nor searchbench", s)
 	}
 }
 
@@ -277,7 +274,7 @@ func (d *Declaration) Definition(k string, repo fs.FS) (*Definition, error) {
 	def := &Definition{
 		Schema: SchemaVersion, Key: s.Key, Title: s.Title, Dataset: s.Dataset,
 		Methodology: s.Methodology, Dir: s.Dir, Command: s.Command,
-		DefaultScale: s.DefaultScale, Missing: s.Missing, Scales: s.Scales,
+		DefaultScale: s.DefaultScale, Scoring: s.Scoring, Scales: s.Scales,
 		System:   d.System,
 		Systems:  s.Systems,
 		Queries:  s.Queries,

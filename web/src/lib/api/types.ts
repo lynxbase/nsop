@@ -141,7 +141,9 @@ export interface SuiteFigure {
 	title: string;
 	scale: string;
 	state: 'ok' | 'partial' | 'failed' | 'other-environment' | 'not-run';
-	/** Combined score, place and results compared of an ok or partial result; null otherwise, and the score under coverage without a completed hot query. */
+	/** The score that places results: hot under searchbench scoring, which has no combined score. */
+	metric: 'combined' | 'hot';
+	/** That score, place and results compared of an ok or partial result; null otherwise, and the score where the rules give none. */
 	score: number | null;
 	place: number | null;
 	of: number | null;
@@ -634,8 +636,8 @@ export interface SuiteInfo {
 	methodology: string | null;
 	/** The declared default scale when it has results, else the scale of the newest result. */
 	defaultScale: string;
-	/** How a query without a successful attempt is scored; penalty when the suite.json declares none. */
-	missing: 'penalty' | 'coverage';
+	/** The rules the suite is scored by; nsop when the suite.json declares none. */
+	scoring: 'nsop' | 'clickbench' | 'searchbench';
 	/** Scales and machines with at least one result, scales in declared order, machines by key. */
 	scales: ScaleInfo[];
 	machines: MachineInfo[];
@@ -716,10 +718,13 @@ export interface SuiteResult {
 /** A value and its ratio to the best value of its row. */
 export interface Cell {
 	value: number;
-	ratio: number;
+	/** Null for a value clickbench scoring does not rank. */
+	ratio: number | null;
 	best: boolean;
 	/** The value is the penalty of a missing time. */
 	penalty: boolean;
+	/** clickbench: the hot time is missing because one hot attempt failed while another succeeded. */
+	attemptFailed: boolean;
 }
 
 // GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
@@ -752,12 +757,12 @@ export interface RankedResult {
 	storage: Cell | null;
 	/** load.rows against scale.rows; null without load.rows. */
 	quality: { rows: number; pct: number } | null;
-	/** By query key; null for a query without a successful attempt of the kind under coverage. */
+	/** By query key; null for a missing time that is no term of the score (searchbench, clickbench). */
 	cold: Record<string, Cell | null>;
 	hot: Record<string, Cell | null>;
-	/** Queries with a successful attempt of each kind, of the suite's queries. */
+	/** Queries with a time of each kind, of the suite's queries. */
 	completed: { cold: number; hot: number; of: number };
-	/** Null under coverage without a completed query: cold of the cold kind, hot and combined of the hot. */
+	/** Null where the suite's rules give none; combined always under searchbench. */
 	scores: {
 		combined: number | null;
 		cold: number | null;
@@ -765,7 +770,7 @@ export interface RankedResult {
 		load: number | null;
 		storage: number | null;
 	};
-	/** By the combined score, under coverage after the completed hot queries; 0 for the second row. */
+	/** By the combined score; under searchbench by the hot score after the completed hot queries. 0 for the second row. */
 	place: number;
 }
 

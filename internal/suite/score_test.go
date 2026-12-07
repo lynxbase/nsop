@@ -3,6 +3,7 @@ package suite
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"testing"
 )
@@ -48,7 +49,7 @@ func rank(own *Result, others []*Result) (score float64, place, of int) {
 			compared = append(compared, r)
 		}
 	}
-	scored, _ := Compare(compared, nil, exampleQueries, MissingPenalty)
+	scored, _ := Compare(compared, nil, exampleQueries, ScoringNsop)
 	return *scored[0].Scores.Combined, Places(scored)[0], len(scored)
 }
 
@@ -97,7 +98,7 @@ func TestMissingTimes(t *testing.T) {
 		{Key: "q2", Cold: []*float64{nil}, Hot: []*float64{nil, nil}, Error: "out of memory"},
 	}}
 	queries := []string{"q1", "q2", "q3"}
-	scored, _ := Compare([]*Result{full, partial}, nil, queries, MissingPenalty)
+	scored, _ := Compare([]*Result{full, partial}, nil, queries, ScoringNsop)
 	p := scored[1]
 	// The largest time of the partial result is 1 s cold and 0.2 s hot,
 	// so each missing time is 2 × 300 s.
@@ -123,16 +124,17 @@ func TestMissingTimes(t *testing.T) {
 	}
 	// A result whose largest time exceeds 300 s doubles that.
 	slow := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(500), Hot: seconds(450)}}}
-	scored, _ = Compare([]*Result{slow}, nil, queries, MissingPenalty)
+	scored, _ = Compare([]*Result{slow}, nil, queries, ScoringNsop)
 	if c := scored[0].Cold[1]; c.Value != 1000 || !c.Penalty {
 		t.Errorf("missing cold q2 after a 500 s query: %+v, want a penalty of 1000 s", c)
 	}
 }
 
-// TestCoverage checks that under MissingCoverage a missing time has no
-// cell and no part in the scores, and that more completed queries rank
-// first, ties sharing a place and a result without one coming last.
-func TestCoverage(t *testing.T) {
+// TestSearchBench checks that under ScoringSearchBench a missing time has
+// no cell and no part in the scores, that there is no combined score, and
+// that results place by the hot score with more completed queries first,
+// ties sharing a place and a result without one coming last.
+func TestSearchBench(t *testing.T) {
 	q := func(key string, v float64) QueryResult {
 		return QueryResult{Key: key, Cold: seconds(v), Hot: seconds(v)}
 	}
@@ -144,7 +146,7 @@ func TestCoverage(t *testing.T) {
 	second := &Result{Status: StatusPartial, Queries: []QueryResult{q("q1", 0.5)}}
 	queries := []string{"q1", "q2", "q3"}
 
-	scored, extra := Compare([]*Result{none, failedOne, all, lackingOne}, []*Result{second}, queries, MissingCoverage)
+	scored, extra := Compare([]*Result{none, failedOne, all, lackingOne}, []*Result{second}, queries, ScoringSearchBench)
 	slow := geomean([]float64{TimeRatio(4, 1), TimeRatio(4, 1), 1})
 	for i, want := range []struct {
 		hot   *float64
@@ -158,7 +160,7 @@ func TestCoverage(t *testing.T) {
 	} {
 		s := scored[i]
 		got := Places(scored)[i]
-		if !equalScore(s.Scores.Hot, want.hot) || !equalScore(s.Scores.Combined, want.hot) || s.Completed.Hot != want.done || s.Completed.Of != 3 || got != want.place {
+		if !equalScore(s.Scores.Hot, want.hot) || !equalScore(s.Score(), want.hot) || s.Scores.Combined != nil || s.Completed.Hot != want.done || s.Completed.Of != 3 || got != want.place {
 			t.Errorf("result %d: hot %v, combined %v, %d of %d completed, place %d; want %v, %d of 3, place %d",
 				i, s.Scores.Hot, s.Scores.Combined, s.Completed.Hot, s.Completed.Of, got, want.hot, want.done, want.place)
 		}
@@ -183,7 +185,7 @@ func TestSecondRow(t *testing.T) {
 	a := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(2), Hot: seconds(1)}}}
 	b := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(4), Hot: seconds(3)}}}
 	second := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(0.5), Hot: seconds(0.5)}}}
-	scored, extra := Compare([]*Result{a, b}, []*Result{second}, []string{"q1"}, MissingPenalty)
+	scored, extra := Compare([]*Result{a, b}, []*Result{second}, []string{"q1"}, ScoringNsop)
 	if !scored[0].Hot[0].Best || extra[0].Hot[0].Best || extra[0].Hot[0].Ratio >= 1 {
 		t.Errorf("a faster second row: compared %+v, second %+v; want the best kept by the compared", scored[0].Hot[0], extra[0].Hot[0])
 	}
@@ -192,7 +194,7 @@ func TestSecondRow(t *testing.T) {
 	// second row's against: they are left out of its scores.
 	load, bytes := 100.0, int64(1<<30)
 	second.Load, second.Storage = &Load{Seconds: &load}, &Storage{Bytes: &bytes}
-	_, extra = Compare([]*Result{a}, []*Result{second}, []string{"q1"}, MissingPenalty)
+	_, extra = Compare([]*Result{a}, []*Result{second}, []string{"q1"}, ScoringNsop)
 	s := extra[0]
 	if want := TimeRatio(0.5, 1); s.Load != nil || s.Storage != nil || *s.Scores.Combined != want {
 		t.Errorf("second row with the only load and storage: load %+v, storage %+v, combined %v; want neither and %v", s.Load, s.Storage, *s.Scores.Combined, want)
@@ -218,5 +220,58 @@ func TestPick(t *testing.T) {
 		if !ok || got.ID != c.want {
 			t.Errorf("%s: picked %q, want %q", c.name, got.ID, c.want)
 		}
+	}
+}
+
+// TestClickBench checks ClickBench's rules on three results, by the
+// formula of its README and index.html worked out by hand: hot times only
+// where every hot attempt succeeded, best hot values from any successful
+// attempt, a query no one answered left out, eligibility by tags and
+// thresholds, and the weighted combined score over its own baselines.
+func TestClickBench(t *testing.T) {
+	q := func(key string, cold *float64, hot ...*float64) QueryResult {
+		return QueryResult{Key: key, Cold: []*float64{cold}, Hot: hot}
+	}
+	s := func(v float64) *float64 { return &v }
+	result := func(tags []string, load float64, bytes int64, qs ...QueryResult) *Result {
+		return &Result{Status: StatusOK, System: System{Tags: tags}, Load: &Load{Seconds: &load}, Storage: &Storage{Bytes: &bytes}, Queries: qs}
+	}
+	a := result(nil, 100, 2e9, q("q1", s(2), s(1), s(1.2)), q("q2", s(4), s(3), nil))
+	b := result([]string{"in-memory"}, 1, 4e9, q("q1", s(1), s(0.5), s(0.6)), q("q2", s(2), s(2), s(2)))
+	c := result([]string{"no-cold"}, 50, 5e8, q("q1", s(3), s(2), s(2)))
+	scored, _ := Compare([]*Result{a, b, c}, nil, []string{"q1", "q2", "q3"}, ScoringClickBench)
+	sa, sb, sc := scored[0], scored[1], scored[2]
+	near := func(x *float64, want float64) bool { return x != nil && math.Abs(*x-want) < 1e-12 }
+
+	// a's q2 has a failed hot attempt: no hot time, a penalty of
+	// 2 × max(300 s, 1 s). q3 has no time anywhere and is no term.
+	if c := sa.Hot[1]; c == nil || !c.Penalty || !c.AttemptFailed || c.Value != 600 || sa.Hot[2] != nil {
+		t.Errorf("a's hot q2 and q3: %+v, %+v; want a 600 s penalty after a failed attempt, and no cell", sa.Hot[1], sa.Hot[2])
+	}
+	// The best hot values are 0.5 s (b) and 2 s (b); the best cold values
+	// are a's, the only result with a true cold run.
+	if !near(sa.Scores.Hot, math.Sqrt(TimeRatio(1, 0.5)*TimeRatio(600, 2))) || !near(sa.Scores.Cold, 1) {
+		t.Errorf("a: hot %v, cold %v", *sa.Scores.Hot, *sa.Scores.Cold)
+	}
+	// Combined compares a and c, b being in-memory: best hot 1 s for q1
+	// and 3 s for q2, from a's attempt that succeeded; smallest load 50 s;
+	// smallest size a's, c's being under 1e9 bytes.
+	hotA := math.Sqrt(TimeRatio(1, 1) * TimeRatio(600, 3))
+	if want := math.Pow(hotA, 0.6) * math.Pow(100.0/50, 0.1); !near(sa.Scores.Combined, want) {
+		t.Errorf("a's combined: %v, want %v", *sa.Scores.Combined, want)
+	}
+	// c has no cold run, so its 20% goes to hot, and no size, so the rest
+	// is divided by 0.9.
+	hotC := math.Sqrt(TimeRatio(2, 1) * TimeRatio(600, 3))
+	if want := math.Pow(hotC, 0.8/0.9); !near(sc.Scores.Combined, want) || sc.Scores.Cold != nil || sc.Scores.Storage != nil {
+		t.Errorf("c: combined %v (want %v), cold %v, storage %v", *sc.Scores.Combined, want, sc.Scores.Cold, sc.Scores.Storage)
+	}
+	// b is ranked by hot run and size only, and comes last.
+	if sb.Scores.Combined != nil || sb.Scores.Cold != nil || sb.Scores.Load != nil || !near(sb.Scores.Hot, 1) ||
+		!near(sb.Scores.Storage, 2) || !sb.Cold[0].Unranked || !sb.Load.Unranked || !sb.Hot[0].Best {
+		t.Errorf("b: %+v, cold cell %+v, load %+v", sb.Scores, sb.Cold[0], sb.Load)
+	}
+	if got := Places(scored); got[1] != 3 || got[0]+got[2] != 3 {
+		t.Errorf("places %v, want b last", got)
 	}
 }

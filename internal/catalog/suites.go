@@ -130,22 +130,23 @@ type SuiteResult struct {
 	suite *Suite
 }
 
-// Figure is the combined score of an own result, compared with the result
-// that counts of every other system at its scale and machine, and its
-// place among them, as the Systems screen ranks it (suite.Order). Score
-// is nil when the suite's rule gives none.
+// Figure is the score that places an own result (suite.Scored.Score: the
+// combined one, the hot one under searchbench scoring), compared with the
+// result that counts of every other system at its scale and machine, and
+// its place among them, as the Systems screen ranks it (suite.Order).
+// Score is nil when the suite's rules give none.
 type Figure struct {
 	Score     *float64
 	Place, Of int
 }
 
-// Missing returns how the suite scores missing times: the rule of its
-// Definition, penalty without one.
-func (st *Suite) Missing() suite.Missing {
+// Scoring returns the rules the suite is scored by: those of its
+// Definition, nsop's own without one.
+func (st *Suite) Scoring() suite.Scoring {
 	if st.Definition == nil {
-		return suite.MissingPenalty
+		return suite.ScoringNsop
 	}
-	return suite.MissingRule(st.Definition.Missing)
+	return st.Definition.Scoring
 }
 
 // SuiteOf returns the suite the result belongs to.
@@ -480,8 +481,8 @@ func (st *Suite) index() {
 				compared = append(compared, o.Result)
 			}
 		}
-		scored, _ := suite.Compare(compared, nil, keys, st.Missing())
-		r.Figure = &Figure{Score: scored[0].Scores.Combined, Place: suite.Places(scored)[0], Of: len(scored)}
+		scored, _ := suite.Compare(compared, nil, keys, st.Scoring())
+		r.Figure = &Figure{Score: scored[0].Score(), Place: suite.Places(scored)[0], Of: len(scored)}
 	}
 }
 

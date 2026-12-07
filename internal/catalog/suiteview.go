@@ -39,8 +39,8 @@ type View struct {
 	// Version and Second are the own results of the two rows; nil when
 	// there is none.
 	Version, Second *SuiteResult
-	// Ranked are the ok and partial results after the filters in the
-	// order of the combined score (suite.Order), the second row among them.
+	// Ranked are the ok and partial results after the filters in place
+	// order (suite.Order), the second row among them.
 	Ranked []Ranked
 	// Failed are the failed results after the filters.
 	Failed []*SuiteResult
@@ -51,7 +51,7 @@ type Ranked struct {
 	Result *SuiteResult
 	Second bool
 	suite.Scored
-	// Place is by the order of the combined score; 0 for the second row.
+	// Place is by suite.Order; 0 for the second row.
 	Place int
 }
 
@@ -119,7 +119,7 @@ func (st *Suite) View(f *Field, opt ViewOptions) (*View, error) {
 	if len(compared) == 0 {
 		return v, nil
 	}
-	scored, extraScored := suite.Compare(resultsOf(compared), resultsOf(extra), st.QueryKeys(), st.Missing())
+	scored, extraScored := suite.Compare(resultsOf(compared), resultsOf(extra), st.QueryKeys(), st.Scoring())
 	places := suite.Places(scored)
 	for i, sc := range scored {
 		v.Ranked = append(v.Ranked, Ranked{Result: compared[i], Scored: sc, Place: places[i]})

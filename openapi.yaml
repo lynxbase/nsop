@@ -5458,7 +5458,7 @@ components:
         Of the results of the run's revision at the scale, the one that counts
         among those in the run's environment is shown; when none is, the one
         that counts among those in other environments.
-      required: [suite, title, scale, state, score, place, of, result, machine, failure]
+      required: [suite, title, scale, state, metric, score, place, of, result, machine, failure]
       properties:
         suite:
           type: string
@@ -5476,9 +5476,13 @@ components:
             environment. `other-environment`: only results in other
             environments exist, shown as "on <machine>". `not-run`: the
             revision has no result at the scale.
+        metric:
+          type: string
+          enum: [combined, hot]
+          description: The score `score` is, the one that places results; `hot` under `searchbench` scoring, which has no combined score.
         score:
           type: [number, 'null']
-          description: Combined score of an `ok` or `partial` result against the result that counts of every other system at its scale and machine; null in the other states, and under the coverage rule without a completed hot query.
+          description: The score named by `metric` of an `ok` or `partial` result against the result that counts of every other system at its scale and machine; null in the other states, and where the suite's rules give the result none.
           examples: [1.80]
         place:
           type: [integer, 'null']
@@ -5529,7 +5533,7 @@ components:
     SuiteInfo:
       type: object
       description: A suite as the `suite.json` of its newest own result declares it, by commit date; without one, its key and the queries of its results.
-      required: [key, title, dataset, methodology, defaultScale, missing, scales, machines, queries]
+      required: [key, title, dataset, methodology, defaultScale, scoring, scales, machines, queries]
       properties:
         key:
           type: string
@@ -5547,10 +5551,10 @@ components:
           type: string
           description: The declared default scale when it has results, else the scale of the newest result.
           examples: [1000m]
-        missing:
+        scoring:
           type: string
-          enum: [penalty, coverage]
-          description: How a query without a successful attempt is scored (docs/suites.md, "Derived figures"); penalty when the `suite.json` declares none.
+          enum: [nsop, clickbench, searchbench]
+          description: The rules the suite is scored by (docs/suites.md, "Derived figures"); `nsop` when the `suite.json` declares none.
         scales:
           type: array
           description: Scales with at least one result, in declared order.
@@ -5728,19 +5732,22 @@ components:
     Cell:
       type: object
       description: A value and its ratio to the best value of its row.
-      required: [value, ratio, best, penalty]
+      required: [value, ratio, best, penalty, attemptFailed]
       properties:
         value:
           type: number
           description: Seconds for times, bytes for storage.
         ratio:
-          type: number
-          description: '`(value + 0.01) / (best + 0.01)` for times, `value / best` for storage; below 1 only on the second row.'
+          type: [number, 'null']
+          description: '`(value + 0.01) / (best + 0.01)` for times, `value / best` for storage, and for the load time under `clickbench` scoring; below 1 only on the second row. Null for a value that is not ranked under `clickbench` scoring: of a result the metric does not rank, or in a row no ranked result has a value in.'
         best:
           type: boolean
         penalty:
           type: boolean
           description: The value is the penalty of a missing time, `2 × max(300 s, the result's largest time of that kind)` (docs/suites.md, "Derived figures").
+        attemptFailed:
+          type: boolean
+          description: Under `clickbench` scoring, a penalty of a hot time that is missing because one hot attempt failed while another succeeded.
     SuiteView:
       type: object
       required: [repo, suite, scale, machine, systems, versions, version, second, ranked, failed]
@@ -5812,21 +5819,21 @@ components:
             - type: 'null'
         cold:
           type: object
-          description: Cells by query key, one for every query of the suite; null for a query without a successful cold attempt under the coverage rule.
+          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench` and `clickbench` scoring.
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/Cell'
               - type: 'null'
         hot:
           type: object
-          description: Cells by query key, one for every query of the suite; null for a query without a successful hot attempt under the coverage rule.
+          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench` and `clickbench` scoring.
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/Cell'
               - type: 'null'
         completed:
           type: object
-          description: Queries with a successful attempt of each kind, of the suite's queries.
+          description: Queries with a time of each kind, of the suite's queries; under `clickbench` scoring a hot time needs every hot attempt to succeed.
           required: [cold, hot, of]
           properties:
             cold:
@@ -5842,13 +5849,13 @@ components:
           properties:
             combined:
               type: [number, 'null']
-              description: Of the load ratio, the storage ratio and every hot ratio; null under the coverage rule without a completed hot query.
+              description: Of the load ratio, the storage ratio and every hot ratio; under `clickbench` scoring ClickBench's weighted mean; null under `searchbench` scoring and where the rules give none.
             cold:
               type: [number, 'null']
-              description: Null under the coverage rule without a completed cold query.
+              description: Null where the suite's rules give none (docs/suites.md, "Derived figures").
             hot:
               type: [number, 'null']
-              description: Null under the coverage rule without a completed hot query.
+              description: Null where the suite's rules give none (docs/suites.md, "Derived figures").
             load:
               type: [number, 'null']
             storage:
@@ -5856,7 +5863,7 @@ components:
         place:
           type: integer
           minimum: 0
-          description: 1 plus the number of compared results ranked strictly before by the combined score; under the coverage rule more completed hot queries rank first. 0 for the second row.
+          description: 1 plus the number of compared results ranked strictly before by the combined score, under `searchbench` scoring by the hot score with more completed hot queries first. 0 for the second row.
     QueryView:
       type: object
       required: [repo, suite, query, scale, machine, systems, texts, rows, history, measures, fastestHot, fastestCold, insight]

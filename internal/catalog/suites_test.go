@@ -304,3 +304,38 @@ func TestResultProfileModule(t *testing.T) {
 		}
 	}
 }
+
+// TestSearchBenchScoring checks that a suite scored as SearchBench places
+// results and gives its figure by the hot score, with no combined score.
+func TestSearchBenchScoring(t *testing.T) {
+	data := exampleData(t, "lynxdb-26.12.2.9", "clickhouse-25.11", "victorialogs-1.38")
+	for _, d := range data {
+		if d.def != nil {
+			d.def.Scoring = suite.ScoringSearchBench
+		}
+	}
+	s := newSnapshot("token", nil)
+	s.indexSuites(data)
+	st := s.SuiteRepository("LynxBase/LynxDB").Suite("jsonbench")
+	v, err := st.View(st.Field("1000m", st.DefaultMachine("1000m").Key), ViewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range v.Ranked {
+		if r.Scores.Combined != nil {
+			t.Errorf("%s has a combined score", r.Result.System.Key)
+		}
+		got = append(got, fmt.Sprintf("%s ×%.2f %d", r.Result.System.Key, *r.Scores.Hot, r.Place))
+	}
+	for i, r := range v.Ranked {
+		if r.Place != i+1 || i > 0 && *r.Scores.Hot < *v.Ranked[i-1].Scores.Hot {
+			t.Errorf("ranked by hot score: %s", strings.Join(got, ", "))
+		}
+		if r.Result.ID == "lynxdb-26.12.2.9" {
+			if f := r.Result.Figure; f == nil || f.Score == nil || *f.Score != *r.Scores.Hot || f.Place != r.Place {
+				t.Errorf("figure of LynxDB: %+v, want its hot score and place %d", f, r.Place)
+			}
+		}
+	}
+}

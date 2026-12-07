@@ -3,6 +3,7 @@ package suite
 import (
 	"cmp"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -20,55 +21,88 @@ func TimeRatio(t, best float64) float64 { return (t + timeFloor) / (best + timeF
 // Cell is a value of a result and its ratio to the best value of its row.
 type Cell struct {
 	Value float64
+	// Ratio is meaningless when Unranked is set.
 	Ratio float64
 	// Best is set for the best value of the row.
 	Best bool
 	// Penalty is set when Value is the penalty of a missing time.
 	Penalty bool
+	// Unranked is set when the value has no ratio: under ScoringClickBench
+	// the result is not eligible for the metric, or no eligible result has
+	// a value in the row.
+	Unranked bool
+	// AttemptFailed is set, under ScoringClickBench, on the penalty of a hot
+	// time that is missing because one hot attempt failed while another
+	// succeeded.
+	AttemptFailed bool
 }
 
-// Scores are the geometric means of a result's ratios. Load and Storage are
-// nil when the result does not have the value; under MissingCoverage, Cold
-// is nil without a completed cold query, and Hot and Combined without a
-// completed hot query.
+// Scores are the geometric means of a result's ratios; nil where the
+// result has none (docs/suites.md, "Derived figures").
 type Scores struct {
 	Combined, Cold, Hot *float64
 	Load, Storage       *float64
 }
 
-// Completed counts the queries of a result with a successful attempt of
-// each kind, of the queries compared.
+// Completed counts the queries of a result with a time of each kind, of
+// the queries compared.
 type Completed struct {
 	Cold, Hot, Of int
 }
 
 // Scored is a result's cells and scores in one comparison. Cold and Hot are
-// in the order of the queries compared; under MissingCoverage a query
-// without a successful attempt of the kind has a nil cell.
+// in the order of the queries compared; a missing time that is no term of
+// a score has a nil cell.
 type Scored struct {
 	Load, Storage *Cell
 	Cold, Hot     []*Cell
 	Scores        Scores
 	Completed     Completed
-	rule          Missing
+	scoring       Scoring
 }
 
-// times holds a result's time of each query of one kind, the smallest
-// successful attempt, with the penalty for a query that has none.
+// Score is the score that places the result: the hot score under
+// ScoringSearchBench, which has no combined score, else the combined one.
+func (s *Scored) Score() *float64 {
+	if s.scoring == ScoringSearchBench {
+		return s.Scores.Hot
+	}
+	return s.Scores.Combined
+}
+
+// times holds a result's time of each query of one kind, with the penalty
+// for a query that has none.
 type times struct {
 	value   []float64
 	penalty []bool
+	// failed is set on a missing ClickBench hot time of a query with a
+	// successful hot attempt.
+	failed []bool
+	// attempts are the successful attempts of each query, for the best
+	// value of a ClickBench hot row.
+	attempts [][]float64
 }
 
 // timesOf returns the times of a result whose query of each key of the
 // compared queries is at the same position of qs, nil when absent.
-func timesOf(qs []*QueryResult, hot bool) times {
-	t := times{value: make([]float64, len(qs)), penalty: make([]bool, len(qs))}
+func timesOf(qs []*QueryResult, hot bool, scoring Scoring) times {
+	n := len(qs)
+	t := times{value: make([]float64, n), penalty: make([]bool, n), failed: make([]bool, n), attempts: make([][]float64, n)}
 	largest := 0.0
 	for i, q := range qs {
 		v, ok := 0.0, false
 		if q != nil {
-			v, ok = BestTime(q, hot)
+			attempts := q.Cold
+			if hot {
+				attempts = q.Hot
+			}
+			for _, a := range attempts {
+				if a != nil {
+					t.attempts[i] = append(t.attempts[i], *a)
+				}
+			}
+			v, ok = timeOf(attempts, hot, scoring)
+			t.failed[i] = !ok && hot && len(t.attempts[i]) > 0
 		}
 		if !ok {
 			t.penalty[i] = true
@@ -85,13 +119,35 @@ func timesOf(qs []*QueryResult, hot bool) times {
 	return t
 }
 
+// timeOf is the time of a query from its attempts of one kind: the
+// smallest successful one, or under ScoringClickBench the first cold
+// attempt and the smallest hot one when every hot attempt succeeded.
+func timeOf(attempts []*float64, hot bool, scoring Scoring) (float64, bool) {
+	if scoring != ScoringClickBench {
+		return bestAttempt(attempts)
+	}
+	if !hot {
+		if len(attempts) == 0 || attempts[0] == nil {
+			return 0, false
+		}
+		return *attempts[0], true
+	}
+	if slices.Contains(attempts, nil) {
+		return 0, false
+	}
+	return bestAttempt(attempts)
+}
+
 // BestTime returns the smallest successful attempt of q of one kind, and
 // false when none succeeded.
 func BestTime(q *QueryResult, hot bool) (float64, bool) {
-	attempts := q.Cold
 	if hot {
-		attempts = q.Hot
+		return bestAttempt(q.Hot)
 	}
+	return bestAttempt(q.Cold)
+}
+
+func bestAttempt(attempts []*float64) (float64, bool) {
 	best, ok := 0.0, false
 	for _, a := range attempts {
 		if a != nil && (!ok || *a < best) {
@@ -102,12 +158,11 @@ func BestTime(q *QueryResult, hot bool) (float64, bool) {
 }
 
 // Compare computes the figures of docs/suites.md, "Derived figures", for
-// results compared with each other over queries, with missing times scored
-// by rule: the best value of each row is the smallest among compared. The
-// results of extra, such as a second row of the own system, are ratioed
-// against the same best values and set none. Both are scored in their
-// order.
-func Compare(compared, extra []*Result, queries []string, rule Missing) (scored, extraScored []Scored) {
+// results compared with each other over queries, by the rules of scoring:
+// the best value of each row is the smallest among compared. The results of
+// extra, such as a second row of the own system, are ratioed against the
+// same best values and set none. Both are scored in their order.
+func Compare(compared, extra []*Result, queries []string, scoring Scoring) (scored, extraScored []Scored) {
 	all := append(append([]*Result{}, compared...), extra...)
 	cold := make([]times, len(all))
 	hot := make([]times, len(all))
@@ -122,7 +177,10 @@ func Compare(compared, extra []*Result, queries []string, rule Missing) (scored,
 				qs[p] = &r.Queries[j]
 			}
 		}
-		cold[i], hot[i] = timesOf(qs, false), timesOf(qs, true)
+		cold[i], hot[i] = timesOf(qs, false, scoring), timesOf(qs, true, scoring)
+	}
+	if scoring == ScoringClickBench {
+		return compareClickBench(compared, extra, cold, hot, len(queries))
 	}
 
 	bestCold, bestHot := bestTimes(cold[:len(compared)], len(queries)), bestTimes(hot[:len(compared)], len(queries))
@@ -136,12 +194,13 @@ func Compare(compared, extra []*Result, queries []string, rule Missing) (scored,
 		}
 	}
 
+	coverage := scoring == ScoringSearchBench
 	out := make([]Scored, len(all))
 	for i, r := range all {
 		s := &out[i]
-		s.rule = rule
-		s.Cold = cells(cold[i], bestCold, rule)
-		s.Hot = cells(hot[i], bestHot, rule)
+		s.scoring = scoring
+		s.Cold = cells(cold[i], bestCold, coverage)
+		s.Hot = cells(hot[i], bestHot, coverage)
 		s.Completed = Completed{Cold: completed(cold[i]), Hot: completed(hot[i]), Of: len(queries)}
 		var combined []float64
 		// A best value is infinite when no compared result has one, which
@@ -157,11 +216,13 @@ func Compare(compared, extra []*Result, queries []string, rule Missing) (scored,
 			combined = append(combined, s.Storage.Ratio)
 		}
 		coldRatios, hotRatios := ratios(s.Cold, nil), ratios(s.Hot, nil)
-		if rule == MissingPenalty || len(coldRatios) > 0 {
+		if !coverage || len(coldRatios) > 0 {
 			s.Scores.Cold = ptr(geomean(coldRatios))
 		}
-		if rule == MissingPenalty || len(hotRatios) > 0 {
+		if !coverage || len(hotRatios) > 0 {
 			s.Scores.Hot = ptr(geomean(hotRatios))
+		}
+		if !coverage {
 			s.Scores.Combined = ptr(geomean(append(combined, hotRatios...)))
 		}
 	}
@@ -180,17 +241,17 @@ func completed(t times) int {
 	return n
 }
 
-// Order compares the combined scores of two results of one comparison:
-// negative when a ranks before b. Under MissingCoverage more completed hot
-// queries rank first; then the smaller score, and a result without a score
-// last.
+// Order compares two results of one comparison by the score that places
+// them (Scored.Score): negative when a ranks before b. Under
+// ScoringSearchBench more completed hot queries rank first; then the
+// smaller score, and a result without a score last.
 func Order(a, b *Scored) int {
-	if a.rule == MissingCoverage {
+	if a.scoring == ScoringSearchBench {
 		if c := cmp.Compare(b.Completed.Hot, a.Completed.Hot); c != 0 {
 			return c
 		}
 	}
-	switch x, y := a.Scores.Combined, b.Scores.Combined; {
+	switch x, y := a.Score(), b.Score(); {
 	case x == nil || y == nil:
 		return cmp.Compare(boolInt(x == nil), boolInt(y == nil))
 	default:
@@ -240,10 +301,11 @@ func bestTimes(ts []times, n int) []float64 {
 	return best
 }
 
-func cells(t times, best []float64, rule Missing) []*Cell {
+// cells ratios t to best; under coverage a missing time has no cell.
+func cells(t times, best []float64, coverage bool) []*Cell {
 	c := make([]*Cell, len(t.value))
 	for i, v := range t.value {
-		if t.penalty[i] && rule == MissingCoverage {
+		if t.penalty[i] && coverage {
 			continue
 		}
 		c[i] = &Cell{Value: v, Ratio: TimeRatio(v, best[i]), Best: !t.penalty[i] && v == best[i], Penalty: t.penalty[i]}
@@ -253,7 +315,7 @@ func cells(t times, best []float64, rule Missing) []*Cell {
 
 func ratios(cs []*Cell, dst []float64) []float64 {
 	for _, c := range cs {
-		if c != nil {
+		if c != nil && !c.Unranked {
 			dst = append(dst, c.Ratio)
 		}
 	}

@@ -99,10 +99,12 @@ type SuiteFigure struct {
 	// other-environment when only results of the run's revision in other
 	// environments exist, not-run when none does.
 	State string `json:"state"`
-	// Score, Place and Of are the combined score of an ok or partial
+	// Score, Place and Of are the score that places an ok or partial
 	// matching result against the other systems, its place as the Systems
 	// screen ranks it and the number of results compared. Score is nil
-	// where the suite's rule gives none.
+	// where the suite's rules give none. Metric names the score: combined,
+	// or hot under searchbench scoring.
+	Metric  string        `json:"metric"`
 	Score   *float64      `json:"score"`
 	Place   *int          `json:"place"`
 	Of      *int          `json:"of"`
@@ -615,9 +617,9 @@ type SuiteInfo struct {
 	Dataset      *string `json:"dataset"`
 	Methodology  *string `json:"methodology"`
 	DefaultScale string  `json:"defaultScale"`
-	// Missing is how a query without a successful attempt is scored:
-	// penalty or coverage.
-	Missing  string         `json:"missing"`
+	// Scoring names the rules the suite is scored by: nsop, clickbench or
+	// searchbench.
+	Scoring  string         `json:"scoring"`
 	Scales   []ScaleInfo    `json:"scales"`
 	Machines []SuiteMachine `json:"machines"`
 	Queries  []QueryInfo    `json:"queries"`
@@ -688,10 +690,14 @@ type SuiteFiles struct {
 }
 
 type Cell struct {
-	Value   float64 `json:"value"`
-	Ratio   float64 `json:"ratio"`
-	Best    bool    `json:"best"`
-	Penalty bool    `json:"penalty"`
+	Value float64 `json:"value"`
+	// Ratio is nil for a value that is not ranked (clickbench scoring).
+	Ratio   *float64 `json:"ratio"`
+	Best    bool     `json:"best"`
+	Penalty bool     `json:"penalty"`
+	// AttemptFailed is set on the penalty of a hot time missing because one
+	// hot attempt failed while another succeeded (clickbench scoring).
+	AttemptFailed bool `json:"attemptFailed"`
 }
 
 // GET /api/v1/suites/{suite}?repo=&scale=&machine=&systems=&types=&version=&second=
@@ -715,8 +721,8 @@ type RankedResult struct {
 	Load    *Cell       `json:"load"`
 	Storage *Cell       `json:"storage"`
 	Quality *Quality    `json:"quality"`
-	// Cold and Hot hold a cell per query; null for a query without a
-	// successful attempt of the kind under the coverage rule.
+	// Cold and Hot hold a cell per query; null for a missing time that is no
+	// term of the score (searchbench and clickbench scoring).
 	Cold      map[string]*Cell `json:"cold"`
 	Hot       map[string]*Cell `json:"hot"`
 	Completed Completed        `json:"completed"`
@@ -724,8 +730,8 @@ type RankedResult struct {
 	Place     int              `json:"place"`
 }
 
-// Completed counts the queries with a successful attempt of each kind, of
-// the suite's queries.
+// Completed counts the queries with a time of each kind, of the suite's
+// queries.
 type Completed struct {
 	Cold int `json:"cold"`
 	Hot  int `json:"hot"`
@@ -737,8 +743,8 @@ type Quality struct {
 	Pct  float64 `json:"pct"`
 }
 
-// SuiteScores are null where the coverage rule gives none: cold without a
-// completed cold query, hot and combined without a completed hot query.
+// SuiteScores are null where the suite's rules give none (docs/suites.md,
+// "Derived figures"); combined always under searchbench scoring.
 type SuiteScores struct {
 	Combined *float64 `json:"combined"`
 	Cold     *float64 `json:"cold"`

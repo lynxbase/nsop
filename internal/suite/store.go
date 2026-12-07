@@ -256,7 +256,7 @@ func CheckDir(dir string, r *Result) error {
 		if err := decodeStrict(b, &def); err != nil {
 			p.add(DefinitionFile, "%v", err)
 		} else {
-			checkMissing(&p, DefinitionFile+": missing", def.Missing)
+			checkScoring(&p, DefinitionFile+": scoring", def.Scoring)
 		}
 	}
 	return p.err()
