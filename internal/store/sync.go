@@ -47,13 +47,15 @@ func (r *SyncResult) add(o SyncResult) {
 // Sync copies to to the blobs, runs and suite results of from that to
 // lacks. Blobs come first, then the files of each run, its run.json last,
 // then the files of each result, its result.json last, so a reader of to
-// never sees a run or a result in part. Results are written once: one that
-// to has complete is skipped whole. Blobs and the files the runner writes are
-// written once, so a file that to has with the same size is skipped; the
-// derived files and run.json are compared by content and replaced when they
-// differ. Runs of from that are not complete are skipped. Sync deletes no
-// file that from lacks; when it has to replace files of a complete run of
-// to, it removes that run's run.json first and writes it again last.
+// never sees a run or a result in part. A result rewritten in place by
+// nsop suite import --replace keeps its result.json, so the files of a
+// result that to has complete are compared as syncResult says. Blobs and
+// the files the runner writes are written once, so a file that to has with
+// the same size is skipped; the derived files and run.json are compared by
+// content and replaced when they differ. Runs of from that are not
+// complete are skipped. Sync deletes no file that from lacks; when it has
+// to replace files of a complete run of to, it removes that run's run.json
+// first and writes it again last.
 //
 // A run that fails is reported and left without run.json when it had none;
 // Sync goes on with the next one and returns an error at the end. Sync can
@@ -257,8 +259,10 @@ func syncRun(ctx context.Context, from, to *Store, id string, opt SyncOptions) (
 }
 
 // syncResult copies suite result id, its result.json last. It reports
-// false when from has no complete result of that id. A result that to has
-// complete is skipped: results are written once.
+// false when from has no complete result of that id. Of a result that to
+// has complete, a file whose size differs, or suite.json whose content
+// does, is copied with result.json removed first and written again last;
+// with no such file the result is skipped.
 func syncResult(ctx context.Context, from, to *Store, id string, opt SyncOptions) (SyncResult, bool) {
 	res := SyncResult{Name: id}
 	files, err := from.resultFiles(ctx, id)
@@ -275,28 +279,46 @@ func syncResult(ctx context.Context, from, to *Store, id string, opt SyncOptions
 		res.Err = err
 		return res, true
 	}
-	if _, ok := have[ResultFile]; ok {
-		res.Skipped = len(files)
-		return res, true
-	}
+	_, complete := have[ResultFile]
 	var keys []string
 	for _, rel := range slices.Sorted(maps.Keys(files)) {
+		if rel == ResultFile {
+			continue
+		}
 		fi := files[rel]
-		if ti, ok := have[rel]; ok && ti.Size == fi.Size && rel != ResultFile {
+		ti, ok := have[rel]
+		same := ok && ti.Size == fi.Size
+		if same && rel == DefinitionFile {
+			if same, err = sameContent(ctx, from.b, to.b, resultKey(id, rel), fi, ti); err != nil {
+				res.Err = err
+				return res, true
+			}
+		}
+		if same {
 			res.Skipped++
 			continue
 		}
-		if rel != ResultFile {
-			keys = append(keys, resultKey(id, rel))
-		}
+		keys = append(keys, resultKey(id, rel))
 		res.Files++
 		res.Bytes += fi.Size
 	}
+	if complete && len(keys) == 0 {
+		res.Skipped++
+		return res, true
+	}
+	res.Files++
+	res.Bytes += files[ResultFile].Size
 	if opt.DryRun {
 		return res, true
 	}
 	unlock := to.lockRun(SuitesDir + "/" + id)
 	defer unlock()
+	if complete {
+		if err := to.b.Delete(ctx, resultKey(id, ResultFile)); err != nil {
+			res.Err = err
+			return res, true
+		}
+	}
 	if err := copyObjects(ctx, from.b, to.b, keys, opt.Concurrency); err != nil {
 		res.Err = err
 		return res, true

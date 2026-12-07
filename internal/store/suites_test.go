@@ -155,4 +155,19 @@ func TestSyncResults(t *testing.T) {
 	if b, err := back.ReadResultFile("b-2", "log.txt"); err != nil || string(b) != "log b-2" {
 		t.Errorf("log.txt after a round trip = %q, %v", b, err)
 	}
+
+	// A result rewritten in place reaches a target that has it complete,
+	// suite.json also when its size stays.
+	for _, def := range []string{`{"scoring":"a"}`, `{"scoring":"b"}`} {
+		dir := resultDir(t, map[string]string{"log.txt": "log a-1", "files/x.txt": "x", DefinitionFile: def})
+		if err := src.RewriteResult("a-1", dir, []byte(`{"id":"a-1"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if got := sync(src, bucket, SyncOptions{Results: []string{"a-1"}}); got.Files != 2 {
+			t.Errorf("sync of a rewritten result = %+v, want suite.json and result.json", got)
+		}
+		if b, err := bucket.ReadResultFile("a-1", DefinitionFile); err != nil || string(b) != def {
+			t.Errorf("suite.json after the sync = %q, %v; want %q", b, err, def)
+		}
+	}
 }
