@@ -805,7 +805,7 @@ formulas reproduce the mockups' figures (LynxDB 26.12.2.9 on JSONBench
 | Hot time of a query | The smallest successful hot attempt |
 | Cold time of a query | The smallest successful cold attempt |
 | Time ratio | `(t + 0.01) / (best + 0.01)` in seconds, `best` the smallest time of that query among the results compared; 10 ms keeps a few milliseconds from making a large ratio |
-| Missing time | A query of the suite with no successful attempt, or absent from the result, counts as `2 × max(300 s, the largest time of that kind among the result's queries)`, and its cell is marked as a penalty. A penalty never sets the best value of a row unless every result has one |
+| Missing time | A query of the suite with no successful attempt, or absent from the result, counts as `2 × max(300 s, the largest time of that kind among the result's queries)`, and its cell reads n/a, with the time it counts as in the score in its tooltip. A penalty never sets the best value of a row unless every result has one |
 | Load ratio | Time ratio of `load.seconds`; left out when absent |
 | Storage ratio | `bytes / best`, `best` the smallest non-zero size compared; left out when absent |
 | Cold score, hot score | Geometric mean of the cold or hot ratios over the suite's queries |

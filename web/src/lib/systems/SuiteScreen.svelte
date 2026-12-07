@@ -583,7 +583,7 @@
 				</span>{/each}
 			{#if hasPenalty}
 				<span class="key">
-					<span class="m pen">underlined</span> no successful attempt, counted as a penalty
+					<span class="m muted pen">n/a</span> no successful attempt, counted as a penalty in the score
 				</span>
 			{/if}
 			<span class="hint">
@@ -672,18 +672,19 @@
 	<td
 		class="c"
 		class:hl={hovered === id}
-		style:background={c ? ratioColor(c.ratio) : null}
+		style:background={c && !c.penalty ? ratioColor(c.ratio) : null}
 		onmouseenter={() => (hovered = id)}
 		onmouseleave={() => (hovered = null)}
 	>
-		{#if c}
+		{#if c?.penalty}
 			<span
-				class:pen={c.penalty}
-				style:font-weight={c.best ? 500 : null}
-				title={c.penalty ? 'No successful attempt: counted as a penalty' : undefined}
+				class="muted pen"
+				title="No successful attempt. Counted as {format(c.value)} in the score."
 			>
-				{format(c.value)}
+				n/a
 			</span>
+		{:else if c}
+			<span style:font-weight={c.best ? 500 : null}>{format(c.value)}</span>
 			<span class="rt">({formatRatio(c.ratio)})</span>
 		{:else}
 			<span class="muted">–</span>

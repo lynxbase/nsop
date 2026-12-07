@@ -189,7 +189,8 @@ The server computes every score, place and ratio; the metric reorders the bars
 by the scores it sent. Shows a relative bar per system (the same score at 1x,
 10x and 100x zoom, so small differences stay visible), failed systems with the
 reason, a matrix of load time, storage size, data quality and each query with
-the ratio to the best system, and a table of runs: version (the date for an
+the ratio to the best system (n/a where a system had no successful attempt,
+which the score counts as a penalty), and a table of runs: version (the date for an
 imported result that records none), type, settings, date, source (run by nsop,
 with nsop linked to its repository, or imported with its source and licence),
 scripts, the result file, the original file of an import, and the log. When a filter leaves no system, or the
