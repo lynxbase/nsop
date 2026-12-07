@@ -10,6 +10,7 @@
 	import { page } from '$app/state';
 	import { ApiError, getSuiteView } from '#lib/api/client.ts';
 	import type {
+		Cell,
 		RankedResult,
 		SuiteInfo,
 		SuiteRepository,
@@ -25,7 +26,8 @@
 		formatTime,
 		importText,
 		machineText,
-		metrics,
+		metricsOf,
+		defaultMetric,
 		qualityColor,
 		ratioColor,
 		resultMachineTitle,
@@ -65,12 +67,13 @@
 	const typesParam = $derived(param.list(page.url, 'types'));
 	const versionParam = $derived(param.string(page.url, 'version') || null);
 	const secondParam = $derived(param.string(page.url, 'second') || null);
+	const metrics = $derived(metricsOf(suite.scoring));
 	const metric = $derived(
 		param.oneOf(
 			page.url,
 			'metric',
 			metrics.map((m) => m.key),
-			'combined'
+			defaultMetric(suite.scoring)
 		)
 	);
 
@@ -149,14 +152,14 @@
 	/** A row's score in the metric; null sorts last, for a result without that figure. */
 	const scoreOf = (r: RankedResult) => r.scores[metric];
 	const ranked = $derived(
-		view ? [...view.ranked].sort((a, b) => compareBars(a, b, metric, view.suite.missing)) : []
+		view ? [...view.ranked].sort((a, b) => compareBars(a, b, metric, view.suite.scoring)) : []
 	);
 	/** What the Queries column of the bars counts; "" for load and storage, which it leaves empty. */
 	const queriesTitle = $derived(
 		{
-			combined: "Queries with a successful hot attempt, of the suite's queries",
-			cold: "Queries with a successful cold attempt, of the suite's queries",
-			hot: "Queries with a successful hot attempt, of the suite's queries",
+			combined: "Queries with a hot time, of the suite's queries",
+			cold: "Queries with a cold time, of the suite's queries",
+			hot: "Queries with a hot time, of the suite's queries",
 			load: '',
 			storage: ''
 		}[metric]
@@ -168,7 +171,10 @@
 	const barTitle = $derived(
 		(
 			{
-				combined: `Relative time and storage, geometric mean over load, storage and ${queryRange}`,
+				combined:
+					suite.scoring === 'clickbench'
+						? `Relative time and storage, ClickBench's weighted geometric mean: hot run 60%, cold run 20%, load time 10%, storage size 10%, over ${queryRange}`
+						: `Relative time and storage, geometric mean over load, storage and ${queryRange}`,
 				cold: `Relative cold run time, geometric mean over ${queryRange}`,
 				hot: `Relative hot run time, geometric mean over ${queryRange}`,
 				load: 'Relative load time',
@@ -241,11 +247,12 @@
 	const hasPenalty = $derived(
 		ranked.some((r) => [r.load, r.storage, ...Object.values(r[timesShown])].some((c) => c?.penalty))
 	);
-	/** Under coverage a query without a successful attempt has no cell. */
-	const coverage = $derived(view?.suite.missing === 'coverage');
-	/** Whether a query cell of the matrix shows a time left out under coverage, for the legend. */
+	/** Under searchbench and clickbench scoring a missing time that is no term of the score has no cell. */
+	const scoring = $derived(view?.suite.scoring ?? suite.scoring);
+	/** Whether a query cell of the matrix shows such a time, for the legend. */
 	const hasMissing = $derived(
-		coverage && ranked.some((r) => queries.some((q) => (r[timesShown][q.key] ?? null) === null))
+		scoring !== 'nsop' &&
+			ranked.some((r) => queries.some((q) => (r[timesShown][q.key] ?? null) === null))
 	);
 
 	const filtered = $derived(systemsParam.length > 0 || typesParam.length > 0);
@@ -607,7 +614,7 @@
 								<a href={queryUrl(suite.key, q.key, queryParams)} title={q.title}>{q.label}</a>
 							</td>
 							{#each ranked as r (rowId(r))}
-								{@render cell(rowId(r), r[timesShown][q.key] ?? null, formatTime, coverage)}
+								{@render cell(rowId(r), r[timesShown][q.key] ?? null, formatTime, scoring)}
 							{/each}
 						</tr>
 					{/each}
@@ -623,10 +630,13 @@
 				<span class="key">
 					<span class="m muted pen">n/a</span> no successful attempt, counted as a penalty in the score
 				</span>
-			{:else if hasMissing}
+			{/if}
+			{#if hasMissing}
 				<span class="key">
-					<span class="m muted pen">n/a</span> no successful attempt, not counted; more completed queries
-					rank first
+					<span class="m muted pen">n/a</span> no successful attempt, not counted{scoring ===
+					'searchbench'
+						? '; more completed queries rank first'
+						: ''}
 				</span>
 			{/if}
 			<span class="hint">
@@ -709,31 +719,35 @@
 
 {#snippet cell(
 	id: string,
-	c: { value: number; ratio: number; best: boolean; penalty: boolean } | null,
+	c: Cell | null,
 	format: (v: number) => string,
-	missing = false
+	missing: SuiteInfo['scoring'] | null = null
 )}
 	<td
 		class="c"
 		class:hl={hovered === id}
-		style:background={c && !c.penalty ? ratioColor(c.ratio) : null}
+		style:background={c && !c.penalty && c.ratio !== null ? ratioColor(c.ratio) : null}
 		onmouseenter={() => (hovered = id)}
 		onmouseleave={() => (hovered = null)}
 	>
 		{#if c?.penalty}
 			<span
 				class="muted pen"
-				title="No successful attempt. Counted as {format(c.value)} in the score."
+				title={c.attemptFailed
+					? `One hot attempt failed, so the query has no hot time. Counted as ${format(c.value)} in the score.`
+					: `No successful attempt. Counted as ${format(c.value)} in the score.`}
 			>
 				n/a
 			</span>
 		{:else if c}
 			<span style:font-weight={c.best ? 500 : null}>{format(c.value)}</span>
-			<span class="rt">({formatRatio(c.ratio)})</span>
-		{:else if missing}
+			{#if c.ratio !== null}<span class="rt">({formatRatio(c.ratio)})</span>{/if}
+		{:else if missing === 'searchbench' || missing === 'clickbench'}
 			<span
 				class="muted pen"
-				title="No successful attempt. Not counted in the score; results with more completed queries rank first."
+				title={missing === 'searchbench'
+					? 'No successful attempt. Not counted in the score; results with more completed queries rank first.'
+					: 'No successful attempt. Not counted in the score.'}
 			>
 				n/a
 			</span>

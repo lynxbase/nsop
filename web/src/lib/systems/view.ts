@@ -186,6 +186,15 @@ export const metrics: { key: Metric; label: string }[] = [
 	{ key: 'storage', label: 'Storage size' }
 ];
 
+/** The metrics of a suite's scoring: searchbench has no combined score. */
+export function metricsOf(scoring: SuiteInfo['scoring']): { key: Metric; label: string }[] {
+	return scoring === 'searchbench' ? metrics.filter((m) => m.key !== 'combined') : metrics;
+}
+
+/** The metric the Systems screen opens on: the one that places results. */
+export const defaultMetric = (scoring: SuiteInfo['scoring']): Metric =>
+	scoring === 'searchbench' ? 'hot' : 'combined';
+
 /** The queries a metric's score is over: cold for the cold run, else hot; none for load and storage. */
 const metricKind = (metric: Metric) =>
 	metric === 'cold' ? 'cold' : metric === 'hot' || metric === 'combined' ? 'hot' : null;
@@ -197,18 +206,18 @@ export function completedText(r: RankedResult, metric: Metric): string {
 }
 
 /**
- * Orders the bars of a metric as the server places results: under the
- * coverage rule more completed queries of the metric's kind first, then the
- * smaller score, a result without one last.
+ * Orders the bars of a metric as the server places results: under
+ * searchbench scoring more completed queries of the metric's kind first,
+ * then the smaller score, a result without one last.
  */
 export function compareBars(
 	a: RankedResult,
 	b: RankedResult,
 	metric: Metric,
-	missing: SuiteInfo['missing']
+	scoring: SuiteInfo['scoring']
 ): number {
 	const kind = metricKind(metric);
-	if (missing === 'coverage' && kind) {
+	if (scoring === 'searchbench' && kind) {
 		const c = b.completed[kind] - a.completed[kind];
 		if (c !== 0) return c;
 	}
@@ -307,7 +316,7 @@ function cellOf(f: SuiteFigure, kind: RunSummary['kind']): FigureCell {
 		case 'partial':
 			return {
 				kind: 'score',
-				text: f.score === null ? '' : formatRatio(f.score),
+				text: f.score === null ? '' : `${f.metric === 'hot' ? 'hot ' : ''}${formatRatio(f.score)}`,
 				place: f.place !== null && f.of !== null ? `${f.place} of ${f.of}` : '',
 				chip: f.state === 'partial' ? 'partial' : null,
 				title: f.state === 'partial' ? f.failure : null,
@@ -339,7 +348,8 @@ export function figureText(f: SuiteFigure): string {
 	switch (f.state) {
 		case 'ok':
 		case 'partial': {
-			const score = f.score === null ? '' : ` ${formatRatio(f.score)}`;
+			const score =
+				f.score === null ? '' : ` ${f.metric === 'hot' ? 'hot ' : ''}${formatRatio(f.score)}`;
 			const place = f.place !== null && f.of !== null ? `, ${f.place} of ${f.of}` : '';
 			return `${name}${score}${place}${on}${f.state === 'partial' ? ', partial' : ''}`;
 		}

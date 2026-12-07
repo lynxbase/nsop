@@ -24,6 +24,7 @@ function figure(f: Partial<SuiteFigure>): SuiteFigure {
 		title: 'JSONBench',
 		scale: '1000m',
 		state: 'not-run',
+		metric: 'combined',
 		score: null,
 		place: null,
 		of: null,
@@ -120,6 +121,19 @@ describe('figureText', () => {
 			'ClickBench 100m measured on m6i.8xlarge, another environment'
 		);
 	});
+
+	it('names the hot score of a suite without a combined one', () => {
+		const hot = figure({
+			title: 'SearchBench',
+			scale: '1b',
+			state: 'ok',
+			metric: 'hot',
+			score: 12.17,
+			place: 7,
+			of: 17
+		});
+		expect(figureText(hot)).toBe('SearchBench 1b hot ×12.17, 7 of 17');
+	});
 });
 
 describe('profile of a query', () => {
@@ -166,13 +180,13 @@ describe('compareBars', () => {
 			scores: { combined: score, cold: 1, hot: score, load: hot, storage: null }
 		}) as unknown as RankedResult;
 	const rows = [row('fast', 2, 1), row('full', 3, 4), row('none', 0, null), row('slow', 2, 2)];
-	const order = (metric: 'combined' | 'load', missing: 'penalty' | 'coverage') =>
-		[...rows].sort((a, b) => compareBars(a, b, metric, missing)).map((r) => r.result.system);
+	const order = (metric: 'combined' | 'hot' | 'load', scoring: 'nsop' | 'searchbench') =>
+		[...rows].sort((a, b) => compareBars(a, b, metric, scoring)).map((r) => r.result.system);
 
-	it('puts more completed queries first under coverage, then the smaller score, none last', () => {
-		expect(order('combined', 'coverage')).toEqual(['full', 'fast', 'slow', 'none']);
-		expect(order('combined', 'penalty')).toEqual(['fast', 'slow', 'full', 'none']);
-		expect(order('load', 'coverage')).toEqual(['none', 'fast', 'slow', 'full']);
+	it('puts more completed queries first under searchbench, then the smaller score, none last', () => {
+		expect(order('hot', 'searchbench')).toEqual(['full', 'fast', 'slow', 'none']);
+		expect(order('combined', 'nsop')).toEqual(['fast', 'slow', 'full', 'none']);
+		expect(order('load', 'searchbench')).toEqual(['none', 'fast', 'slow', 'full']);
 	});
 
 	it('counts the queries of the kind a metric is over', () => {
