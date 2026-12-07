@@ -2,6 +2,17 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.7.1 (2026-12-07)
+
+### Bug Fix
+
+- Rewrite a stored result of the same id under import --replace ([a903747](https://github.com/lynxbase/nsop/commit/a903747f3a1993ce940779dde1fa0d94781cb327))
+- Sync a suite result rewritten in place ([f645489](https://github.com/lynxbase/nsop/commit/f6454892a62e27446c14ed9d5f2232f469fa0f7b))
+
+### Documentation
+
+- Record the 0.7.0 changelog ([d16c0d0](https://github.com/lynxbase/nsop/commit/d16c0d064da0a1dcaf9d7bf6211b4eb637225a99))
+
 ## 0.7.0 (2026-12-07)
 
 ### New Feature
