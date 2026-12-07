@@ -191,8 +191,8 @@ by the scores it sent. Shows a relative bar per system (the same score at 1x,
 reason, a matrix of load time, storage size, data quality and each query with
 the ratio to the best system, and a table of runs: version (the date for an
 imported result that records none), type, settings, date, source (run by nsop,
-or imported with its source and licence), scripts, the result file, the
-original file of an import, and the log. When a filter leaves no system, or the
+with nsop linked to its repository, or imported with its source and licence),
+scripts, the result file, the original file of an import, and the log. When a filter leaves no system, or the
 scale, machine or version has no result, the screen says so and links to the
 suite at its default.
 

@@ -643,7 +643,9 @@
 		<td class="l sans">
 			{#if imported && r.source.url}<a href={r.source.url}>
 					{imported}
-				</a>{:else if imported}{imported}{:else}<span class="muted">run by nsop</span>{/if}
+				</a>{:else if imported}{imported}{:else}<span class="muted">
+					run by <a href="https://github.com/lynxbase/nsop">nsop</a>
+				</span>{/if}
 		</td>
 		<td class="l sans">
 			{#if r.source.scripts}<a href={r.source.scripts}>install, load, query</a>{:else}<span
