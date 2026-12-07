@@ -2,6 +2,18 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.4.1 (2026-12-07)
+
+### Bug Fix
+
+- State only the facts all results of a suite machine share ([382f02e](https://github.com/lynxbase/nsop/commit/382f02eebf6f7b33e20289b82e50a7a82d9f1f70))
+- Show each suite result's own hardware in its titles ([e0301e6](https://github.com/lynxbase/nsop/commit/e0301e67281744c30f5e2b36447ca208cdaa1118))
+
+### Documentation
+
+- Record the 0.4.0 changelog ([1f6e9f0](https://github.com/lynxbase/nsop/commit/1f6e9f07d78844f7d3e2922baea51e0ae6266d08))
+- Describe the spec of a suite machine and per-result hardware ([7f6af46](https://github.com/lynxbase/nsop/commit/7f6af46b5e480040701a9b7bf4523da11413dc8f))
+
 ## 0.4.0 (2026-12-06)
 
 ### Backward Incompatible Change
