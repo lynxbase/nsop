@@ -197,6 +197,28 @@ func TestMachineLabel(t *testing.T) {
 	}
 }
 
+// TestMachineSpec checks that the spec of a machine states each fact only
+// when every result's environment states it alike, in any order.
+func TestMachineSpec(t *testing.T) {
+	own := model.Environment{Name: "32vcpu-128gb", Cores: 32, MemoryBytes: 124 << 30, Disk: "gp3 1000 GB, 16000 IOPS, 1000 MB/s", Note: "AWS m6i.8xlarge, eu-north-1"}
+	imported := model.Environment{Name: "32vcpu-128gb", Cores: 32, MemoryBytes: 128 << 30, Note: "GCP n2-standard-32, 3 TB pd-ssd"}
+	bare := model.Environment{Name: "32vcpu-128gb"}
+	for _, c := range []struct {
+		name string
+		envs []model.Environment
+		want string
+	}{
+		{"all equal", []model.Environment{own, own}, "32 cores, 124 GiB, gp3 1000 GB, 16000 IOPS, 1000 MB/s"},
+		{"memory and disk differ", []model.Environment{own, imported, imported}, "32 cores"},
+		{"memory and disk differ, other order", []model.Environment{imported, own, imported}, "32 cores"},
+		{"none common", []model.Environment{own, bare}, ""},
+	} {
+		if m := describeMachine("32vcpu-128gb", c.envs); m.Spec != c.want || m.Label != "32vcpu-128gb" {
+			t.Errorf("%s: label %q, spec %q; want spec %q", c.name, m.Label, m.Spec, c.want)
+		}
+	}
+}
+
 // BenchmarkSuiteView ranks a suite of 43 queries at one scale and machine
 // with 20 other systems and 30 revisions of the own system, as GET
 // /api/v1/suites/{suite} does on each request.

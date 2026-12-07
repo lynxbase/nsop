@@ -5587,7 +5587,7 @@ components:
           examples: [m6i.8xlarge, 'Apple M4 Pro, 12 cores, 24 GiB']
         spec:
           type: [string, 'null']
-          description: Cores, memory and disk from the most complete environment of the machine's results; null when none records more than the type.
+          description: The cores, memory and disk that the environments of all the machine's results state alike, each fact on its own; a fact on which two results differ, or that one lacks, is left out. Null when they share none. Each result's own hardware is in its `environment`.
           examples: ['32 cores, 125 GiB, gp3 1.5 TB']
     QueryInfo:
       type: object

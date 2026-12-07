@@ -89,9 +89,9 @@ type Machine struct {
 	// name; else the CPU, cores and memory, which an ID does not show:
 	// "Apple M4 Pro, 12 cores, 24 GiB".
 	Label string
-	// Spec describes the machine from the most complete environment of its
-	// results: "32 cores, 125 GiB, gp3 1.5 TB"; empty when none records
-	// more than a machine type.
+	// Spec holds the cores, memory and disk that the environments of all
+	// its results state alike: "32 cores, 125 GiB, gp3 1.5 TB"; empty when
+	// they share none.
 	Spec string
 }
 
@@ -480,47 +480,45 @@ func (st *Suite) index() {
 }
 
 // describeMachine names machine key from the environments of its results.
+// Its spec holds only the facts every environment states alike, so that
+// it is true of every result on the machine whatever their order.
 func describeMachine(key string, envs []model.Environment) *Machine {
-	facts := func(e model.Environment) int {
-		n := 0
-		for _, ok := range []bool{e.CPU != "", e.Cores > 0, e.MemoryBytes > 0, e.Disk != ""} {
-			if ok {
-				n++
+	common := func(fact func(model.Environment) string) string {
+		first := fact(envs[0])
+		for _, e := range envs[1:] {
+			if fact(e) != first {
+				return ""
 			}
 		}
-		return n
+		return first
 	}
-	best := envs[0]
-	for _, e := range envs[1:] {
-		if facts(e) > facts(best) {
-			best = e
+	cores := common(func(e model.Environment) string {
+		if e.Cores <= 0 {
+			return ""
 		}
-	}
+		return fmt.Sprintf("%d cores", e.Cores)
+	})
+	memory := common(func(e model.Environment) string {
+		if e.MemoryBytes <= 0 {
+			return ""
+		}
+		return fmt.Sprintf("%d GiB", (e.MemoryBytes+1<<29)>>30)
+	})
+	spec := nonEmpty(cores, memory)
 	m := &Machine{Key: key, Label: key}
-	var spec []string
-	if best.Cores > 0 {
-		spec = append(spec, fmt.Sprintf("%d cores", best.Cores))
-	}
-	if best.MemoryBytes > 0 {
-		spec = append(spec, fmt.Sprintf("%d GiB", (best.MemoryBytes+1<<29)>>30))
-	}
-	if best.MachineType == "" && best.Name == "" {
-		if label := strings.Join(append(nonEmpty(best.CPU), spec...), ", "); label != "" {
+	if common(func(e model.Environment) string { return e.MachineType + e.Name }) == "" {
+		cpu := common(func(e model.Environment) string { return e.CPU })
+		if label := strings.Join(append(nonEmpty(cpu), spec...), ", "); label != "" {
 			m.Label = label
 		}
 	}
-	if best.Disk != "" {
-		spec = append(spec, best.Disk)
-	}
+	spec = append(spec, nonEmpty(common(func(e model.Environment) string { return e.Disk }))...)
 	m.Spec = strings.Join(spec, ", ")
 	return m
 }
 
-func nonEmpty(s string) []string {
-	if s == "" {
-		return nil
-	}
-	return []string{s}
+func nonEmpty(s ...string) []string {
+	return slices.DeleteFunc(s, func(x string) bool { return x == "" })
 }
 
 // index indexes the own results of the repository by revision.
