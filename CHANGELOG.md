@@ -2,6 +2,16 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.4.2 (2026-12-07)
+
+### Bug Fix
+
+- Link nsop in the source cell of a result nsop ran ([0cdd1a1](https://github.com/lynxbase/nsop/commit/0cdd1a18eda01bc1dce0cc5f818d1077efbc6812))
+
+### Documentation
+
+- Record the 0.4.1 changelog ([7d4346d](https://github.com/lynxbase/nsop/commit/7d4346d0e2ee0fce93839f3e0ff008ba9144aaa7))
+
 ## 0.4.1 (2026-12-07)
 
 ### Bug Fix
