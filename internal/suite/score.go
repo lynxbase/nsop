@@ -28,18 +28,29 @@ type Cell struct {
 }
 
 // Scores are the geometric means of a result's ratios. Load and Storage are
-// nil when the result does not have the value.
+// nil when the result does not have the value; under MissingCoverage, Cold
+// is nil without a completed cold query, and Hot and Combined without a
+// completed hot query.
 type Scores struct {
-	Combined, Cold, Hot float64
+	Combined, Cold, Hot *float64
 	Load, Storage       *float64
 }
 
+// Completed counts the queries of a result with a successful attempt of
+// each kind, of the queries compared.
+type Completed struct {
+	Cold, Hot, Of int
+}
+
 // Scored is a result's cells and scores in one comparison. Cold and Hot are
-// in the order of the queries compared.
+// in the order of the queries compared; under MissingCoverage a query
+// without a successful attempt of the kind has a nil cell.
 type Scored struct {
 	Load, Storage *Cell
-	Cold, Hot     []Cell
+	Cold, Hot     []*Cell
 	Scores        Scores
+	Completed     Completed
+	rule          Missing
 }
 
 // times holds a result's time of each query of one kind, the smallest
@@ -91,11 +102,12 @@ func BestTime(q *QueryResult, hot bool) (float64, bool) {
 }
 
 // Compare computes the figures of docs/suites.md, "Derived figures", for
-// results compared with each other over queries: the best value of each row
-// is the smallest among compared. The results of extra, such as a second
-// row of the own system, are ratioed against the same best values and set
-// none. Both are scored in their order.
-func Compare(compared, extra []*Result, queries []string) (scored, extraScored []Scored) {
+// results compared with each other over queries, with missing times scored
+// by rule: the best value of each row is the smallest among compared. The
+// results of extra, such as a second row of the own system, are ratioed
+// against the same best values and set none. Both are scored in their
+// order.
+func Compare(compared, extra []*Result, queries []string, rule Missing) (scored, extraScored []Scored) {
 	all := append(append([]*Result{}, compared...), extra...)
 	cold := make([]times, len(all))
 	hot := make([]times, len(all))
@@ -127,8 +139,10 @@ func Compare(compared, extra []*Result, queries []string) (scored, extraScored [
 	out := make([]Scored, len(all))
 	for i, r := range all {
 		s := &out[i]
-		s.Cold = cells(cold[i], bestCold)
-		s.Hot = cells(hot[i], bestHot)
+		s.rule = rule
+		s.Cold = cells(cold[i], bestCold, rule)
+		s.Hot = cells(hot[i], bestHot, rule)
+		s.Completed = Completed{Cold: completed(cold[i]), Hot: completed(hot[i]), Of: len(queries)}
 		var combined []float64
 		// A best value is infinite when no compared result has one, which
 		// leaves an extra result's value without a ratio.
@@ -142,12 +156,68 @@ func Compare(compared, extra []*Result, queries []string) (scored, extraScored [
 			s.Scores.Storage = &s.Storage.Ratio
 			combined = append(combined, s.Storage.Ratio)
 		}
-		s.Scores.Cold = geomean(ratios(s.Cold, nil))
-		hotRatios := ratios(s.Hot, nil)
-		s.Scores.Hot = geomean(hotRatios)
-		s.Scores.Combined = geomean(append(combined, hotRatios...))
+		coldRatios, hotRatios := ratios(s.Cold, nil), ratios(s.Hot, nil)
+		if rule == MissingPenalty || len(coldRatios) > 0 {
+			s.Scores.Cold = ptr(geomean(coldRatios))
+		}
+		if rule == MissingPenalty || len(hotRatios) > 0 {
+			s.Scores.Hot = ptr(geomean(hotRatios))
+			s.Scores.Combined = ptr(geomean(append(combined, hotRatios...)))
+		}
 	}
 	return out[:len(compared)], out[len(compared):]
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func completed(t times) int {
+	n := 0
+	for _, p := range t.penalty {
+		if !p {
+			n++
+		}
+	}
+	return n
+}
+
+// Order compares the combined scores of two results of one comparison:
+// negative when a ranks before b. Under MissingCoverage more completed hot
+// queries rank first; then the smaller score, and a result without a score
+// last.
+func Order(a, b *Scored) int {
+	if a.rule == MissingCoverage {
+		if c := cmp.Compare(b.Completed.Hot, a.Completed.Hot); c != 0 {
+			return c
+		}
+	}
+	switch x, y := a.Scores.Combined, b.Scores.Combined; {
+	case x == nil || y == nil:
+		return cmp.Compare(boolInt(x == nil), boolInt(y == nil))
+	default:
+		return cmp.Compare(*x, *y)
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// Places returns the place of each result of a comparison: 1 plus the
+// number of results that rank strictly before it (Order).
+func Places(scored []Scored) []int {
+	places := make([]int, len(scored))
+	for i := range scored {
+		places[i] = 1
+		for j := range scored {
+			if Order(&scored[j], &scored[i]) < 0 {
+				places[i]++
+			}
+		}
+	}
+	return places
 }
 
 // bestTimes returns the smallest time of each query over ts, leaving out
@@ -170,17 +240,22 @@ func bestTimes(ts []times, n int) []float64 {
 	return best
 }
 
-func cells(t times, best []float64) []Cell {
-	c := make([]Cell, len(t.value))
+func cells(t times, best []float64, rule Missing) []*Cell {
+	c := make([]*Cell, len(t.value))
 	for i, v := range t.value {
-		c[i] = Cell{Value: v, Ratio: TimeRatio(v, best[i]), Best: !t.penalty[i] && v == best[i], Penalty: t.penalty[i]}
+		if t.penalty[i] && rule == MissingCoverage {
+			continue
+		}
+		c[i] = &Cell{Value: v, Ratio: TimeRatio(v, best[i]), Best: !t.penalty[i] && v == best[i], Penalty: t.penalty[i]}
 	}
 	return c
 }
 
-func ratios(cs []Cell, dst []float64) []float64 {
+func ratios(cs []*Cell, dst []float64) []float64 {
 	for _, c := range cs {
-		dst = append(dst, c.Ratio)
+		if c != nil {
+			dst = append(dst, c.Ratio)
+		}
 	}
 	return dst
 }
@@ -211,18 +286,6 @@ func storageBytes(r *Result) (float64, bool) {
 		return 0, false
 	}
 	return float64(*r.Storage.Bytes), true
-}
-
-// Place returns the place of score among scores: 1 plus the number of
-// smaller scores.
-func Place(score float64, scores []float64) int {
-	n := 1
-	for _, s := range scores {
-		if s < score {
-			n++
-		}
-	}
-	return n
 }
 
 // Usable reports whether a result is compared: it is ok or partial.

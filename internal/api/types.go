@@ -100,8 +100,9 @@ type SuiteFigure struct {
 	// environments exist, not-run when none does.
 	State string `json:"state"`
 	// Score, Place and Of are the combined score of an ok or partial
-	// matching result against the other systems, its place and the
-	// number of results compared.
+	// matching result against the other systems, its place as the Systems
+	// screen ranks it and the number of results compared. Score is nil
+	// where the suite's rule gives none.
 	Score   *float64      `json:"score"`
 	Place   *int          `json:"place"`
 	Of      *int          `json:"of"`
@@ -609,14 +610,17 @@ type SuiteRepository struct {
 }
 
 type SuiteInfo struct {
-	Key          string         `json:"key"`
-	Title        string         `json:"title"`
-	Dataset      *string        `json:"dataset"`
-	Methodology  *string        `json:"methodology"`
-	DefaultScale string         `json:"defaultScale"`
-	Scales       []ScaleInfo    `json:"scales"`
-	Machines     []SuiteMachine `json:"machines"`
-	Queries      []QueryInfo    `json:"queries"`
+	Key          string  `json:"key"`
+	Title        string  `json:"title"`
+	Dataset      *string `json:"dataset"`
+	Methodology  *string `json:"methodology"`
+	DefaultScale string  `json:"defaultScale"`
+	// Missing is how a query without a successful attempt is scored:
+	// penalty or coverage.
+	Missing  string         `json:"missing"`
+	Scales   []ScaleInfo    `json:"scales"`
+	Machines []SuiteMachine `json:"machines"`
+	Queries  []QueryInfo    `json:"queries"`
 }
 
 type ScaleInfo struct {
@@ -706,15 +710,26 @@ type SuiteView struct {
 }
 
 type RankedResult struct {
-	Result  SuiteResult     `json:"result"`
-	Second  bool            `json:"second"`
-	Load    *Cell           `json:"load"`
-	Storage *Cell           `json:"storage"`
-	Quality *Quality        `json:"quality"`
-	Cold    map[string]Cell `json:"cold"`
-	Hot     map[string]Cell `json:"hot"`
-	Scores  SuiteScores     `json:"scores"`
-	Place   int             `json:"place"`
+	Result  SuiteResult `json:"result"`
+	Second  bool        `json:"second"`
+	Load    *Cell       `json:"load"`
+	Storage *Cell       `json:"storage"`
+	Quality *Quality    `json:"quality"`
+	// Cold and Hot hold a cell per query; null for a query without a
+	// successful attempt of the kind under the coverage rule.
+	Cold      map[string]*Cell `json:"cold"`
+	Hot       map[string]*Cell `json:"hot"`
+	Completed Completed        `json:"completed"`
+	Scores    SuiteScores      `json:"scores"`
+	Place     int              `json:"place"`
+}
+
+// Completed counts the queries with a successful attempt of each kind, of
+// the suite's queries.
+type Completed struct {
+	Cold int `json:"cold"`
+	Hot  int `json:"hot"`
+	Of   int `json:"of"`
 }
 
 type Quality struct {
@@ -722,10 +737,12 @@ type Quality struct {
 	Pct  float64 `json:"pct"`
 }
 
+// SuiteScores are null where the coverage rule gives none: cold without a
+// completed cold query, hot and combined without a completed hot query.
 type SuiteScores struct {
-	Combined float64  `json:"combined"`
-	Cold     float64  `json:"cold"`
-	Hot      float64  `json:"hot"`
+	Combined *float64 `json:"combined"`
+	Cold     *float64 `json:"cold"`
+	Hot      *float64 `json:"hot"`
 	Load     *float64 `json:"load"`
 	Storage  *float64 `json:"storage"`
 }

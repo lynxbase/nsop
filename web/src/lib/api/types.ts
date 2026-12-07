@@ -141,7 +141,7 @@ export interface SuiteFigure {
 	title: string;
 	scale: string;
 	state: 'ok' | 'partial' | 'failed' | 'other-environment' | 'not-run';
-	/** Combined score, place and results compared of an ok or partial result; null otherwise. */
+	/** Combined score, place and results compared of an ok or partial result; null otherwise, and the score under coverage without a completed hot query. */
 	score: number | null;
 	place: number | null;
 	of: number | null;
@@ -634,6 +634,8 @@ export interface SuiteInfo {
 	methodology: string | null;
 	/** The declared default scale when it has results, else the scale of the newest result. */
 	defaultScale: string;
+	/** How a query without a successful attempt is scored; penalty when the suite.json declares none. */
+	missing: 'penalty' | 'coverage';
 	/** Scales and machines with at least one result, scales in declared order, machines by key. */
 	scales: ScaleInfo[];
 	machines: MachineInfo[];
@@ -736,7 +738,7 @@ export interface SuiteView {
 	/** The ref of the own row; null without an own result here. */
 	version: string | null;
 	second: string | null;
-	/** ok and partial results after the filters, best combined score first. */
+	/** ok and partial results after the filters, in the order of place. */
 	ranked: RankedResult[];
 	/** failed results after the filters. */
 	failed: SuiteResult[];
@@ -750,17 +752,20 @@ export interface RankedResult {
 	storage: Cell | null;
 	/** load.rows against scale.rows; null without load.rows. */
 	quality: { rows: number; pct: number } | null;
-	/** By query key. */
-	cold: Record<string, Cell>;
-	hot: Record<string, Cell>;
+	/** By query key; null for a query without a successful attempt of the kind under coverage. */
+	cold: Record<string, Cell | null>;
+	hot: Record<string, Cell | null>;
+	/** Queries with a successful attempt of each kind, of the suite's queries. */
+	completed: { cold: number; hot: number; of: number };
+	/** Null under coverage without a completed query: cold of the cold kind, hot and combined of the hot. */
 	scores: {
-		combined: number;
-		cold: number;
-		hot: number;
+		combined: number | null;
+		cold: number | null;
+		hot: number | null;
 		load: number | null;
 		storage: number | null;
 	};
-	/** By the combined score; 0 for the second row. */
+	/** By the combined score, under coverage after the completed hot queries; 0 for the second row. */
 	place: number;
 }
 

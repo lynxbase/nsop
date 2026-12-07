@@ -48,12 +48,8 @@ func rank(own *Result, others []*Result) (score float64, place, of int) {
 			compared = append(compared, r)
 		}
 	}
-	scored, _ := Compare(compared, nil, exampleQueries)
-	scores := make([]float64, len(scored))
-	for i, s := range scored {
-		scores[i] = s.Scores.Combined
-	}
-	return scores[0], Place(scores[0], scores), len(scored)
+	scored, _ := Compare(compared, nil, exampleQueries, MissingPenalty)
+	return *scored[0].Scores.Combined, Places(scored)[0], len(scored)
 }
 
 func TestExampleScores(t *testing.T) {
@@ -101,7 +97,7 @@ func TestMissingTimes(t *testing.T) {
 		{Key: "q2", Cold: []*float64{nil}, Hot: []*float64{nil, nil}, Error: "out of memory"},
 	}}
 	queries := []string{"q1", "q2", "q3"}
-	scored, _ := Compare([]*Result{full, partial}, nil, queries)
+	scored, _ := Compare([]*Result{full, partial}, nil, queries, MissingPenalty)
 	p := scored[1]
 	// The largest time of the partial result is 1 s cold and 0.2 s hot,
 	// so each missing time is 2 × 300 s.
@@ -110,8 +106,8 @@ func TestMissingTimes(t *testing.T) {
 		{Value: 600, Ratio: TimeRatio(600, 4), Penalty: true},
 		{Value: 600, Ratio: TimeRatio(600, 400), Penalty: true},
 	} {
-		if p.Cold[i] != want {
-			t.Errorf("cold cell of %s: %+v, want %+v", queries[i], p.Cold[i], want)
+		if *p.Cold[i] != want {
+			t.Errorf("cold cell of %s: %+v, want %+v", queries[i], *p.Cold[i], want)
 		}
 	}
 	if c := scored[0].Hot[0]; c.Value != 0.5 || c.Best {
@@ -122,22 +118,72 @@ func TestMissingTimes(t *testing.T) {
 		t.Errorf("hot q2 of the full result: %+v, want the best", c)
 	}
 	want := geomean([]float64{TimeRatio(0.2, 0.2), TimeRatio(600, 3), TimeRatio(600, 350)})
-	if p.Scores.Hot != want || p.Scores.Combined != want || p.Load != nil {
+	if *p.Scores.Hot != want || *p.Scores.Combined != want || p.Load != nil || p.Completed != (Completed{Cold: 1, Hot: 1, Of: 3}) {
 		t.Errorf("scores of the partial result: %+v, want hot and combined %v without load", p.Scores, want)
 	}
 	// A result whose largest time exceeds 300 s doubles that.
 	slow := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(500), Hot: seconds(450)}}}
-	scored, _ = Compare([]*Result{slow}, nil, queries)
+	scored, _ = Compare([]*Result{slow}, nil, queries, MissingPenalty)
 	if c := scored[0].Cold[1]; c.Value != 1000 || !c.Penalty {
 		t.Errorf("missing cold q2 after a 500 s query: %+v, want a penalty of 1000 s", c)
 	}
 }
 
+// TestCoverage checks that under MissingCoverage a missing time has no
+// cell and no part in the scores, and that more completed queries rank
+// first, ties sharing a place and a result without one coming last.
+func TestCoverage(t *testing.T) {
+	q := func(key string, v float64) QueryResult {
+		return QueryResult{Key: key, Cold: seconds(v), Hot: seconds(v)}
+	}
+	failed := QueryResult{Key: "q3", Cold: []*float64{nil}, Hot: []*float64{nil}, Error: "unsupported"}
+	all := &Result{Status: StatusOK, Queries: []QueryResult{q("q1", 4), q("q2", 4), q("q3", 4)}}
+	failedOne := &Result{Status: StatusPartial, Queries: []QueryResult{q("q1", 1), q("q2", 1), failed}}
+	lackingOne := &Result{Status: StatusPartial, Queries: []QueryResult{q("q1", 1), q("q2", 1)}}
+	none := &Result{Status: StatusPartial}
+	second := &Result{Status: StatusPartial, Queries: []QueryResult{q("q1", 0.5)}}
+	queries := []string{"q1", "q2", "q3"}
+
+	scored, extra := Compare([]*Result{none, failedOne, all, lackingOne}, []*Result{second}, queries, MissingCoverage)
+	slow := geomean([]float64{TimeRatio(4, 1), TimeRatio(4, 1), 1})
+	for i, want := range []struct {
+		hot   *float64
+		done  int
+		place int
+	}{
+		{nil, 0, 4},
+		{ptr(1.0), 2, 2},
+		{&slow, 3, 1},
+		{ptr(1.0), 2, 2},
+	} {
+		s := scored[i]
+		got := Places(scored)[i]
+		if !equalScore(s.Scores.Hot, want.hot) || !equalScore(s.Scores.Combined, want.hot) || s.Completed.Hot != want.done || s.Completed.Of != 3 || got != want.place {
+			t.Errorf("result %d: hot %v, combined %v, %d of %d completed, place %d; want %v, %d of 3, place %d",
+				i, s.Scores.Hot, s.Scores.Combined, s.Completed.Hot, s.Completed.Of, got, want.hot, want.done, want.place)
+		}
+	}
+	if scored[0].Scores.Cold != nil || scored[1].Hot[2] != nil || scored[3].Cold[2] != nil {
+		t.Errorf("missing times have cells or scores: %+v, %+v, %+v", scored[0].Scores, scored[1].Hot[2], scored[3].Cold[2])
+	}
+	if c := scored[2].Hot[2]; c == nil || !c.Best || c.Penalty {
+		t.Errorf("hot q3 of the only result with it: %+v, want the best", c)
+	}
+	// The second row is ratioed against the compared results and sets no
+	// best value.
+	s := extra[0]
+	if s.Completed.Hot != 1 || s.Hot[1] != nil || s.Hot[0].Best || *s.Scores.Hot != TimeRatio(0.5, 1) {
+		t.Errorf("second row: %d completed, cells %+v, hot %v", s.Completed.Hot, s.Hot, *s.Scores.Hot)
+	}
+}
+
+func equalScore(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+
 func TestSecondRow(t *testing.T) {
 	a := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(2), Hot: seconds(1)}}}
 	b := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(4), Hot: seconds(3)}}}
 	second := &Result{Status: StatusOK, Queries: []QueryResult{{Key: "q1", Cold: seconds(0.5), Hot: seconds(0.5)}}}
-	scored, extra := Compare([]*Result{a, b}, []*Result{second}, []string{"q1"})
+	scored, extra := Compare([]*Result{a, b}, []*Result{second}, []string{"q1"}, MissingPenalty)
 	if !scored[0].Hot[0].Best || extra[0].Hot[0].Best || extra[0].Hot[0].Ratio >= 1 {
 		t.Errorf("a faster second row: compared %+v, second %+v; want the best kept by the compared", scored[0].Hot[0], extra[0].Hot[0])
 	}
@@ -146,10 +192,10 @@ func TestSecondRow(t *testing.T) {
 	// second row's against: they are left out of its scores.
 	load, bytes := 100.0, int64(1<<30)
 	second.Load, second.Storage = &Load{Seconds: &load}, &Storage{Bytes: &bytes}
-	_, extra = Compare([]*Result{a}, []*Result{second}, []string{"q1"})
+	_, extra = Compare([]*Result{a}, []*Result{second}, []string{"q1"}, MissingPenalty)
 	s := extra[0]
-	if want := TimeRatio(0.5, 1); s.Load != nil || s.Storage != nil || s.Scores.Combined != want {
-		t.Errorf("second row with the only load and storage: load %+v, storage %+v, combined %v; want neither and %v", s.Load, s.Storage, s.Scores.Combined, want)
+	if want := TimeRatio(0.5, 1); s.Load != nil || s.Storage != nil || *s.Scores.Combined != want {
+		t.Errorf("second row with the only load and storage: load %+v, storage %+v, combined %v; want neither and %v", s.Load, s.Storage, *s.Scores.Combined, want)
 	}
 }
 

@@ -98,8 +98,11 @@ func (s *Server) suiteView(w http.ResponseWriter, r *http.Request) error {
 			Result: suiteResult(rk.Result),
 			Second: rk.Second,
 			Load:   cell(rk.Load),
-			Cold:   make(map[string]Cell, len(keys)),
-			Hot:    make(map[string]Cell, len(keys)),
+			Cold:   make(map[string]*Cell, len(keys)),
+			Hot:    make(map[string]*Cell, len(keys)),
+			Completed: Completed{
+				Cold: rk.Completed.Cold, Hot: rk.Completed.Hot, Of: rk.Completed.Of,
+			},
 			Scores: SuiteScores{
 				Combined: rk.Scores.Combined,
 				Cold:     rk.Scores.Cold,
@@ -114,8 +117,8 @@ func (s *Server) suiteView(w http.ResponseWriter, r *http.Request) error {
 			out.Quality = &Quality{Rows: *l.Rows, Pct: float64(*l.Rows) / float64(f.Scale.Rows) * 100}
 		}
 		for i, k := range keys {
-			out.Cold[k] = *cell(&rk.Cold[i])
-			out.Hot[k] = *cell(&rk.Hot[i])
+			out.Cold[k] = cell(rk.Cold[i])
+			out.Hot[k] = cell(rk.Hot[i])
 		}
 		resp.Ranked = append(resp.Ranked, out)
 	}
@@ -366,6 +369,7 @@ func suiteInfo(st *catalog.Suite) SuiteInfo {
 		Dataset:      optString(st.Dataset),
 		Methodology:  optString(st.Methodology),
 		DefaultScale: st.DefaultScale,
+		Missing:      string(st.Missing()),
 		Scales:       []ScaleInfo{},
 		Machines:     []SuiteMachine{},
 		Queries:      []QueryInfo{},
@@ -539,7 +543,7 @@ func suiteFigures(rss []catalog.RunSuite) []SuiteFigure {
 			f.Machine = &m
 			f.Failure = optString(r.Failure)
 			if rs.Matched && r.Figure != nil {
-				f.Score, f.Place, f.Of = &r.Figure.Score, &r.Figure.Place, &r.Figure.Of
+				f.Score, f.Place, f.Of = r.Figure.Score, &r.Figure.Place, &r.Figure.Of
 			}
 		}
 		out = append(out, f)

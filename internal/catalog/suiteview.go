@@ -39,8 +39,8 @@ type View struct {
 	// Version and Second are the own results of the two rows; nil when
 	// there is none.
 	Version, Second *SuiteResult
-	// Ranked are the ok and partial results after the filters, best
-	// combined score first, the second row among them.
+	// Ranked are the ok and partial results after the filters in the
+	// order of the combined score (suite.Order), the second row among them.
 	Ranked []Ranked
 	// Failed are the failed results after the filters.
 	Failed []*SuiteResult
@@ -51,7 +51,7 @@ type Ranked struct {
 	Result *SuiteResult
 	Second bool
 	suite.Scored
-	// Place is by the combined score; 0 for the second row.
+	// Place is by the order of the combined score; 0 for the second row.
 	Place int
 }
 
@@ -119,18 +119,15 @@ func (st *Suite) View(f *Field, opt ViewOptions) (*View, error) {
 	if len(compared) == 0 {
 		return v, nil
 	}
-	scored, extraScored := suite.Compare(resultsOf(compared), resultsOf(extra), st.QueryKeys())
-	scores := make([]float64, len(scored))
+	scored, extraScored := suite.Compare(resultsOf(compared), resultsOf(extra), st.QueryKeys(), st.Missing())
+	places := suite.Places(scored)
 	for i, sc := range scored {
-		scores[i] = sc.Scores.Combined
-	}
-	for i, sc := range scored {
-		v.Ranked = append(v.Ranked, Ranked{Result: compared[i], Scored: sc, Place: suite.Place(scores[i], scores)})
+		v.Ranked = append(v.Ranked, Ranked{Result: compared[i], Scored: sc, Place: places[i]})
 	}
 	for i, sc := range extraScored {
 		v.Ranked = append(v.Ranked, Ranked{Result: extra[i], Second: true, Scored: sc})
 	}
-	slices.SortStableFunc(v.Ranked, func(a, b Ranked) int { return cmp.Compare(a.Scores.Combined, b.Scores.Combined) })
+	slices.SortStableFunc(v.Ranked, func(a, b Ranked) int { return suite.Order(&a.Scored, &b.Scored) })
 	return v, nil
 }
 

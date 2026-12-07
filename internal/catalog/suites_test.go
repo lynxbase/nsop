@@ -106,7 +106,7 @@ func TestRunSuites(t *testing.T) {
 		if r := rs[0].Result; r != nil {
 			got += " " + r.ID
 			if rs[0].Matched && r.Figure != nil {
-				got += fmt.Sprintf(" ×%.2f, %d of %d", r.Figure.Score, r.Figure.Place, r.Figure.Of)
+				got += fmt.Sprintf(" ×%.2f, %d of %d", *r.Figure.Score, r.Figure.Place, r.Figure.Of)
 			}
 		}
 		if got != c.want {
@@ -164,12 +164,12 @@ func TestSuiteView(t *testing.T) {
 	}
 	var got []string
 	for _, r := range v.Ranked {
-		got = append(got, fmt.Sprintf("%s ×%.2f %d", r.Result.System.Key, r.Scores.Combined, r.Place))
+		got = append(got, fmt.Sprintf("%s ×%.2f %d", r.Result.System.Key, *r.Scores.Combined, r.Place))
 	}
 	if want := "clickhouse ×1.54 1, lynxdb ×1.80 2, victorialogs ×2.99 3"; strings.Join(got, ", ") != want {
 		t.Errorf("ranked: %s, want %s", strings.Join(got, ", "), want)
 	}
-	if f := s.SuiteResult("lynxdb-26.12.2.9").Figure; f == nil || fmt.Sprintf("×%.2f, %d of %d", f.Score, f.Place, f.Of) != "×1.80, 2 of 3" {
+	if f := s.SuiteResult("lynxdb-26.12.2.9").Figure; f == nil || fmt.Sprintf("×%.2f, %d of %d", *f.Score, f.Place, f.Of) != "×1.80, 2 of 3" {
 		t.Errorf("figure of LynxDB 26.12.2.9: %+v, want ×1.80, 2 of 3", f)
 	}
 
