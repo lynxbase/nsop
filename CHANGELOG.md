@@ -2,7 +2,19 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
-## Unreleased
+## 0.6.0 (2026-12-07)
+
+### New Feature
+
+- Score a suite by the rules of clickbench or searchbench ([006fd04](https://github.com/lynxbase/nsop/commit/006fd043f9b258cb0690461ff70e4aa89eb7de20))
+- Show a suite on the Systems screen by its scoring rules ([f62dd4b](https://github.com/lynxbase/nsop/commit/f62dd4b72af193ecf98dc310910082e2dc04c1ec))
+
+### Documentation
+
+- Record the 0.4.3 changelog ([796bc37](https://github.com/lynxbase/nsop/commit/796bc37c2106b44b4e916af385f989804a597b9b))
+- Describe the scoring rule sets of a suite ([2f7a7f8](https://github.com/lynxbase/nsop/commit/2f7a7f8e39cd6c546a8973f8bb508fc472a5bc58))
+
+## 0.5.0 (2026-12-07)
 
 ### New Feature
 
