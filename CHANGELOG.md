@@ -2,6 +2,21 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.7.0 (2026-12-07)
+
+### New Feature
+
+- Score a suite by the rules of jsonbench ([d3504b7](https://github.com/lynxbase/nsop/commit/d3504b7b307aa05aa0d0aac4effad940e0d1697e))
+- Name the jsonbench weights and loaded share on the Systems screen ([b85e0c4](https://github.com/lynxbase/nsop/commit/b85e0c4799dc6e0f18a3f47bb70e6175ea047240))
+
+### Refactoring
+
+- Hold the clickbench rule set as page rules with constants ([501e3cf](https://github.com/lynxbase/nsop/commit/501e3cfdbea26dc64f8cb74fa309260cdbbd3054))
+
+### Documentation
+
+- Record the 0.6.0 changelog ([ca915eb](https://github.com/lynxbase/nsop/commit/ca915ebbbfa8fc9c3107784ed93df8724ac43c35))
+
 ## 0.6.0 (2026-12-07)
 
 ### New Feature
