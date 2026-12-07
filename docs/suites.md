@@ -765,8 +765,12 @@ compares them. The machine of an environment is its machine type, with
 name; without either, its ID. The key stays in URLs. The label the screen
 shows is the key, except for a machine keyed by its ID, which is shown as its
 CPU, cores and memory from the environment ("Apple M4 Pro, 12 cores, 24 GiB").
-The machine's description, "32 cores, 125 GiB, gp3 1.5 TB", comes from the
-most complete environment among the results on that machine.
+The machine's description, "32 cores, 125 GiB, gp3 1.5 TB", holds the cores,
+memory and disk that every result on that machine records alike; a fact on
+which two results differ, or that one lacks, is left out, and without a
+shared fact there is no description. Each result's own hardware, with its
+note and disk, is in the title of its row in the ranking and of its column in
+the detailed comparison.
 
 ### Matching
 
@@ -1056,7 +1060,7 @@ export interface MachineInfo {
 	key: string;
 	/** What to show: the key, or for a machine without a type or name, whose key is an ID, "Apple M4 Pro, 12 cores, 24 GiB". */
 	label: string;
-	/** "32 cores, 125 GiB, gp3 1.5 TB"; null when no result records more than the type. */
+	/** "32 cores, 125 GiB, gp3 1.5 TB": what all results on the machine share; null when they share none. */
 	spec: string | null;
 }
 
@@ -1348,7 +1352,7 @@ holds more than one repository, as for every other request and page.
 | System name | `result.json` `system.name` of the system's newest result |
 | Type filter | `system.tags` of the systems shown, as ClickBench's filter does |
 | Query language and its source link | `system.language`, and `systems[].language` and `systems[].source` of `nsop.yaml`; for the own system, the text's file in the repository and at the revision that `source.scripts` names, else in the repository of the runs on GitHub at the revision. Without either, no link |
-| Machine and its spec | The environment's machine; `MachineInfo.spec` from `cores`, `memoryBytes` and `disk` |
+| Machine and its spec | The environment's machine; `MachineInfo.spec` from the `cores`, `memoryBytes` and `disk` that all results on the machine state alike. Each result's own hardware and `note` are in the title of its row and its column |
 | Scale label | Derived from `rows`: "1 billion" |
 | Settings | `system.settings`; empty shows "as in" and the suite's title |
 | Scripts | `source.scripts`; for a result nsop ran, the suite's `dir` from `suite.json` at the revision's commit, else its tag, on GitHub, when a run names the repository's GitHub name |
