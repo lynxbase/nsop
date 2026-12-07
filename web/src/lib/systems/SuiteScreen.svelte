@@ -30,6 +30,8 @@
 		ratioColor,
 		resultMachineTitle,
 		ratioLegend,
+		compareBars,
+		completedText,
 		queriesText,
 		sentence,
 		systemsText,
@@ -146,15 +148,19 @@
 
 	/** A row's score in the metric; null sorts last, for a result without that figure. */
 	const scoreOf = (r: RankedResult) => r.scores[metric];
-	const ranked = $derived.by(() => {
-		if (!view) return [];
-		return [...view.ranked].sort((a, b) => {
-			const x = scoreOf(a);
-			const y = scoreOf(b);
-			if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-			return x - y;
-		});
-	});
+	const ranked = $derived(
+		view ? [...view.ranked].sort((a, b) => compareBars(a, b, metric, view.suite.missing)) : []
+	);
+	/** What the Queries column of the bars counts; "" for load and storage, which it leaves empty. */
+	const queriesTitle = $derived(
+		{
+			combined: "Queries with a successful hot attempt, of the suite's queries",
+			cold: "Queries with a successful cold attempt, of the suite's queries",
+			hot: "Queries with a successful hot attempt, of the suite's queries",
+			load: '',
+			storage: ''
+		}[metric]
+	);
 	const barMax = $derived(Math.max(0, ...ranked.map((r) => scoreOf(r) ?? 0)) * 1.08);
 	const queries = $derived(suite.queries);
 	const queryRange = $derived(queriesText(queries.map((q) => q.label)));
@@ -234,6 +240,12 @@
 	/** Whether a cell of the matrix shows a penalty, for the legend. */
 	const hasPenalty = $derived(
 		ranked.some((r) => [r.load, r.storage, ...Object.values(r[timesShown])].some((c) => c?.penalty))
+	);
+	/** Under coverage a query without a successful attempt has no cell. */
+	const coverage = $derived(view?.suite.missing === 'coverage');
+	/** Whether a query cell of the matrix shows a time left out under coverage, for the legend. */
+	const hasMissing = $derived(
+		coverage && ranked.some((r) => queries.some((q) => (r[timesShown][q.key] ?? null) === null))
 	);
 
 	const filtered = $derived(systemsParam.length > 0 || typesParam.length > 0);
@@ -431,7 +443,11 @@
 				class="brun"
 			>
 				Run
-			</span><span class="bscore">Score</span>
+			</span><span class="bq" title={queriesTitle}>{queriesTitle ? 'Queries' : ''}</span><span
+				class="bscore"
+			>
+				Score
+			</span>
 		</div>
 		{#each ranked as r (rowId(r))}
 			{@const score = scoreOf(r)}
@@ -468,7 +484,9 @@
 					{:else}
 						<span class="m muted">{r.result.date}</span>
 					{/if}
-				</span><span class="m bscore">{score === null ? '' : formatRatio(score)}</span>
+				</span><span class="m muted bq">{completedText(r, metric)}</span><span class="m bscore">
+					{score === null ? '' : formatRatio(score)}
+				</span>
 			</div>
 		{/each}
 		{#each view.failed as f (f.id)}
@@ -489,7 +507,7 @@
 					{:else}
 						<span title="The result has no log"><Chip tone="bad">failed</Chip></span>
 					{/if}
-				</span><span class="bscore"></span>
+				</span><span class="bq"></span><span class="bscore"></span>
 			</div>
 		{/each}
 		{#if ranked.length > 0}
@@ -563,13 +581,33 @@
 							</td>
 						{/each}
 					</tr>
+					<tr>
+						<td
+							class="l rl"
+							title="Queries with a successful {timesShown} attempt, of the suite's queries"
+						>
+							Queries
+						</td>
+						{#each ranked as r (rowId(r))}
+							{@const id = rowId(r)}
+							<td
+								class="c"
+								class:hl={hovered === id}
+								style:background={qualityColor((r.completed[timesShown] / r.completed.of) * 100)}
+								onmouseenter={() => (hovered = id)}
+								onmouseleave={() => (hovered = null)}
+							>
+								{r.completed[timesShown]}/{r.completed.of}
+							</td>
+						{/each}
+					</tr>
 					{#each queries as q, i (i)}
 						<tr>
 							<td class="l rl">
 								<a href={queryUrl(suite.key, q.key, queryParams)} title={q.title}>{q.label}</a>
 							</td>
 							{#each ranked as r (rowId(r))}
-								{@render cell(rowId(r), r[timesShown][q.key] ?? null, formatTime)}
+								{@render cell(rowId(r), r[timesShown][q.key] ?? null, formatTime, coverage)}
 							{/each}
 						</tr>
 					{/each}
@@ -584,6 +622,11 @@
 			{#if hasPenalty}
 				<span class="key">
 					<span class="m muted pen">n/a</span> no successful attempt, counted as a penalty in the score
+				</span>
+			{:else if hasMissing}
+				<span class="key">
+					<span class="m muted pen">n/a</span> no successful attempt, not counted; more completed queries
+					rank first
 				</span>
 			{/if}
 			<span class="hint">
@@ -667,7 +710,8 @@
 {#snippet cell(
 	id: string,
 	c: { value: number; ratio: number; best: boolean; penalty: boolean } | null,
-	format: (v: number) => string
+	format: (v: number) => string,
+	missing = false
 )}
 	<td
 		class="c"
@@ -686,6 +730,13 @@
 		{:else if c}
 			<span style:font-weight={c.best ? 500 : null}>{format(c.value)}</span>
 			<span class="rt">({formatRatio(c.ratio)})</span>
+		{:else if missing}
+			<span
+				class="muted pen"
+				title="No successful attempt. Not counted in the score; results with more completed queries rank first."
+			>
+				n/a
+			</span>
 		{:else}
 			<span class="muted">–</span>
 		{/if}
@@ -740,7 +791,7 @@
 	}
 	.bgrid {
 		display: grid;
-		grid-template-columns: 250px minmax(0, 1fr) 84px 64px;
+		grid-template-columns: 250px minmax(0, 1fr) 84px 44px 64px;
 		gap: 10px;
 		font-size: 12px;
 	}
@@ -754,6 +805,7 @@
 	.btitle {
 		text-align: center;
 	}
+	.bq,
 	.bscore {
 		text-align: right;
 	}
@@ -903,15 +955,16 @@
 
 	@media (max-width: 700px) {
 		.bgrid {
-			grid-template-columns: minmax(0, 1fr) auto 64px;
-			grid-template-areas: 'name run score' 'bar bar bar';
+			grid-template-columns: minmax(0, 1fr) auto auto 64px;
+			grid-template-areas: 'name run queries score' 'bar bar bar bar';
 			gap: 2px 10px;
 		}
 		.bhead {
-			grid-template-areas: 'bar bar bar';
+			grid-template-areas: 'bar bar bar bar';
 		}
 		.bhead .bname,
 		.bhead .brun,
+		.bhead .bq,
 		.bhead .bscore {
 			display: none;
 		}
@@ -933,6 +986,9 @@
 		}
 		.brun {
 			grid-area: run;
+		}
+		.bq {
+			grid-area: queries;
 		}
 		.bscore {
 			grid-area: score;

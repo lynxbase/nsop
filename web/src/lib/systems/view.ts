@@ -7,6 +7,7 @@ import type {
 	EnvironmentInfo,
 	MachineInfo,
 	ProfileType,
+	RankedResult,
 	RunSummary,
 	ScaleInfo,
 	SuiteFigure,
@@ -184,6 +185,38 @@ export const metrics: { key: Metric; label: string }[] = [
 	{ key: 'load', label: 'Load time' },
 	{ key: 'storage', label: 'Storage size' }
 ];
+
+/** The queries a metric's score is over: cold for the cold run, else hot; none for load and storage. */
+const metricKind = (metric: Metric) =>
+	metric === 'cold' ? 'cold' : metric === 'hot' || metric === 'combined' ? 'hot' : null;
+
+/** "62/67": the queries a result completed of the kind a metric's score is over; "" for load and storage. */
+export function completedText(r: RankedResult, metric: Metric): string {
+	const kind = metricKind(metric);
+	return kind ? `${r.completed[kind]}/${r.completed.of}` : '';
+}
+
+/**
+ * Orders the bars of a metric as the server places results: under the
+ * coverage rule more completed queries of the metric's kind first, then the
+ * smaller score, a result without one last.
+ */
+export function compareBars(
+	a: RankedResult,
+	b: RankedResult,
+	metric: Metric,
+	missing: SuiteInfo['missing']
+): number {
+	const kind = metricKind(metric);
+	if (missing === 'coverage' && kind) {
+		const c = b.completed[kind] - a.completed[kind];
+		if (c !== 0) return c;
+	}
+	const x = a.scores[metric];
+	const y = b.scores[metric];
+	if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+	return x - y;
+}
 
 // --- chart labels ---------------------------------------------------------------
 

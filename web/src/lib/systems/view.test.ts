@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { MachineInfo, RunSummary, SuiteFigure } from '#lib/api/types.ts';
+import type { MachineInfo, RankedResult, RunSummary, SuiteFigure } from '#lib/api/types.ts';
 import {
 	clearPlace,
+	compareBars,
+	completedText,
 	figureCell,
 	figureText,
 	machineText,
@@ -153,6 +155,30 @@ describe('clearPlace', () => {
 				[...obstacles, box(40, 100)]
 			)
 		).toBe(0);
+	});
+});
+
+describe('compareBars', () => {
+	const row = (key: string, hot: number, score: number | null) =>
+		({
+			result: { system: key },
+			completed: { cold: 3, hot, of: 3 },
+			scores: { combined: score, cold: 1, hot: score, load: hot, storage: null }
+		}) as unknown as RankedResult;
+	const rows = [row('fast', 2, 1), row('full', 3, 4), row('none', 0, null), row('slow', 2, 2)];
+	const order = (metric: 'combined' | 'load', missing: 'penalty' | 'coverage') =>
+		[...rows].sort((a, b) => compareBars(a, b, metric, missing)).map((r) => r.result.system);
+
+	it('puts more completed queries first under coverage, then the smaller score, none last', () => {
+		expect(order('combined', 'coverage')).toEqual(['full', 'fast', 'slow', 'none']);
+		expect(order('combined', 'penalty')).toEqual(['fast', 'slow', 'full', 'none']);
+		expect(order('load', 'coverage')).toEqual(['none', 'fast', 'slow', 'full']);
+	});
+
+	it('counts the queries of the kind a metric is over', () => {
+		expect(completedText(rows[0], 'hot')).toBe('2/3');
+		expect(completedText(rows[0], 'cold')).toBe('3/3');
+		expect(completedText(rows[0], 'storage')).toBe('');
 	});
 });
 
