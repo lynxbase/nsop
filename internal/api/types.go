@@ -617,8 +617,8 @@ type SuiteInfo struct {
 	Dataset      *string `json:"dataset"`
 	Methodology  *string `json:"methodology"`
 	DefaultScale string  `json:"defaultScale"`
-	// Scoring names the rules the suite is scored by: nsop, clickbench or
-	// searchbench.
+	// Scoring names the rules the suite is scored by: nsop, clickbench,
+	// jsonbench or searchbench.
 	Scoring  string         `json:"scoring"`
 	Scales   []ScaleInfo    `json:"scales"`
 	Machines []SuiteMachine `json:"machines"`
@@ -691,12 +691,12 @@ type SuiteFiles struct {
 
 type Cell struct {
 	Value float64 `json:"value"`
-	// Ratio is nil for a value that is not ranked (clickbench scoring).
+	// Ratio is nil for a value that is not ranked (clickbench and jsonbench scoring).
 	Ratio   *float64 `json:"ratio"`
 	Best    bool     `json:"best"`
 	Penalty bool     `json:"penalty"`
 	// AttemptFailed is set on the penalty of a hot time missing because one
-	// hot attempt failed while another succeeded (clickbench scoring).
+	// hot attempt failed while another succeeded (clickbench and jsonbench scoring).
 	AttemptFailed bool `json:"attemptFailed"`
 }
 
@@ -722,7 +722,7 @@ type RankedResult struct {
 	Storage *Cell       `json:"storage"`
 	Quality *Quality    `json:"quality"`
 	// Cold and Hot hold a cell per query; null for a missing time that is no
-	// term of the score (searchbench and clickbench scoring).
+	// term of the score (searchbench, clickbench and jsonbench scoring).
 	Cold      map[string]*Cell `json:"cold"`
 	Hot       map[string]*Cell `json:"hot"`
 	Completed Completed        `json:"completed"`

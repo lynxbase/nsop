@@ -5553,7 +5553,7 @@ components:
           examples: [1000m]
         scoring:
           type: string
-          enum: [nsop, clickbench, searchbench]
+          enum: [nsop, clickbench, jsonbench, searchbench]
           description: The rules the suite is scored by (docs/suites.md, "Derived figures"); `nsop` when the `suite.json` declares none.
         scales:
           type: array
@@ -5739,15 +5739,15 @@ components:
           description: Seconds for times, bytes for storage.
         ratio:
           type: [number, 'null']
-          description: '`(value + 0.01) / (best + 0.01)` for times, `value / best` for storage, and for the load time under `clickbench` scoring; below 1 only on the second row. Null for a value that is not ranked under `clickbench` scoring: of a result the metric does not rank, or in a row no ranked result has a value in.'
+          description: '`(value + 0.01) / (best + 0.01)` for times, `value / best` for storage, and for the load time under `clickbench` and `jsonbench` scoring; below 1 only on the second row. Null for a value that is not ranked under `clickbench` or `jsonbench` scoring: of a result the metric does not rank, or in a row no ranked result has a value in.'
         best:
           type: boolean
         penalty:
           type: boolean
-          description: The value is the penalty of a missing time, `2 × max(300 s, the result's largest time of that kind)` (docs/suites.md, "Derived figures").
+          description: The value is the penalty of a missing time, `2 × max(300 s, the result's largest time of that kind)`, 3600 s under `jsonbench` scoring (docs/suites.md, "Derived figures").
         attemptFailed:
           type: boolean
-          description: Under `clickbench` scoring, a penalty of a hot time that is missing because one hot attempt failed while another succeeded.
+          description: Under `clickbench` and `jsonbench` scoring, a penalty of a hot time that is missing because one hot attempt failed while another succeeded.
     SuiteView:
       type: object
       required: [repo, suite, scale, machine, systems, versions, version, second, ranked, failed]
@@ -5819,21 +5819,21 @@ components:
             - type: 'null'
         cold:
           type: object
-          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench` and `clickbench` scoring.
+          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench`, `clickbench` and `jsonbench` scoring.
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/Cell'
               - type: 'null'
         hot:
           type: object
-          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench` and `clickbench` scoring.
+          description: Cells by query key, one for every query of the suite; null for a missing time that is no term of the score, under `searchbench`, `clickbench` and `jsonbench` scoring.
           additionalProperties:
             oneOf:
               - $ref: '#/components/schemas/Cell'
               - type: 'null'
         completed:
           type: object
-          description: Queries with a time of each kind, of the suite's queries; under `clickbench` scoring a hot time needs every hot attempt to succeed.
+          description: Queries with a time of each kind, of the suite's queries; under `clickbench` and `jsonbench` scoring a hot time needs every hot attempt to succeed.
           required: [cold, hot, of]
           properties:
             cold:
@@ -5849,7 +5849,7 @@ components:
           properties:
             combined:
               type: [number, 'null']
-              description: Of the load ratio, the storage ratio and every hot ratio; under `clickbench` scoring ClickBench's weighted mean; null under `searchbench` scoring and where the rules give none.
+              description: Of the load ratio, the storage ratio and every hot ratio; under `clickbench` and `jsonbench` scoring the page's weighted mean; null under `searchbench` scoring and where the rules give none.
             cold:
               type: [number, 'null']
               description: Null where the suite's rules give none (docs/suites.md, "Derived figures").

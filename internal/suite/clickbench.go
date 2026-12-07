@@ -6,9 +6,9 @@ import (
 )
 
 // pageRules are the rules of a benchmark's page that nsop reproduces: how
-// ClickBench's index.html computes the summary. Each metric ranks only
-// some results (metricExcludes), and the combined score is a weighted
-// geometric mean.
+// ClickBench's index.html, and JSONBench's json/index.html, which shares
+// its code, compute the summary. Each metric ranks only some results
+// (metricExcludes), and the combined score is a weighted geometric mean.
 type pageRules struct {
 	scoring Scoring
 	// penaltyFloor is the least time in seconds a missing time counts as,
@@ -17,9 +17,11 @@ type pageRules struct {
 	// loadRanked and storageRanked say whether a load time in seconds or a
 	// storage size in bytes is ranked.
 	loadRanked, storageRanked func(float64) bool
+	// quality divides the combined score by the share of the rows loaded.
+	quality bool
 }
 
-// The shares of the combined score.
+// The shares of the combined score, the same on both pages.
 const (
 	pageLoadShare    = 0.1
 	pageStorageShare = 0.1
@@ -36,6 +38,15 @@ var (
 		loadRanked:    func(s float64) bool { return s >= 5 },
 		storageRanked: func(b float64) bool { return b >= 1e9 },
 	}
+	// jsonBenchRules: some systems take hours for a query at the largest
+	// scale, hence the larger floor; any known load time and size ranks.
+	jsonBenchRules = &pageRules{
+		scoring:       ScoringJSONBench,
+		penaltyFloor:  3600,
+		loadRanked:    func(s float64) bool { return s > 0 },
+		storageRanked: func(b float64) bool { return b > 0 },
+		quality:       true,
+	}
 )
 
 // pageRulesOf returns the page rules of scoring; nil for nsop's own and
@@ -44,6 +55,8 @@ func pageRulesOf(scoring Scoring) *pageRules {
 	switch scoring {
 	case ScoringClickBench:
 		return clickBenchRules
+	case ScoringJSONBench:
+		return jsonBenchRules
 	}
 	return nil
 }
@@ -203,8 +216,10 @@ func (p *pageRules) compare(compared, extra []*Result, cold, hot []times, n int)
 // b of the results it ranks: the weighted geometric mean of the hot and
 // cold scores, the load ratio and the storage ratio. Without a cold run
 // its share goes to hot; without a load or a size that term is left out
-// and the rest is divided by the shares that remain. It is nil when r has
-// no hot score, or no cold score where it has a cold run.
+// and the rest is divided by the shares that remain. With quality, it is
+// then divided by the share of the scale's rows loaded, when that is known
+// and below 1. It is nil when r has no hot score, or no cold score where
+// it has a cold run.
 func (p *pageRules) combinedScore(r *Result, cold, hot times, b pageBaseline) *float64 {
 	hotScore := pageScore(hot, b.hot)
 	if hotScore == nil {
@@ -234,5 +249,18 @@ func (p *pageRules) combinedScore(r *Result, cold, hot times, b pageBaseline) *f
 	} else {
 		dropped += pageStorageShare
 	}
-	return ptr(math.Exp(sum / (1 - dropped)))
+	score := math.Exp(sum / (1 - dropped))
+	if share, ok := loadedShare(r); p.quality && ok && share > 0 && share < 1 {
+		score /= share
+	}
+	return ptr(score)
+}
+
+// loadedShare is the share of the scale's rows the result loaded; false
+// when the result does not say how many.
+func loadedShare(r *Result) (float64, bool) {
+	if r.Load == nil || r.Load.Rows == nil || r.Scale.Rows <= 0 {
+		return 0, false
+	}
+	return float64(*r.Load.Rows) / float64(r.Scale.Rows), true
 }

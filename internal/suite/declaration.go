@@ -214,6 +214,7 @@ type Scoring string
 const (
 	ScoringNsop        Scoring = ""
 	ScoringClickBench  Scoring = "clickbench"
+	ScoringJSONBench   Scoring = "jsonbench"
 	ScoringSearchBench Scoring = "searchbench"
 )
 
@@ -227,8 +228,8 @@ func (s Scoring) Name() string {
 
 // checkScoring adds a problem unless s is empty or names a rule set.
 func checkScoring(p *problems, field string, s Scoring) {
-	if s != ScoringNsop && s != ScoringClickBench && s != ScoringSearchBench {
-		p.add(field, "%q is neither clickbench nor searchbench", s)
+	if s != ScoringNsop && s != ScoringClickBench && s != ScoringJSONBench && s != ScoringSearchBench {
+		p.add(field, "%q is none of clickbench, jsonbench and searchbench", s)
 	}
 }
 

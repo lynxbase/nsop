@@ -203,6 +203,9 @@ published rules it follows. `scoring: clickbench` scores as ClickBench's page
 does: hot times only where every hot attempt succeeded, a weighted Combined
 score (hot 60%, cold 20%, load 10%, storage 10%), and each metric ranking
 only the systems ClickBench ranks by it, the others listed last.
+`scoring: jsonbench` scores as JSONBench's page does: ClickBench's rules with
+a 3600 s floor for a missing time, any known load time and size ranked, and
+Combined divided by the share of the documents loaded.
 `scoring: searchbench` ranks as SearchBench does: a missing time is left out of
 the scores, results with more completed queries rank first, and there is no
 Combined score, so the screen opens on Hot and the Releases page shows the hot

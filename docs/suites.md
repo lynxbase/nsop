@@ -511,7 +511,7 @@ to the run's.
 | `suites[].command` | list of strings | yes | The harness: program and arguments, run in `dir` without a shell |
 | `suites[].timeout` | duration | no | `12h`; nsop stops the harness after it. Default `6h` |
 | `suites[].default-scale` | key | no | The scale of the Releases columns and of search. Default the last scale |
-| `suites[].scoring` | `clickbench` or `searchbench` | no | Score the suite by that benchmark's published rules; see [Derived figures](#derived-figures). Default nsop's own |
+| `suites[].scoring` | `clickbench`, `jsonbench` or `searchbench` | no | Score the suite by that benchmark's published rules; see [Derived figures](#derived-figures). Default nsop's own |
 | `suites[].settings` | string | no | What the own system's setup changes from its defaults, shown in the runs table |
 | `suites[].scales[]` | `{ key, rows }` | yes | Each scale: key and number of rows |
 | `suites[].queries[]` | `{ key, title, kind }` | see above | Each query in order; `title` and `kind` (`aggregation query`) are optional |
@@ -806,7 +806,8 @@ formulas reproduce the mockups' figures (LynxDB 26.12.2.9 on JSONBench
 1000m: ×1.83, 2 of 9), with a penalty for missing times taken from
 ClickBench's. A suite's `scoring` key replaces them with the published rules
 of a benchmark: `clickbench`, as ClickBench's page (`index.html`) computes its
-summary, or `searchbench`, as SearchBench's site ranks engines.
+summary, `jsonbench`, as JSONBench's page (`json/index.html`) does, or
+`searchbench`, as SearchBench's site ranks engines.
 
 nsop's own rules, without `scoring`:
 
@@ -848,6 +849,27 @@ nsop's own rules, without `scoring`:
 | Cold score, hot score | Geometric mean of the time ratios over the rows with a best value |
 | Combined score | `exp(0.6 ln hot + 0.2 ln cold + 0.1 ln load + 0.1 ln storage)`, hot and cold being the scores and load and storage the ratios against best values taken only over the results combined ranks, so its hot term can differ from the hot score when an `in-memory` result is compared. Without a cold run (`no-cold`) the cold share goes to hot; without a load or storage ratio that term is left out and the sum is divided by 1 minus the shares left out. None when the result has no hot score, or no cold score though it is ranked by cold run (ClickBench's page would show 0) |
 | Order, place | As nsop's, by the combined score, a result without one last |
+
+The size metric of ClickBench's page also ranks the sizes of the dataset's
+files (`hits.parquet` and the like) against the systems'; nsop does not hold
+them, so its storage ratios differ from the page's when such a file is
+smaller than every system compared. With every system at c8g.4xlarge
+compared, a system is smaller than every file today.
+
+`scoring: jsonbench` is ClickBench's rules with the constants of JSONBench's
+page, whose code is ClickBench's:
+
+| Figure | Formula |
+|---|---|
+| Ranked by | As `clickbench`, but load time every result with a load time above 0 that is not tagged `stateless` or `in-memory`, and storage size every result with a size above 0 |
+| Missing time | Counts as `2 × max(3600 s, the largest time of that kind among the result's queries)`: some systems take hours for a query at 1000m |
+| Combined score | As `clickbench`, then divided by the share of the documents loaded, `load.rows / scale.rows`, when that is known and below 1: ×1.25 for 800 million of 1000 million. `nsop suite import --format jsonbench` stores `num_loaded_documents` as `load.rows` and `dataset_size` as `scale.rows`, the quantities the page divides |
+
+As on ClickBench's page, JSONBench's size metric ranks the sizes of the
+dataset's files (`data.json.gz` and the like) that nsop does not hold; the
+smallest system is smaller than every file at every scale today. The page
+hides systems that flatten the documents until they are picked; nsop shows
+every system.
 
 The results compared are, at one suite, scale and machine, one own result
 and the newest `ok` or `partial` result of each other system, filtered by the
@@ -1082,7 +1104,7 @@ export interface SuiteInfo {
 	/** The declared default scale when it has results, else the scale of the newest result. */
 	defaultScale: string;
 	/** The rules the suite is scored by; nsop when the suite.json declares none. */
-	scoring: 'nsop' | 'clickbench' | 'searchbench';
+	scoring: 'nsop' | 'clickbench' | 'jsonbench' | 'searchbench';
 	/** Scales and machines with at least one result, scales in declared order, machines by key. */
 	scales: ScaleInfo[];
 	machines: MachineInfo[];
@@ -1163,12 +1185,12 @@ export interface SuiteResult {
 /** A value and its ratio to the best value of its row. */
 export interface Cell {
 	value: number;
-	/** Null for a value clickbench scoring does not rank. */
+	/** Null for a value clickbench or jsonbench scoring does not rank. */
 	ratio: number | null;
 	best: boolean;
 	/** The value is the penalty of a missing time. */
 	penalty: boolean;
-	/** clickbench: the hot time is missing because one hot attempt failed while another succeeded. */
+	/** clickbench, jsonbench: the hot time is missing because one hot attempt failed while another succeeded. */
 	attemptFailed: boolean;
 }
 
@@ -1202,7 +1224,7 @@ export interface RankedResult {
 	storage: Cell | null;
 	/** load.rows against scale.rows; null without load.rows. */
 	quality: { rows: number; pct: number } | null;
-	/** By query key; null for a missing time that is no term of the score (searchbench, clickbench). */
+	/** By query key; null for a missing time that is no term of the score (searchbench, clickbench, jsonbench). */
 	cold: Record<string, Cell | null>;
 	hot: Record<string, Cell | null>;
 	/** Queries with a time of each kind, of the suite's queries. */

@@ -637,7 +637,7 @@ export interface SuiteInfo {
 	/** The declared default scale when it has results, else the scale of the newest result. */
 	defaultScale: string;
 	/** The rules the suite is scored by; nsop when the suite.json declares none. */
-	scoring: 'nsop' | 'clickbench' | 'searchbench';
+	scoring: 'nsop' | 'clickbench' | 'jsonbench' | 'searchbench';
 	/** Scales and machines with at least one result, scales in declared order, machines by key. */
 	scales: ScaleInfo[];
 	machines: MachineInfo[];
@@ -718,12 +718,12 @@ export interface SuiteResult {
 /** A value and its ratio to the best value of its row. */
 export interface Cell {
 	value: number;
-	/** Null for a value clickbench scoring does not rank. */
+	/** Null for a value clickbench or jsonbench scoring does not rank. */
 	ratio: number | null;
 	best: boolean;
 	/** The value is the penalty of a missing time. */
 	penalty: boolean;
-	/** clickbench: the hot time is missing because one hot attempt failed while another succeeded. */
+	/** clickbench, jsonbench: the hot time is missing because one hot attempt failed while another succeeded. */
 	attemptFailed: boolean;
 }
 
@@ -757,7 +757,7 @@ export interface RankedResult {
 	storage: Cell | null;
 	/** load.rows against scale.rows; null without load.rows. */
 	quality: { rows: number; pct: number } | null;
-	/** By query key; null for a missing time that is no term of the score (searchbench, clickbench). */
+	/** By query key; null for a missing time that is no term of the score (searchbench, clickbench, jsonbench). */
 	cold: Record<string, Cell | null>;
 	hot: Record<string, Cell | null>;
 	/** Queries with a time of each kind, of the suite's queries. */

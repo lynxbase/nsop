@@ -275,3 +275,41 @@ func TestClickBench(t *testing.T) {
 		t.Errorf("places %v, want b last", got)
 	}
 }
+
+// TestJSONBench checks JSONBench's page rules where they differ from
+// ClickBench's, worked out by hand: a 3600 s penalty floor, any load time
+// and size above 0 ranked, and the combined score divided by the share of
+// the rows loaded.
+func TestJSONBench(t *testing.T) {
+	s := func(v float64) *float64 { return &v }
+	result := func(load float64, bytes, rows int64, qs ...QueryResult) *Result {
+		return &Result{Status: StatusOK, Scale: Scale{Key: "1m", Rows: 1_000_000},
+			Load: &Load{Seconds: &load, Rows: &rows}, Storage: &Storage{Bytes: &bytes}, Queries: qs}
+	}
+	// a loaded 80% of the rows into 0.1 GB in 2 s; b missed q2.
+	a := result(2, 1e8, 800_000,
+		QueryResult{Key: "q1", Cold: []*float64{s(2)}, Hot: []*float64{s(1), s(1)}},
+		QueryResult{Key: "q2", Cold: []*float64{s(4)}, Hot: []*float64{s(3), s(3)}})
+	b := result(4, 2e8, 1_000_000,
+		QueryResult{Key: "q1", Cold: []*float64{s(1)}, Hot: []*float64{s(0.5), s(0.5)}})
+	scored, _ := Compare([]*Result{a, b}, nil, []string{"q1", "q2"}, ScoringJSONBench)
+	sa, sb := scored[0], scored[1]
+	near := func(x *float64, want float64) bool { return x != nil && math.Abs(*x-want) < 1e-12 }
+
+	if c := sb.Hot[1]; c == nil || !c.Penalty || c.Value != 7200 {
+		t.Errorf("b's missing hot q2: %+v, want a penalty of 2 × 3600 s", c)
+	}
+	if !near(sa.Scores.Load, 1) || !near(sa.Scores.Storage, 1) || !near(sb.Scores.Storage, 2) {
+		t.Errorf("load %v and sizes %v, %v: want a's 2 s and 0.1 GB ranked", sa.Scores.Load, sa.Scores.Storage, sb.Scores.Storage)
+	}
+	hotA := math.Sqrt(TimeRatio(1, 0.5) * TimeRatio(3, 3))
+	coldA := math.Sqrt(TimeRatio(2, 1) * TimeRatio(4, 4))
+	if want := math.Pow(hotA, 0.6) * math.Pow(coldA, 0.2) / 0.8; !near(sa.Scores.Combined, want) {
+		t.Errorf("a's combined: %v, want %v", *sa.Scores.Combined, want)
+	}
+	hotB := math.Sqrt(TimeRatio(0.5, 0.5) * TimeRatio(7200, 3))
+	coldB := math.Sqrt(TimeRatio(1, 1) * TimeRatio(7200, 4))
+	if want := math.Pow(hotB, 0.6) * math.Pow(coldB, 0.2) * math.Pow(2, 0.1) * math.Pow(2, 0.1); !near(sb.Scores.Combined, want) {
+		t.Errorf("b's combined: %v, want %v", *sb.Scores.Combined, want)
+	}
+}
