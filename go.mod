@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
-	github.com/aws/smithy-go v1.28.11
+	github.com/aws/smithy-go v1.28.13
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/google/pprof v0.0.0-20261202234627-4b15199a2382
 	github.com/johannesboyne/gofakes3 v1.4.0
