@@ -362,6 +362,7 @@
 			wrap
 			label="Metric"
 			param="metric"
+			defaultValue={defaultMetric(suite.scoring)}
 			value={metric}
 			options={metrics.map((m) => ({ value: m.key, label: m.label }))}
 		/>
