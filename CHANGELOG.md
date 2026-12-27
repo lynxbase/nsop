@@ -2,6 +2,29 @@
 
 Every release of nsop, newest first. RELEASING.md says what a version promises.
 
+## 0.7.2 (2026-12-27)
+
+### Bug Fix
+
+- Use the suite default metric in systems links ([ff05dad](https://github.com/lynxbase/nsop/commit/ff05dadbe8e865a93719af6fa3f385f5f9985783))
+
+### Documentation
+
+- Record the 0.7.1 changelog ([90ef4d6](https://github.com/lynxbase/nsop/commit/90ef4d62c504af871b8d33a7cc0d57042f28ada5))
+
+### Testing
+
+- Cover the systems metric toggle links ([2087187](https://github.com/lynxbase/nsop/commit/20871872185c698325bd5de8eafaf9a9fcac8ef6))
+
+### Build and Tooling
+
+- Bump the modules group across 1 directory with 7 updates ([375424d](https://github.com/lynxbase/nsop/commit/375424da355a0b0d0100239a0860a5c8fc40c5db))
+- Bump the images group across 1 directory with 2 updates ([cb720e6](https://github.com/lynxbase/nsop/commit/cb720e6a1a7666742cf43ed6829b6437f396fcd5))
+- Bump the actions group across 2 directories with 1 update ([e1fcaa0](https://github.com/lynxbase/nsop/commit/e1fcaa01dda1c44bbc8b9d69cb11afdfa5edc33a))
+- Bump the modules group with 6 updates ([0dee8c7](https://github.com/lynxbase/nsop/commit/0dee8c77407370547741f906d2dc889f2b03d923))
+- Bump the actions group across 2 directories with 1 update ([7ce9837](https://github.com/lynxbase/nsop/commit/7ce9837d2606b3dfe815bbae4dd8ea75b815cef7))
+- Bump moby/buildkit ([511daf3](https://github.com/lynxbase/nsop/commit/511daf35c84cd58289865d32a415caf2803084e2))
+
 ## 0.7.1 (2026-12-07)
 
 ### Bug Fix
